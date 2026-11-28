@@ -654,6 +654,11 @@ public struct TooltipView: HTMLContent {
     /// Opened by a click or tap: leaving the trigger or its focus doesn't
     /// close it; the next click or tap does.
     private var pinned: Bool = false
+    /// Opened by keyboard focus (`focusin`), so a stationary pointer
+    /// sitting elsewhere on the page never hides it (`watchTrigger`).
+    private var openedByFocus: Bool = false
+    /// Whether an animation-frame check of `watchTrigger` is already queued.
+    private var watchingTrigger: Bool = false
 
     /// Distance the bubble keeps from the viewport's top and bottom; at the
     /// sides it keeps the page's gutter (`pageGutter`).
@@ -848,6 +853,8 @@ public struct TooltipView: HTMLContent {
       // trigger itself shows it pinned (`togglePinned`).
       _ = trigger.addEventListener("pointerenter") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
+        Self.pointer = (event.clientX, event.clientY)
+        self.openedByFocus = false
         self.stopAiming()
         self.showTooltip()
       }
@@ -868,6 +875,7 @@ public struct TooltipView: HTMLContent {
       // and hid the tooltip that enter had just shown again.
       _ = content.addEventListener("pointerenter") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
+        Self.pointer = (event.clientX, event.clientY)
         self.stopAiming()
       }
       _ = content.addEventListener("pointerleave") { [self] (event: Event) in
@@ -878,10 +886,12 @@ public struct TooltipView: HTMLContent {
       // Focus for keyboard navigation: focusin and focusout bubble up from
       // the control inside the trigger, which is what takes the focus.
       _ = trigger.addEventListener(.focusin) { [self] _ in
+        self.openedByFocus = true
         self.showTooltip()
       }
 
       _ = trigger.addEventListener(.focusout) { [self] _ in
+        self.openedByFocus = false
         if !self.pinned { self.hideTooltip() }
       }
 
@@ -984,9 +994,18 @@ public struct TooltipView: HTMLContent {
     /// trigger hidden or taken out of the page (a field a choice put away)
     /// leaves no bubble standing over the page, where it would catch the
     /// next tap.
+    private func scheduleWatchTrigger() {
+      guard isVisible, !watchingTrigger else { return }
+      watchingTrigger = true
+      Self.followPointer()
+      _ = window.requestAnimationFrame { [self] in
+        self.watchingTrigger = false
+        self.watchTrigger()
+      }
+    }
+
     private func watchTrigger() {
       guard isVisible else { return }
-      Self.followPointer()
       let box = trigger.getBoundingClientRect()
       if !trigger.isConnected || box.map({ $0.width == 0 && $0.height == 0 }) ?? true {
         dismiss()
@@ -994,15 +1013,15 @@ public struct TooltipView: HTMLContent {
       }
       // Its trigger moved out from under a still pointer (user, 2026-11-17:
       // a stream pushed it down, and no leave is heard till the pointer
-      // moves): hidden, unless pinned, headed for, or the pointer is on
-      // the bubble.
-      if !pinned, aimFrom == nil, let box, let pointer = Self.pointer,
+      // moves): hidden, unless pinned, focused by keyboard, headed for, or
+      // the pointer is on the bubble.
+      if !pinned, !openedByFocus, aimFrom == nil, let box, let pointer = Self.pointer,
         !Self.holds(box, pointer), !(content?.getBoundingClientRect().map { Self.holds($0, pointer) } ?? false)
       {
         hideTooltip()
         return
       }
-      _ = window.requestAnimationFrame { [self] in self.watchTrigger() }
+      scheduleWatchTrigger()
     }
 
     /// Where the pointer last was on the page, kept by one listener for
@@ -1019,7 +1038,8 @@ public struct TooltipView: HTMLContent {
     }
 
     private static func holds(_ box: DOM.Rect, _ point: (x: Double, y: Double)) -> Bool {
-      point.x >= box.left && point.x <= box.left + box.width && point.y >= box.top && point.y <= box.top + box.height
+      point.x >= box.left - 1 && point.x <= box.left + box.width + 1
+        && point.y >= box.top - 1 && point.y <= box.top + box.height + 1
     }
 
     /// Follows the pointer from where it left the trigger, keeping the
@@ -1088,7 +1108,7 @@ public struct TooltipView: HTMLContent {
       trigger.setAttribute(data("visible"), true)
       isVisible = true
       if !Self.shown.contains(where: { $0.number == number }) { Self.shown.append(self) }
-      watchTrigger()
+      scheduleWatchTrigger()
 
       // Dispatch show event
       let event = CustomEvent(type: "tooltip-show", detail: "")
