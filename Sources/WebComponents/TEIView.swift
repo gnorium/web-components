@@ -2177,6 +2177,16 @@ public enum TEISentenceSelection {
           display(.block)
           CSS.Property("text-indent", "0")
         }
+        // A centered line wider than the unfitted type-area measure still keeps
+        // its middle on the measure's middle rather than pinning at the left
+        // edge and pushing all excess width out the right side.
+        selector(
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[data-rend~='align(center)'] > .tei-line:not(.tei-figure):not(.tei-line-leadered)",
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-section > .tei-line[data-rend~='align(center)']:not(.tei-figure):not(.tei-line-leadered)"
+        ) {
+          display(.flex)
+          justifyContent(.center)
+        }
         selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > :first-child") {
           CSS.Property("text-indent", "inherit")
         }
