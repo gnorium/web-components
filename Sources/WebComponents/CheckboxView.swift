@@ -179,8 +179,14 @@ public struct CheckboxView: HTMLContent {
             }
             pseudoClass(.indeterminate) {
               nextSibling(".checkbox-icon") {
+                backgroundColor(backgroundColorInputBinaryChecked).important()
+                borderColor(borderColorInputBinaryChecked).important()
                 pseudoElement(.before) {
                   opacity(1).important()
+                  width(px(10)).important()
+                  height(px(2)).important()
+                  border(.none).important()
+                  backgroundColor(colorOnSolid).important()
                   transform(translate(perc(-50), perc(-50)), scale(1)).important()
                 }
               }
@@ -203,7 +209,9 @@ public struct CheckboxView: HTMLContent {
             }
             pseudoClass(.indeterminate, .disabled) {
               nextSibling(".checkbox-icon") {
-                pseudoElement(.before) { backgroundColor(backgroundColorDisabledSubtle).important() }
+                backgroundColor(backgroundColorDisabledSubtle).important()
+                borderColor(borderColorDisabled).important()
+                pseudoElement(.before) { backgroundColor(colorDisabled).important() }
               }
             }
             // A crisp ring for the keyboard only, as a text field has: no glow,
