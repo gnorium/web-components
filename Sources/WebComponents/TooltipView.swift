@@ -314,7 +314,13 @@ public struct TooltipView: HTMLContent {
       selector("& .tooltip-content[data-font='mono']") {
         fontFamily(typographyFontMono)
       }
-      selector("&:hover > .tooltip-content", "&:focus-within > .tooltip-content", "&[data-visible='true'] .tooltip-content") {
+      // Only an unhydrated trigger shows on :hover/:focus-within; once portaled
+      // to <body> (`[data-portal='true']`), visibility is owned by `data-visible`
+      // alone so scroll or Escape hides a bubble even while the pointer rests on it.
+      selector(
+        "&.tooltip-trigger:hover > .tooltip-content", "&.tooltip-trigger:focus-within > .tooltip-content",
+        "&[data-visible='true'] .tooltip-content"
+      ) {
         opacity(1)
         visibility(.visible)
         pointerEvents(.auto)
@@ -944,9 +950,16 @@ public struct TooltipView: HTMLContent {
         guard stringEquals(event.key, "Escape") else { return }
         for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
       }
-      _ = window.addEventListener(.scroll) { _ in
-        for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
-      }
+      // Capturing on `document` catches both window scroll and inner scroll
+      // containers (`scroll` does not bubble).
+      _ = document.addEventListener(
+        Event.scroll,
+        { _ in
+          for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
+        },
+        capture: true,
+        passive: true
+      )
       _ = window.addEventListener(.resize) { _ in
         for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
       }
