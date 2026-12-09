@@ -1636,13 +1636,17 @@ public enum TEISentenceSelection {
           border(borderWidthBase, .solid, borderColorSubtle)
         }
         // A figure's drawing is its ink on the page, not a photograph of the
-        // surface: its box is the zone's, no border. Its holder is no box of
-        // its own (`contents`): its SVG is the figure's flex item as the
-        // crop is, within the same bounds (a block holder in the column's
-        // shrink-to-fit would give it no width), and its print's layer takes
-        // the text's ink (`currentColor`, which its `<use>` passes on).
+        // surface: its box is the zone's, no border. A normal block holder
+        // stretched across the figure avoids `display: contents`, which triggers
+        // WebKit/Safari shadow-tree repaint drops on late-arriving external
+        // `<svg><use>` targets, while still giving `<svg>` its full width inside
+        // the flex-start column. Its print's layer takes the text's ink
+        // (`currentColor`, which its `<use>` passes on).
         descendant(".tei-figure-drawing") {
-          display(.contents)
+          display(.block)
+          alignSelf(.stretch)
+          width(perc(100))
+          maxWidth(perc(100))
         }
         selector("& .tei-figure-drawing > svg") {
           display(.block)
@@ -1668,6 +1672,10 @@ public enum TEISentenceSelection {
         selector("& .tei-figure[data-placed='true']") {
           marginBlock(0)
           gap(0)
+        }
+        selector("& .tei-figure[data-placed='true'] .tei-figure-drawing") {
+          width(perc(100))
+          height(perc(100))
         }
         selector(
           "& .tei-figure[data-placed='true'] .tei-figure-image",
