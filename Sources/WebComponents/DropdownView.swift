@@ -1870,7 +1870,8 @@ public struct DropdownView: HTMLContent {
     /// only those: every dropdown inside `root`, which must be new to the
     /// page.
     public static func hydrate(in root: DOM.Element) {
-      for container in root.querySelectorAll("[data-dropdown-container=\"true\"]") {
+      for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
+        if container.hasAttribute("data-dropdown-hydrated") { continue }
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")
         else { continue }
@@ -1881,7 +1882,7 @@ public struct DropdownView: HTMLContent {
     private static nonisolated(unsafe) var fragments: [DropdownInstance] = []
 
     private func hydrateAllDropdowns() {
-      let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]")
+      let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])")
       for container in allContainers {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
 

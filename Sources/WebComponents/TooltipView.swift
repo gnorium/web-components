@@ -298,7 +298,6 @@ public struct TooltipView: HTMLContent {
         visibility(.hidden)
         transition(transitionPropertyFade, transitionDurationBase, transitionTimingFunctionSystem)
         zIndex(zIndexTooltip)
-        boxShadow(boxShadowMedium)
         textAlign(.start)
         backfaceVisibility(.hidden)
       }
@@ -368,16 +367,16 @@ public struct TooltipView: HTMLContent {
       // would; flush with the trigger's edge, the arrow sat at the bubble's
       // middle, a wrapped UUID's 128px past the trigger. The portal host,
       // a point, keeps the plain edges the hydration measures from.
-      selector("&.tooltip-trigger[data-placement='bottom-start'] > .tooltip-content", "&.tooltip-trigger[data-placement='top-start'] > .tooltip-content") {
+      selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='bottom-start'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='top-start'] > .tooltip-content") {
         CSS.Property("left", Self.inTrigger)
       }
-      selector("&.tooltip-trigger[data-placement='bottom-end'] > .tooltip-content", "&.tooltip-trigger[data-placement='top-end'] > .tooltip-content") {
+      selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='bottom-end'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='top-end'] > .tooltip-content") {
         CSS.Property("right", Self.inTrigger)
       }
-      selector("&.tooltip-trigger[data-placement='left-start'] > .tooltip-content", "&.tooltip-trigger[data-placement='right-start'] > .tooltip-content") {
+      selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='left-start'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='right-start'] > .tooltip-content") {
         CSS.Property("top", Self.inTrigger)
       }
-      selector("&.tooltip-trigger[data-placement='left-end'] > .tooltip-content", "&.tooltip-trigger[data-placement='right-end'] > .tooltip-content") {
+      selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='left-end'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='right-end'] > .tooltip-content") {
         CSS.Property("bottom", Self.inTrigger)
       }
       // The bubble reaches back across its gap to the trigger: an unseen
@@ -619,7 +618,7 @@ public struct TooltipView: HTMLContent {
     /// the first bound.
     public static func choose(
       _ placement: Placement, size: Double, triggerStart: Double, triggerEnd: Double, extent: Double,
-      bounds: [Double]
+      bounds: [Double], arrowInset: Double = Self.arrowInset
     ) -> (placement: Placement, start: Double) {
       let inset = min(arrowInset, size / 2)
       let first = bounds.first ?? 0
@@ -761,10 +760,13 @@ public struct TooltipView: HTMLContent {
       let size = horizontal ? c.width : c.height
       let triggerStart = horizontal ? t.left : t.top
       let triggerEnd = horizontal ? t.right : t.bottom
+      let isPopover = stringEquals(trigger.dataset["appearance"] ?? "", "popover")
+      let activeArrowInset = isPopover ? 0.0 : TooltipView.Geometry.arrowInset
       let (chosen, start) = TooltipView.Geometry.choose(
         placement, size: size, triggerStart: triggerStart, triggerEnd: triggerEnd,
-        extent: horizontal ? viewportWidth : viewportHeight, bounds: horizontal ? [gutter, 0.0] : [margin, 0.0])
-      let inset = min(TooltipView.Geometry.arrowInset, size / 2)
+        extent: horizontal ? viewportWidth : viewportHeight, bounds: horizontal ? [gutter, 0.0] : [margin, 0.0],
+        arrowInset: activeArrowInset)
+      let inset = min(activeArrowInset, size / 2)
       let arrow = TooltipView.Geometry.arrow(
         start: start, size: size, triggerStart: triggerStart, triggerEnd: triggerEnd, inset: inset)
       let along = TooltipView.Geometry.anchor(chosen.alignment, start: start, size: size)
@@ -971,6 +973,13 @@ public struct TooltipView: HTMLContent {
     /// Whether its trigger is `root` or inside it.
     func isInside(_ root: DOM.Element) -> Bool {
       root.contains(trigger)
+    }
+
+    func enterFromPointer(clientX: Double, clientY: Double) {
+      Self.pointer = (clientX, clientY)
+      openedByFocus = false
+      stopAiming()
+      showTooltip()
     }
 
     /// Its bubble, where `element` is its trigger: the same node by the
@@ -1193,11 +1202,55 @@ public struct TooltipView: HTMLContent {
       hydrate(in: clone)
     }
 
+    private static nonisolated(unsafe) var delegated = false
+
+    private func ensureDelegatedListeners() {
+      guard !Self.delegated else { return }
+      Self.delegated = true
+      // Lazily portal and bind ordinary tooltips on first hover, focus, or tap
+      // so pages with 800+ citation tooltips do zero upfront DOM portaling or
+      // per-tooltip FFI listener allocation.
+      _ = document.addEventListener(
+        "pointerover",
+        { (event: Event) in
+          guard !stringEquals(event.pointerType, "touch"),
+            let trigger = event.target?.closest("[data-tooltip=\"true\"]"),
+            !trigger.hasAttribute("data-tooltip-hydrated")
+          else { return }
+          if let inst = TooltipHydration.instance?.bindOne(trigger) {
+            inst.enterFromPointer(clientX: event.clientX, clientY: event.clientY)
+          }
+        },
+        capture: true,
+        passive: true
+      )
+      let activateOnCapture: @Sendable (Event) -> Void = { event in
+        guard let trigger = event.target?.closest("[data-tooltip=\"true\"]"),
+          !trigger.hasAttribute("data-tooltip-hydrated")
+        else { return }
+        _ = TooltipHydration.instance?.bindOne(trigger)
+      }
+      _ = document.addEventListener(.focusin, activateOnCapture, capture: true, passive: true)
+      _ = document.addEventListener(.touchend, activateOnCapture, capture: true, passive: nil)
+      _ = document.addEventListener(.click, activateOnCapture, capture: true, passive: nil)
+    }
+
+    @discardableResult
+    fileprivate func bindOne(_ tooltip: DOM.Element) -> TooltipInstance? {
+      if tooltip.hasAttribute("data-tooltip-hydrated") { return nil }
+      tooltip.setAttribute(data("tooltip-hydrated"), "true")
+      let inst = TooltipInstance(tooltip: tooltip)
+      instances.append(inst)
+      return inst
+    }
+
     private func bind(in root: DOM.Element) {
-      for tooltip in root.querySelectorAll("[data-tooltip=\"true\"]") {
-        if tooltip.hasAttribute("data-tooltip-hydrated") { continue }
-        tooltip.setAttribute(data("tooltip-hydrated"), "true")
-        instances.append(TooltipInstance(tooltip: tooltip))
+      ensureDelegatedListeners()
+      // Popovers (e.g. `SessionContextBarView`) are measured while hidden in
+      // `<body>` to size their triggers at startup, so portal only popovers up
+      // front; all other tooltips portal lazily on first pointer/focus/tap.
+      for tooltip in root.querySelectorAll("[data-tooltip=\"true\"][data-appearance=\"popover\"]") {
+        _ = bindOne(tooltip)
       }
     }
 

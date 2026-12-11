@@ -97,4 +97,13 @@ final class TooltipGeometryTests: XCTestCase {
     XCTAssertFalse(Geometry.aims(x: 900, y: 227, from: left, trigger: trigger, bubble: bubble, gap: 8))
     XCTAssertFalse(Geometry.aims(x: 0, y: 0, from: center, trigger: trigger, bubble: bubble, gap: 8))
   }
+
+  /// A popover has no arrow (`arrowInset == 0`), so `.topStart` aligns flush
+  /// with the trigger's start edge even when the trigger is narrower than 44px.
+  func testPopoverTopStartAlignsFlushWithNarrowTrigger() {
+    let (chosen, start) = Geometry.choose(
+      .topStart, size: 256, triggerStart: 280, triggerEnd: 316, extent: 1265, bounds: [63.25, 0], arrowInset: 0)
+    XCTAssertEqual(chosen, .topStart)
+    XCTAssertEqual(start, 280, accuracy: 0.001)
+  }
 }
