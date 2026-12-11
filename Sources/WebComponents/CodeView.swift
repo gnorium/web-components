@@ -45,17 +45,32 @@
       return CodeSyntax.tokens(Array(text.utf8), language: grammar)
     }
 
-    private func colored(_ range: Range<Int>, units: [UInt16], tokens: [CodeSyntax.Token]) -> [DOM.Node] {
-      guard let syntax else { return [DOM.Node.text(String(decoding: units[range], as: UTF16.self))] }
+    private func colored(
+      _ range: Range<Int>, units: [UInt16], tokens: [CodeSyntax.Token], tokenCursor: inout Int
+    ) -> [DOM.Node] {
+      guard syntax != nil else { return [DOM.Node.text(String(decoding: units[range], as: UTF16.self))] }
+      while tokenCursor < tokens.count && tokens[tokenCursor].end <= range.lowerBound {
+        tokenCursor += 1
+      }
       var nodes: [DOM.Node] = []
       var cursor = range.lowerBound
-      for token in tokens where token.end > range.lowerBound && token.start < range.upperBound {
-        let start = max(cursor, token.start), end = min(range.upperBound, token.end)
-        if cursor < start { nodes.append(DOM.Node.text(String(decoding: units[cursor..<start], as: UTF16.self))) }
-        if start < end {
-          nodes.append(span { String(decoding: units[start..<end], as: UTF16.self) }.data("code-kind", token.kind.highlightName).build())
-          cursor = end
+      var index = tokenCursor
+      while index < tokens.count && tokens[index].start < range.upperBound {
+        let token = tokens[index]
+        if token.end > range.lowerBound {
+          let start = max(cursor, token.start), end = min(range.upperBound, token.end)
+          if cursor < start { nodes.append(DOM.Node.text(String(decoding: units[cursor..<start], as: UTF16.self))) }
+          if start < end {
+            nodes.append(
+              span { String(decoding: units[start..<end], as: UTF16.self) }
+                .data("code-kind", token.kind.highlightName).build())
+            cursor = end
+          }
         }
+        if token.end <= range.upperBound {
+          tokenCursor = index + 1
+        }
+        index += 1
       }
       if cursor < range.upperBound { nodes.append(DOM.Node.text(String(decoding: units[cursor..<range.upperBound], as: UTF16.self))) }
       return nodes
@@ -65,15 +80,21 @@
     /// reads, copies and edits as written; its number its own
     /// (`CodeLines.numberAttribute`), never a counter run across the lines.
     @HTMLBuilder
-    private var linedContent: [DOM.Node] {
-      let all = CodeLines.lines(of: text)
+    private func linedContent(_ all: [(text: String, indent: Int)]) -> [DOM.Node] {
       var offset = 0
-      let units = Array(text.utf16)
-      let tokens = syntaxTokens
+      let units = editableLabel == nil ? Array(text.utf16) : []
+      let tokens = editableLabel == nil ? syntaxTokens : []
+      var tokenCursor = 0
       for (index, line) in all.enumerated() {
         let value = line.text + (index < all.count - 1 ? "\n" : "")
         let end = offset + value.utf16.count
-        span { if editableLabel == nil { colored(offset..<end, units: units, tokens: tokens) } else { DOM.Node.text(value) } }
+        span {
+          if editableLabel == nil {
+            colored(offset..<end, units: units, tokens: tokens, tokenCursor: &tokenCursor)
+          } else {
+            DOM.Node.text(value)
+          }
+        }
           .class("code-line")
           .addingAttribute(CodeLines.numberAttribute, "\(index + 1)")
           .style { customProperty("--indent", "\(line.indent)") }
@@ -124,9 +145,10 @@
         }
 
         if lined {
-          let numbered = syntaxed(code { linedContent }.class("code-code language-\(language)"))
+          let all = CodeLines.lines(of: text)
+          let numbered = syntaxed(code { linedContent(all) }.class("code-code language-\(language)"))
             .data("code-lined", "true")
-            .style { customProperty("--gutter", CodeLines.gutter(lines: CodeLines.lines(of: text).count)) }
+            .style { customProperty("--gutter", CodeLines.gutter(lines: all.count)) }
           if let editableLabel {
             // Its numbers drawn beside it, never in it: the editable text
             // is the browser's alone, so its undo is never reset
@@ -160,7 +182,11 @@
             .ariaLabel(editableLabel)
             .data("code-editing", "true")
         } else {
-          syntaxed(code { colored(0..<text.utf16.count, units: Array(text.utf16), tokens: syntaxTokens) }.class("code-code language-\(language)"))
+          var tokenCursor = 0
+          syntaxed(
+            code { colored(0..<text.utf16.count, units: Array(text.utf16), tokens: syntaxTokens, tokenCursor: &tokenCursor) }
+              .class("code-code language-\(language)")
+          )
             .data("code-colored", "true")
         }
       }

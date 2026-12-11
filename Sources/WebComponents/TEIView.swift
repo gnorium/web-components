@@ -89,6 +89,9 @@ public enum TEISentenceSelection {
     /// page read alone from a long book's stored pages (`TestamentView`'s
     /// `page(_:service:firstIndex:)`) is drawn at its place in the book.
     let firstIndex: Int
+    /// Pre-parsed pages when the caller has already parsed `teiXml` with the
+    /// same `highlights` and word-marking settings (`TestamentView`).
+    private let parsedPages: [TEIPage]?
     /// The translator's notes of the layer being set, by the block each
     /// notes: none but while a page's translation is set.
     private var notes: [String: String] = [:]
@@ -142,7 +145,7 @@ public enum TEISentenceSelection {
       teiXml: String, editable: Bool = false, translation: Translation? = nil,
       highlights: [String: [TEIHighlight]] = [:], labelsPages: Bool = false, glossURL: String? = nil,
       marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0, direction: String? = nil,
-      editsCode: Bool = false
+      editsCode: Bool = false, parsedPages: [TEIPage]? = nil
     ) {
       self.editsCode = editsCode
       self.marksWords = marksWords
@@ -150,6 +153,7 @@ public enum TEISentenceSelection {
       self.page = page
       self.drawn = drawn
       self.firstIndex = firstIndex
+      self.parsedPages = parsedPages
       self.teiXml = teiXml
       self.editable = editable
       self.translation = translation
@@ -159,7 +163,7 @@ public enum TEISentenceSelection {
     }
 
     public var pages: [TEIPage] {
-      TEIRenderer.pages(in: teiXml, highlights: highlights, marksWords: wordsMarked)
+      parsedPages ?? TEIRenderer.pages(in: teiXml, highlights: highlights, marksWords: wordsMarked)
     }
 
     /// Whether its words are marked: each opens its gloss, or is paired
@@ -262,7 +266,11 @@ public enum TEISentenceSelection {
     /// word a ";"; words naming none left out. The reader's word
     /// correspondence reads it.
     static func wordZonesData(of page: TEIPage) -> String {
-      TEIRenderer.words(of: page).filter { !$0.zones.isEmpty }.map { word in
+      wordZonesData(words: TEIRenderer.words(of: page))
+    }
+
+    static func wordZonesData(words: [TEIWord]) -> String {
+      words.filter { !$0.zones.isEmpty }.map { word in
         (["\(word.place.line):\(word.place.word)"] + word.zones).joined(separator: " ")
       }.joined(separator: ";")
     }
@@ -541,12 +549,12 @@ public enum TEISentenceSelection {
 
     /// This view setting `page`'s markup, its words marked with their
     /// sentences and lemmas.
-    private func marking(_ page: TEIPage) -> TEIView {
+    private func marking(_ page: TEIPage, words: [TEIWord]) -> TEIView {
       var view = self
       view.sentences = TEIRenderer.sentences(of: page)
       var lemmas: [TEIWordPlace: String] = [:]
       var ids: [TEIWordPlace: String] = [:]
-      for word in TEIRenderer.words(of: page) {
+      for word in words {
         if !word.lemma.isEmpty { lemmas[word.place] = word.lemma }
         let key = word.key
         if !key.isEmpty { ids[word.place] = key }
@@ -1403,8 +1411,15 @@ public enum TEISentenceSelection {
 
     public func build() -> DOM.Node {
       let pages = self.pages
-      // Each page's surface, the facsimile read once for all of them.
-      let surfaces = TEIFacsimile.surfaces(of: pages, in: teiXml)
+      // Read only the single rendered surface on a 1-page windowed render;
+      // otherwise read the facsimile once for all pages.
+      let singleSurface: (index: Int, surface: String)? =
+        if let only = self.page, drawn.isEmpty, pages.indices.contains(only) {
+          (only, TEIFacsimile.surface(of: pages[only], in: teiXml))
+        } else {
+          nil
+        }
+      let surfaces = singleSurface == nil ? TEIFacsimile.surfaces(of: pages, in: teiXml) : []
       // Record pages register an empty reader before fetching its contents:
       // formula styles are registered then, even with no formula yet.
       _ = TEIMathView(TEIMath(display: false, content: [])).build()
@@ -1415,10 +1430,11 @@ public enum TEISentenceSelection {
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
           let tabStop = glossURL == nil ? nil : Self.firstWord(of: page.lines)
+          let pageWords = TEIRenderer.words(of: page)
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
-          let reader = (wordsMarked ? marking(page) : self).measuring(typeArea)
+          let reader = (wordsMarked ? marking(page, words: pageWords) : self).measuring(typeArea)
           let pageNode = div {
             div {
               if let typeArea {
@@ -1471,8 +1487,9 @@ public enum TEISentenceSelection {
             // 2026-10-21), never in a page's XML.
             // Edited or read, the same text (`shownCode`): the page as it is
             // stored, formatted.
+            let pageSurface = singleSurface?.index == index ? (singleSurface?.surface ?? "") : surfaces[index]
             let code = TEIFacsimile.headed(
-              TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: surfaces[index])
+              TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: pageSurface)
             div {
               if editable {
                 // A form of its own, so the page can be sent to be read back
@@ -1571,7 +1588,7 @@ public enum TEISentenceSelection {
             // word's zones, which the correspondence reads; each copy-evidence
             // element's zone, which opens its gloss on the scan.
             .data("scan-layout", Self.scanLayoutData(of: page))
-            .data("word-zones", Self.wordZonesData(of: page))
+            .data("word-zones", Self.wordZonesData(words: pageWords))
             .data("element-zones", Self.elementZonesData(of: page))
             .data("body-leading", Self.bodyLeadingData(of: page))
             // The em the page is set in, on its scan: the overlay's type scale.

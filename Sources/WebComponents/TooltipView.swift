@@ -301,7 +301,6 @@ public struct TooltipView: HTMLContent {
         boxShadow(boxShadowMedium)
         textAlign(.start)
         backfaceVisibility(.hidden)
-        willChange(.transform, .opacity)
       }
       // A stamp in the bubble (`LocalTimeView`) reads as the bubble's text.
       selector("& .tooltip-content time") {
@@ -324,6 +323,7 @@ public struct TooltipView: HTMLContent {
         opacity(1)
         visibility(.visible)
         pointerEvents(.auto)
+        willChange(.opacity)
       }
       selector("&[data-placement='bottom'] .tooltip-content", "&[data-placement='bottom-start'] .tooltip-content", "&[data-placement='bottom-end'] .tooltip-content") {
         top(perc(100))

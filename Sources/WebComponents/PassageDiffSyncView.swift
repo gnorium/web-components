@@ -22,7 +22,7 @@ public enum PassageDiffSyncViewHydration {
     }
     for comparison in root.querySelectorAll(".prompt-text-comparison") {
       if let source = comparison.querySelector("pre.prompt-text-source") {
-        bind(comparison, source: source, box: comparison.querySelector(".diff-box"))
+        bind(comparison, source: source, box: comparison.querySelector(".diff-box"), plain: true)
       }
     }
     for reader in root.querySelectorAll(".testament-view") {
