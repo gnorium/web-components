@@ -358,24 +358,29 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".select-view") != nil else { return }
-      instance = SelectHydration()
+      if let instance {
+        instance.hydrateAllSelects()
+      } else {
+        instance = SelectHydration()
+      }
     }
 
-    /// The selects a fragment brought in after the page was hydrated, and
-    /// only those: every select inside `root`, which must be new to the page.
+    /// The selects a fragment brought in after the page was hydrated, each
+    /// bound once.
     public static func hydrate(in root: DOM.Element) {
       for select in root.querySelectorAll(".select-view") {
+        guard !select.hasAttribute("data-select-hydrated") else { continue }
+        select.setAttribute(data("select-hydrated"), "true")
         fragments.append(SelectInstance(select: select))
       }
     }
     private static nonisolated(unsafe) var fragments: [SelectInstance] = []
 
     private func hydrateAllSelects() {
-      let allSelects = document.querySelectorAll(".select-view")
-
-      for select in allSelects {
-        let instance = SelectInstance(select: select)
-        instances.append(instance)
+      for select in document.querySelectorAll(".select-view") {
+        guard !select.hasAttribute("data-select-hydrated") else { continue }
+        select.setAttribute(data("select-hydrated"), "true")
+        instances.append(SelectInstance(select: select))
       }
     }
   }

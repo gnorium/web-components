@@ -157,7 +157,7 @@
             }
           }
           // Build the complete message before the alert measures its opening height.
-          AlertAPI.showSuccess(content.innerHTML, container: slot)
+          AlertAPI.showSuccess(content, container: slot)
           self.coolDown(Self.cooldownSeconds)
         } else if let seconds = Self.retryAfter(in: response.text()) {
           // Too soon since the last link: the server's 429 says how long.

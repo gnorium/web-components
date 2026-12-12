@@ -566,25 +566,29 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".menu-item-view") != nil else { return }
-      instance = MenuItemHydration()
+      if let instance {
+        instance.hydrateAllMenuItems()
+      } else {
+        instance = MenuItemHydration()
+      }
     }
 
-    /// The items a fragment brought in after the page was hydrated, and
-    /// only those: every item inside `root`, which must be new to the page.
-    /// Before their menu's, which listens for what they dispatch.
+    /// The items a fragment brought in after the page was hydrated, each
+    /// bound once. Before their menu's, which listens for what they dispatch.
     public static func hydrate(in root: DOM.Element) {
       for item in root.querySelectorAll(".menu-item-view") {
+        guard !item.hasAttribute("data-menu-item-hydrated") else { continue }
+        item.setAttribute(data("menu-item-hydrated"), "true")
         fragments.append(MenuItemInstance(menuItem: item))
       }
     }
     private static nonisolated(unsafe) var fragments: [MenuItemInstance] = []
 
     private func hydrateAllMenuItems() {
-      let allMenuItems = document.querySelectorAll(".menu-item-view")
-
-      for menuItem in allMenuItems {
-        let instance = MenuItemInstance(menuItem: menuItem)
-        instances.append(instance)
+      for menuItem in document.querySelectorAll(".menu-item-view") {
+        guard !menuItem.hasAttribute("data-menu-item-hydrated") else { continue }
+        menuItem.setAttribute(data("menu-item-hydrated"), "true")
+        instances.append(MenuItemInstance(menuItem: menuItem))
       }
     }
   }

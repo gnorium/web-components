@@ -543,7 +543,13 @@ public struct TimeInputView: HTMLContent {
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".time-input-view") != nil else { return }
-      instance = TimeInputHydration()
+      if let instance {
+        for root in document.querySelectorAll(".time-input-view") {
+          instance.hydrate(element: root)
+        }
+      } else {
+        instance = TimeInputHydration()
+      }
     }
 
     /// Binds one input; one already bound is left as it is.

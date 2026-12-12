@@ -1064,8 +1064,8 @@ public struct DropdownView: HTMLContent {
         if let label = option.querySelector(".breadcrumb-label-view") ?? option.querySelector(".dropdown-numbered-label") {
           selectedText?.innerHTML = ""
           selectedText?.appendChild(label.cloneNode(deep: true))
-        } else {
-          selectedText?.innerHTML = display
+        } else if let selectedText {
+          selectedText.textContent = display
         }
         // Its tooltip, its alternative name where it has one.
         let alt = option.getAttribute(data("alt-display")) ?? ""
@@ -1074,7 +1074,7 @@ public struct DropdownView: HTMLContent {
         // Several: each chosen its own item, as the server draws them, an
         // option with a context its trail.
         var names: [String] = []
-        selectedText?.innerHTML = chosen.isEmpty ? placeholder : ""
+        if let selectedText { selectedText.textContent = chosen.isEmpty ? placeholder : "" }
         for (index, option) in chosen.enumerated() {
           let display = option.getAttribute(data("display")) ?? ""
           names.append(DropdownView.fullName(context: option.getAttribute(data("context")) ?? "", display: display))

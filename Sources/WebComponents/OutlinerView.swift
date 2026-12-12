@@ -2300,6 +2300,7 @@ public enum OutlineNumberAdvance {
       else { return }
       slot.setInnerHTML("")
       let alert = template.cloneNode(deep: true)
+      alert.removeAttribute("data-alert-hydrated")
       alert.querySelector(".alert-content")?.textContent = reason
       slot.appendChild(alert)
       AlertHydration.hydrate(alert: alert)

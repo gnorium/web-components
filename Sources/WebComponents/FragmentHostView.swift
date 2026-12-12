@@ -54,6 +54,7 @@
       // bubbles away; the page's own, already written, are left as they are
       // (the pass is idempotent).
       LocalTimeHydration.hydrateIfPresent()
+      TooltipHydration.releaseDisconnected()
       TooltipHydration.hydrate(in: host)
     }
 

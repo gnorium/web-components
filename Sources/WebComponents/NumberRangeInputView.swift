@@ -280,7 +280,13 @@ public struct NumberRangeInputView: HTMLContent {
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".number-range-input-view") != nil else { return }
-      instance = NumberRangeInputHydration()
+      if let instance {
+        for root in document.querySelectorAll(".number-range-input-view") {
+          instance.hydrate(element: root)
+        }
+      } else {
+        instance = NumberRangeInputHydration()
+      }
     }
 
     /// Binds one input; one already bound is left as it is.

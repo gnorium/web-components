@@ -988,11 +988,15 @@ public struct TooltipView: HTMLContent {
       element.id == trigger.id ? content : nil
     }
 
+    /// Whether its trigger is still attached to the document.
+    var isConnected: Bool { trigger.isConnected }
+
     /// Its bubble out of the page, for a trigger about to leave it.
     func release() {
       stopAiming()
       pinned = false
       isVisible = false
+      Self.shown.removeAll { $0.number == number }
       host?.remove()
       host = nil
     }
@@ -1118,7 +1122,7 @@ public struct TooltipView: HTMLContent {
       // A page that changes what a tooltip says after hydration (the bubble
       // is portaled to <body>, out of its reach) sets the trigger's
       // `data-tooltip-text`; the bubble says it as it shows.
-      if let text = trigger.getAttribute("data-tooltip-text") { content.innerHTML = text }
+      if let text = trigger.getAttribute("data-tooltip-text") { content.textContent = text }
 
       // Before it is placed: what sizes its trigger to its bubble (the
       // context bar's meter) does it now, so it is placed from the trigger
@@ -1281,6 +1285,35 @@ public struct TooltipView: HTMLContent {
       }
       instance.instances = kept
     }
+
+    /// Drops portaled bubbles whose triggers have been removed from the
+    /// document (e.g. after a fragment swap).
+    public static func releaseDisconnected() {
+      guard let instance else { return }
+      var kept: [TooltipInstance] = []
+      for tooltip in instance.instances {
+        if !tooltip.isConnected {
+          tooltip.release()
+        } else {
+          kept.append(tooltip)
+        }
+      }
+      instance.instances = kept
+    }
+
+    /// Binds one dynamically built tooltip (`TooltipFactory`) inside the
+    /// shared `TooltipHydration` instance so its bubble is tracked by
+    /// `bubble(of:)` and `release(in:)` and never double-bound on hover.
+    fileprivate static func bindElement(_ tooltip: DOM.Element) {
+      let hydration: TooltipHydration
+      if let existing = instance {
+        hydration = existing
+      } else {
+        hydration = TooltipHydration()
+        instance = hydration
+      }
+      _ = hydration.bindOne(tooltip)
+    }
   }
 
   public enum TooltipFactory {
@@ -1299,7 +1332,7 @@ public struct TooltipView: HTMLContent {
       }
       wrapper.innerHTML = view.render()
       let element = wrapper.firstElementChild ?? wrapper
-      _ = TooltipInstance(tooltip: element)
+      TooltipHydration.bindElement(element)
       return element
     }
   }

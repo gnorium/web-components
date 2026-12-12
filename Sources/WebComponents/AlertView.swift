@@ -548,7 +548,7 @@
       public static let success = AlertColor.green
     }
 
-    /// Show a dynamic alert without page reload
+    /// Show a dynamic plain-text alert without page reload
     public static func show(
       _ text: String,
       type: AlertColor = .gray,
@@ -558,6 +558,41 @@
       autoDismissTime: Int = 10000,
       container: DOM.Element? = nil,
       onDismiss: (@Sendable () -> Void)? = nil
+    ) {
+      showContent(
+        { content in content.textContent = text },
+        type: type, inline: inline, allowUserDismiss: allowUserDismiss,
+        autoDismiss: autoDismiss, autoDismissTime: autoDismissTime,
+        container: container, onDismiss: onDismiss)
+    }
+
+    /// Show a dynamic alert populated with a DOM element (avoids raw `innerHTML`).
+    public static func show(
+      _ contentNode: DOM.Element,
+      type: AlertColor = .gray,
+      inline: Bool = false,
+      allowUserDismiss: Bool = true,
+      autoDismiss: Bool = false,
+      autoDismissTime: Int = 10000,
+      container: DOM.Element? = nil,
+      onDismiss: (@Sendable () -> Void)? = nil
+    ) {
+      showContent(
+        { content in content.appendChild(contentNode) },
+        type: type, inline: inline, allowUserDismiss: allowUserDismiss,
+        autoDismiss: autoDismiss, autoDismissTime: autoDismissTime,
+        container: container, onDismiss: onDismiss)
+    }
+
+    private static func showContent(
+      _ populate: (DOM.Element) -> Void,
+      type: AlertColor,
+      inline: Bool,
+      allowUserDismiss: Bool,
+      autoDismiss: Bool,
+      autoDismissTime: Int,
+      container: DOM.Element?,
+      onDismiss: (@Sendable () -> Void)?
     ) {
 
       let alertContainer: DOM.Element
@@ -652,7 +687,7 @@
       // Content
       let content = document.createElement(.div)
       content.className = "alert-content"
-      content.innerHTML = text
+      populate(content)
       motionContent.appendChild(content)
 
       // Dismiss button
@@ -830,6 +865,12 @@
     ) {
       show(text, type: .green, autoDismiss: true, container: container, onDismiss: onDismiss)
     }
+
+    public static func showSuccess(
+      _ contentNode: DOM.Element, container: DOM.Element? = nil, onDismiss: (@Sendable () -> Void)? = nil
+    ) {
+      show(contentNode, type: .green, autoDismiss: true, container: container, onDismiss: onDismiss)
+    }
   }
 
   private class AlertInstance: @unchecked Sendable {
@@ -895,7 +936,11 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".alert-view") != nil else { return }
-      instance = AlertHydration()
+      if let instance {
+        instance.hydrateAllAlerts()
+      } else {
+        instance = AlertHydration()
+      }
     }
 
     /// An alert put on the page after its own pass—one cloned from a
@@ -905,15 +950,19 @@
         instance = AlertHydration()
         return
       }
-      instance.instances.append(AlertInstance(alert: alert))
+      instance.bind(alert)
+    }
+
+    private func bind(_ alert: DOM.Element) {
+      guard !alert.hasAttribute("data-alert-hydrated") else { return }
+      alert.setAttribute(data("alert-hydrated"), "true")
+      instances.append(AlertInstance(alert: alert))
     }
 
     private func hydrateAllAlerts() {
-      let allAlerts = document.querySelectorAll(".alert-view")
-
-      for alert in allAlerts {
-        let instance = AlertInstance(alert: alert)
-        instances.append(instance)
+      for alert in document.querySelectorAll(".alert-view") {
+        if alert.closest(".outliner-feedback-template") != nil { continue }
+        bind(alert)
       }
     }
   }

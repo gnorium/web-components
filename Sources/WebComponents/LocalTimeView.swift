@@ -211,7 +211,7 @@
       for element in document.querySelectorAll("[data-local-time-iso]") {
         guard let iso = element.getAttribute("data-local-time-iso") else { continue }
         if stringEquals(element.dataset["localTimeWritten"] ?? "", iso) { continue }
-        let bubble = element.querySelector(".tooltip-content")
+        let bubble = TooltipHydration.bubble(of: element)
         if stringContains(element.className, "tooltip-trigger"), bubble == nil { continue }
         guard let localString = formatLocalDate(iso) else { continue }
         let prefix = element.getAttribute("data-local-time-prefix") ?? ""

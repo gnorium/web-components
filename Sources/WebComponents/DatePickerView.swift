@@ -1129,7 +1129,13 @@ public struct DatePickerView: HTMLContent {
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".date-picker-view") != nil else { return }
-      instance = DatePickerHydration()
+      if let instance {
+        for root in document.querySelectorAll(".date-picker-view") {
+          instance.hydrate(element: root)
+        }
+      } else {
+        instance = DatePickerHydration()
+      }
     }
 
     /// Binds one picker; one already bound is left as it is.
