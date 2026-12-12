@@ -450,7 +450,7 @@ public struct PopoverView: HTMLContent {
     /// comes round to the first, and Shift+Tab the other way.
     private func handleTabKey(_ event: Event) {
       let focusableElements = popover.querySelectorAll(
-        "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])"
+        "button:not([disabled]), a[href], area[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])"
       )
 
       guard !focusableElements.isEmpty else { return }

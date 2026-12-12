@@ -359,7 +359,7 @@
     private func trapTab(_ event: Event) {
       guard let content else { return }
       let focusable = content.querySelectorAll(
-        "button:not([disabled]), [href], summary, [tabindex]:not([tabindex=\"-1\"])")
+        "button:not([disabled]), a[href], area[href], summary, [tabindex]:not([tabindex=\"-1\"])")
       guard !focusable.isEmpty, let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]

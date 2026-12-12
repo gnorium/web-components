@@ -1172,6 +1172,7 @@ public struct DropdownView: HTMLContent {
         }
         if stringIsEmpty(field.value) {
           event.preventDefault()
+          event.stopPropagation()
           mark.setAttribute("data-invalid", "true")
           mark.scrollIntoView()
           (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
