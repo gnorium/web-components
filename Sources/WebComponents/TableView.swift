@@ -1248,7 +1248,7 @@ public struct TableView: HTMLContent {
           backgroundColor(borderColorInteractiveHover)
           opacity(1)
         }
-        selector(".resizing") {
+        selector("&.resizing") {
           backgroundColor(borderColorInteractiveActive).important()
           opacity(1).important()
         }
@@ -1323,10 +1323,14 @@ public struct TableView: HTMLContent {
         backgroundColor(backgroundColorBase).important()
         backgroundColor(backgroundColorNeutralSubtle).important()
       }
-      // The last column's resize handle is its right edge, the box's own:
-      // drawn, it would be a divider with nothing after it.
+      // The last column's resize handle sits on its right edge: transparent at
+      // rest so no trailing divider sits with nothing after it, yet interactive
+      // on hover/drag so the last column can still be expanded horizontally.
       descendant(".table-column-header:nth-last-child(2) .table-resizer") {
-        display(.none)
+        backgroundColor(backgroundColorTransparent)
+      }
+      descendant(".table-column-header:nth-last-child(2) .table-resizer:hover") {
+        backgroundColor(borderColorInteractiveHover)
       }
       descendant(".table-th-spacer") {
         width(px(16))
