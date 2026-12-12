@@ -574,9 +574,9 @@
           guard let menu = typeahead.querySelector(".typeahead-search-menu") else { continue }
           var el = target
           var inside = false
-          while el != nil {
-            if el === typeahead { inside = true; break }
-            el = el?.parentElement
+          while let current = el {
+            if current.id == typeahead.id { inside = true; break }
+            el = current.parentElement
           }
           if !inside {
             self.setResultsMenuOpen(menu, false)
