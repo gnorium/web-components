@@ -968,9 +968,9 @@ public struct DropdownView: HTMLContent {
       searchURL = root?.getAttribute(data("search-url")) ?? ""
       listURL = root?.getAttribute(data("list-url")) ?? ""
       multiple = stringEquals(root?.getAttribute(data("multiple")) ?? "", "true")
-      // One that searches the server can be asked for an option it does
-      // not list (`DropdownHydration.option`).
-      if !stringIsEmpty(searchURL) { DropdownHydration.searching.append(self) }
+      // One that loads or searches its list from the server can be asked for
+      // an option it does not list yet (`DropdownHydration.option`).
+      if !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) { DropdownHydration.searching.append(self) }
 
       showValue()
       bindEvents()
@@ -997,7 +997,7 @@ public struct DropdownView: HTMLContent {
       for value in values {
         guard let option = ownOptions.first(where: { stringEquals($0.getAttribute(data("value")) ?? "", value) })
         else {
-          guard !multiple, !stringIsEmpty(searchURL) else { return }
+          guard !multiple, !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) else { return }
           self.option(value) { [self] found in
             // Still its value once found: a choice made meanwhile stands.
             guard self.isChosen(value) else { return }
@@ -1022,7 +1022,19 @@ public struct DropdownView: HTMLContent {
         then(option)
         return
       }
-      guard !stringIsEmpty(value), !stringIsEmpty(searchURL) else { return }
+      guard !stringIsEmpty(value) else { return }
+      if !stringIsEmpty(listURL), stringIsEmpty(searchURL) {
+        SharedLists.take(listURL) { [self] answer in
+          guard let answer else { return }
+          if !stringIsEmpty(self.listURL) {
+            self.listURL = ""
+            self.adopt(list: answer)
+          }
+          if let option = self.listed(value) { then(option) }
+        }
+        return
+      }
+      guard !stringIsEmpty(searchURL) else { return }
       let url = stringJoin(
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(value)], separator: "")
       let answer = document.createElement(.div)
@@ -1037,7 +1049,6 @@ public struct DropdownView: HTMLContent {
         where stringEquals(found.getAttribute(data("value")) ?? "", value) {
           found.setAttribute(data("hidden"), false)
           self.listFirst([found])
-          self.bindOptions([found])
           self.markChosen()
           then(found)
           return
@@ -1200,11 +1211,11 @@ public struct DropdownView: HTMLContent {
         self.filterOptions()
       }
 
-      bindOptions(allOptions)
-
-      // Clear hover highlight when mouse leaves the options list
+      // Delegate option click/hover/leave once on the options list instead of
+      // binding 2 FFI listeners per option (avoids ~20,000 startup FFI calls on
+      // large forms like Revise).
       if let list = optionsList {
-        bindLeave(list)
+        bindList(list)
       }
 
       // The page's clicks and keys reach an open menu alone, through one
@@ -1266,27 +1277,24 @@ public struct DropdownView: HTMLContent {
         }
     }
 
-    /// Click and hover on each option. Its place is read in the list that
-    /// shows it as it is hovered: a chosen search option moves into its
-    /// own list (`keepChosen`).
-    private func bindOptions(_ options: [DOM.Element]) {
-      for option in options {
-        _ = option.addEventListener(.click) { [self] _ in
-          self.selectOption(option)
-        }
-        _ = option.addEventListener(.mousemove) { [self] _ in
-          guard let i = self.allOptions.firstIndex(where: { $0.id == option.id }), self.highlightIndex != i
-          else { return }
-          if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
-            self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
-          }
-          self.highlightIndex = i
-          option.setAttribute(data("highlighted"), true)
-        }
+    /// Delegated click, hover and leave on an option list (the dropdown's own
+    /// or its search results list): 3 FFI listeners per list instead of 2 per
+    /// option.
+    private func bindList(_ list: DOM.Element) {
+      _ = list.addEventListener(.click) { [self] event in
+        guard let target = event.target, let option = target.closest("[data-dropdown-option='true']") else { return }
+        self.selectOption(option)
       }
-    }
-
-    private func bindLeave(_ list: DOM.Element) {
+      _ = list.addEventListener(.mousemove) { [self] event in
+        guard let target = event.target, let option = target.closest("[data-dropdown-option='true']"),
+          let i = self.allOptions.firstIndex(where: { $0.id == option.id }), self.highlightIndex != i
+        else { return }
+        if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
+          self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
+        }
+        self.highlightIndex = i
+        option.setAttribute(data("highlighted"), true)
+      }
       _ = list.addEventListener(.mouseleave) { [self] _ in
         if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
           self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
@@ -1494,7 +1502,7 @@ public struct DropdownView: HTMLContent {
         results.setAttribute(data("dropdown-results"), true)
         // In its own list's place, before what it says under them.
         if let status { menu?.insertBefore(results, status) } else { menu?.appendChild(results) }
-        bindLeave(results)
+        bindList(results)
         resultsList = results
       }
       for old in resultOptions { results.removeChild(old) }
@@ -1518,7 +1526,6 @@ public struct DropdownView: HTMLContent {
         results.appendChild(note)
         resultNote = note
       }
-      bindOptions(options)
       optionsList?.setAttribute(.hidden, "")
       results.removeAttribute(.hidden)
       allOptions = options
@@ -1616,11 +1623,11 @@ public struct DropdownView: HTMLContent {
         optionsList.appendChild(note.cloneNode(deep: true))
       }
       ownOptions = ownOptions + added
-      bindOptions(added)
       markChosen()
       if !showingResults {
         allOptions = ownOptions
         applyExclusions()
+        if stringIsEmpty(searchURL) { filterOptions() }
       }
     }
 
@@ -1872,6 +1879,7 @@ public struct DropdownView: HTMLContent {
     public static func hydrate(in root: DOM.Element) {
       for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
+        if container.closest("[data-item-template]") != nil { continue }
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")
         else { continue }
@@ -1885,6 +1893,7 @@ public struct DropdownView: HTMLContent {
       let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])")
       for container in allContainers {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
+        if container.closest("[data-item-template]") != nil { continue }
 
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")

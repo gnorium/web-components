@@ -203,35 +203,37 @@ public struct ComboboxView: HTMLContent {
         .disabled(disabled)
         .data("combobox-toggle", true)
 
-        // The list, under the field.
-        div {
-          ul {
-            for (i, option) in options.enumerated() {
-              Self.option(option, id: "\(id)-option-\(i)", chosen: stringEquals(option.value, selectedValue))
+        // The list, under the field: omitted when disabled, as DropdownView does.
+        if !disabled {
+          div {
+            ul {
+              for (i, option) in options.enumerated() {
+                Self.option(option, id: "\(id)-option-\(i)", chosen: stringEquals(option.value, selectedValue))
+              }
+            }
+            .id(listboxID)
+            .class("combobox-listbox")
+            .role(.listbox)
+            .ariaLabelledby(hasLabel ? labelID : nil)
+            .ariaLabel(hasLabel ? nil : ariaLabel)
+            .data("combobox-listbox", true)
+
+            if let note {
+              div { note }
+                .class("combobox-note")
+                .data("combobox-note", true)
+            }
+
+            // A search on its way from the server, or failed: said under the
+            // suggestions it shows, a search's note before it.
+            if !stringIsEmpty(searchURL ?? "") {
+              OptionsStatusView()
             }
           }
-          .id(listboxID)
-          .class("combobox-listbox")
-          .role(.listbox)
-          .ariaLabelledby(hasLabel ? labelID : nil)
-          .ariaLabel(hasLabel ? nil : ariaLabel)
-          .data("combobox-listbox", true)
-
-          if let note {
-            div { note }
-              .class("combobox-note")
-              .data("combobox-note", true)
-          }
-
-          // A search on its way from the server, or failed: said under the
-          // suggestions it shows, a search's note before it.
-          if !stringIsEmpty(searchURL ?? "") {
-            OptionsStatusView()
-          }
+          .class("combobox-menu")
+          .data("combobox-menu", true)
+          .data("open", false)
         }
-        .class("combobox-menu")
-        .data("combobox-menu", true)
-        .data("open", false)
       }
       .class("combobox-input-wrapper")
 
@@ -568,8 +570,40 @@ public struct ComboboxView: HTMLContent {
       return value
     }
 
+    /// Comboboxes whose menu is open now; at most one in practice.
+    nonisolated(unsafe) private static var opened: [ComboboxInstance] = []
+    nonisolated(unsafe) private static var listening = false
+    nonisolated(unsafe) private static var made = 0
+    private lazy var number: Int = {
+      Self.made += 1
+      return Self.made
+    }()
+
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.click) { event in
+        guard let target = event.target else { return }
+        for box in opened where box.isOpen && !box.root.contains(target) {
+          box.close()
+        }
+      }
+    }
+
     private func bind() {
-      bindOptions(own)
+      // Delegate option mousedown/click once on the listbox instead of 2 FFI
+      // listeners per option.
+      _ = listbox.addEventListener(.mousedown) { [self] event in
+        guard let option = event.target?.closest("[data-combobox-option='true']") else { return }
+        self.pressed = option.getAttribute("id") ?? ""
+      }
+      _ = listbox.addEventListener(.click) { [self] event in
+        guard let option = event.target?.closest("[data-combobox-option='true']") else { return }
+        let id = option.getAttribute("id") ?? ""
+        guard !stringIsEmpty(id), stringEquals(id, self.pressed) else { return }
+        self.pressed = ""
+        self.choose(option)
+      }
 
       _ = field.addEventListener(.input) { [self] _ in
         self.typed()
@@ -622,27 +656,7 @@ public struct ComboboxView: HTMLContent {
       _ = menu.addEventListener(.mousedown) { event in
         event.preventDefault()
       }
-      _ = document.addEventListener(.click) { [self] event in
-        guard self.isOpen, let target = event.target else { return }
-        if !self.root.contains(target) { self.close() }
-      }
-    }
-
-    /// A suggestion is chosen by a press that began on it and ended on it
-    /// (a click), never by a click that merely arrives where the list opened:
-    /// opening by the arrow chooses nothing.
-    private func bindOptions(_ options: [DOM.Element]) {
-      for option in options {
-        _ = option.addEventListener(.mousedown) { [self] _ in
-          self.pressed = option.getAttribute("id") ?? ""
-        }
-        _ = option.addEventListener(.click) { [self] _ in
-          let id = option.getAttribute("id") ?? ""
-          guard !stringIsEmpty(id), stringEquals(id, self.pressed) else { return }
-          self.pressed = ""
-          self.choose(option)
-        }
-      }
+      Self.listen()
     }
 
     /// The reader typed: what it posts follows at once, and the list
@@ -787,6 +801,7 @@ public struct ComboboxView: HTMLContent {
       guard visibleCount() > 0 || searchBusy || searchFailed else { return }
       pressed = ""
       isOpen = true
+      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       menu.setAttribute(data("open"), true)
       field.setAttribute("aria-expanded", "true")
       toggle?.setAttribute("aria-expanded", "true")
@@ -808,6 +823,7 @@ public struct ComboboxView: HTMLContent {
       setActive(-1)
       guard isOpen else { return }
       isOpen = false
+      Self.opened.removeAll { $0.number == number }
       menu.setAttribute(data("open"), false)
       field.setAttribute("aria-expanded", "false")
       toggle?.setAttribute("aria-expanded", "false")
@@ -983,7 +999,6 @@ public struct ComboboxView: HTMLContent {
         putNote(note)
         resultNote = note
       }
-      bindOptions(found)
       results = found
       shown = found
       if found.count > 0 {
@@ -1037,10 +1052,11 @@ public struct ComboboxView: HTMLContent {
       hydrate(in: document.body)
     }
 
-    /// Every combobox inside `root` not bound yet.
+    /// Every combobox inside `root` not bound yet (disabled and template rows skipped).
     public static func hydrate(in root: DOM.Element?) {
       guard let root else { return }
-      for element in root.querySelectorAll(".combobox-view[data-combobox='true']") {
+      for element in root.querySelectorAll(".combobox-view[data-combobox='true']:not([data-disabled='true'])") {
+        if element.closest("[data-item-template]") != nil { continue }
         hydrate(element: element)
       }
     }
