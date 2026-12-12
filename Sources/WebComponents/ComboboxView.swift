@@ -133,12 +133,14 @@ public struct ComboboxView: HTMLContent {
       ("role", "combobox"),
       ("aria-autocomplete", "list"),
       ("aria-expanded", "false"),
-      ("aria-controls", listboxID),
       ("autocomplete", "off"),
       ("autocapitalize", "off"),
       ("spellcheck", "false"),
       ("data-combobox-input", "true"),
     ]
+    if !disabled {
+      attributes.append(("aria-controls", listboxID))
+    }
     if hasLabel {
       attributes.append(("aria-labelledby", labelID))
     } else if let ariaLabel {
@@ -190,7 +192,7 @@ public struct ComboboxView: HTMLContent {
 
         // Shows every suggestion, whatever is typed; not a stop in the tab
         // order (the arrow keys open the list from the field).
-        button {
+        let toggle = button {
           // At the box's end: the line's height, as a dropdown's chevron is.
           AnimatedUpDownChevronView(id: "combobox-\(id)", expanded: false, size: lineHeightSmall22)
         }
@@ -198,10 +200,10 @@ public struct ComboboxView: HTMLContent {
         .class("combobox-toggle")
         .tabindex(-1)
         .ariaLabel("Show suggestions")
-        .ariaControls(listboxID)
         .ariaExpanded(false)
         .disabled(disabled)
         .data("combobox-toggle", true)
+        if !disabled { toggle.ariaControls(listboxID) } else { toggle }
 
         // The list, under the field: omitted when disabled, as DropdownView does.
         if !disabled {
@@ -319,7 +321,6 @@ public struct ComboboxView: HTMLContent {
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusBase)
-        boxShadow(boxShadowMedium)
         zIndex(zIndexDropdown)
         display(.none)
         overflow(.hidden)

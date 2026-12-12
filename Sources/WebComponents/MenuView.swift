@@ -121,7 +121,13 @@
         )
       }
 
-      let itemIndex = 0
+      var groupStarts: [Int] = []
+      var nextIndex = 0
+      for group in menuGroups {
+        groupStarts.append(nextIndex)
+        nextIndex += group.items.count
+      }
+      let ungroupedStart = nextIndex
 
       return div {
         ul {
@@ -158,8 +164,10 @@
                 }
 
                 // Group header
+                let groupTitleID = "menu-group-\(index)-title"
                 div {
                   h3 { group.title }
+                    .id(groupTitleID)
                     .class("menu-group-title")
                     .data("hidden", group.hideTitle)
 
@@ -174,13 +182,13 @@
                 // Group items
                 ul {
                   for (offset, item) in group.items.enumerated() {
-                    let currentIndex = itemIndex + offset
+                    let currentIndex = groupStarts[index] + offset
                     renderMenuItem(item, itemIndex: currentIndex)
                   }
                 }
                 .class("menu-group-list")
                 .role(.group)
-                .ariaLabelledby(group.title)
+                .ariaLabelledby(groupTitleID)
               }
               .class("menu-group")
             }
@@ -189,7 +197,7 @@
           // Individual menu items (not in groups)
           if !menuItems.isEmpty {
             for (offset, item) in menuItems.enumerated() {
-              renderMenuItem(item, itemIndex: itemIndex + offset)
+              renderMenuItem(item, itemIndex: ungroupedStart + offset)
             }
           }
 
@@ -214,7 +222,6 @@
           backgroundColor(backgroundColorBase)
           border(borderWidthBase, .solid, borderColorSubtle)
           borderRadius(borderRadiusBase)
-          boxShadow(boxShadowMedium)
           zIndex(100)
           minWidth(minWidthMedium)
           maxWidth(maxWidthBase)
@@ -309,7 +316,7 @@
   import WebTypes
 
   private class MenuInstance: @unchecked Sendable {
-    private var menu: DOM.Element
+    let menu: DOM.Element
     private var menuItems: [DOM.Element] = []
     private var highlightedIndex: Int = -1
     private var multiselect: Bool = false
@@ -388,44 +395,37 @@
     public func handleKeydown(_ key: String) -> Bool {
       guard !menuItems.isEmpty else { return false }
 
-      switch key {
-      case "ArrowDown":
+      if stringEquals(key, "ArrowDown") {
         highlightedIndex = min(highlightedIndex + 1, menuItems.count - 1)
         updateHighlight()
         scrollToHighlighted()
         return true
-
-      case "ArrowUp":
+      } else if stringEquals(key, "ArrowUp") {
         highlightedIndex = max(highlightedIndex - 1, 0)
         updateHighlight()
         scrollToHighlighted()
         return true
-
-      case "Home":
+      } else if stringEquals(key, "Home") {
         highlightedIndex = 0
         updateHighlight()
         scrollToHighlighted()
         return true
-
-      case "End":
+      } else if stringEquals(key, "End") {
         highlightedIndex = menuItems.count - 1
         updateHighlight()
         scrollToHighlighted()
         return true
-
-      case "Enter":
+      } else if stringEquals(key, "Enter") {
         if highlightedIndex >= 0 && highlightedIndex < menuItems.count {
           let item = menuItems[highlightedIndex]
           // Trigger click on MenuItemView
           item.click()
         }
         return true
-
-      case "Escape":
+      } else if stringEquals(key, "Escape") {
         menu.setAttribute(data("expanded"), false)
         return true
-
-      default:
+      } else {
         return false
       }
     }
@@ -486,6 +486,18 @@
       }
     }
     private static nonisolated(unsafe) var fragments: [MenuInstance] = []
+
+    public static func handleKeydown(in menu: DOM.Element, key: String) -> Bool {
+      if let hydrated = instance {
+        for item in hydrated.instances where item.menu.id == menu.id {
+          return item.handleKeydown(key)
+        }
+      }
+      for item in fragments where item.menu.id == menu.id {
+        return item.handleKeydown(key)
+      }
+      return false
+    }
 
     private func hydrateAllMenus() {
       for menu in document.querySelectorAll(".menu-view") {

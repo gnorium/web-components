@@ -300,6 +300,7 @@
           let itemLabel = selectedItem.querySelector(".menu-item-label")
         {
           label.textContent = itemLabel.textContent
+          label.dataset["selected"] = "true"
         }
 
         // Update icon if present
@@ -329,21 +330,29 @@
       let key = event.key
 
       if stringEquals(key, "ArrowDown") || stringEquals(key, "ArrowUp") {
+        event.preventDefault()
         if !isOpen {
           openMenu()
         }
-        // MenuView handles keyboard navigation internally
+        if let menu { _ = MenuHydration.handleKeydown(in: menu, key: key) }
+      } else if stringEquals(key, "Home") || stringEquals(key, "End") {
+        if isOpen, let menu {
+          event.preventDefault()
+          _ = MenuHydration.handleKeydown(in: menu, key: key)
+        }
       } else if stringEquals(key, "Enter") {
+        event.preventDefault()
         if !isOpen {
           openMenu()
+        } else if let menu {
+          _ = MenuHydration.handleKeydown(in: menu, key: key)
         }
-        // MenuView handles Enter key
       } else if stringEquals(key, "Escape") {
         if isOpen {
+          event.preventDefault()
           closeMenu()
           handle?.focus()
         }
-        // MenuView handles Home/End keys
       }
     }
   }

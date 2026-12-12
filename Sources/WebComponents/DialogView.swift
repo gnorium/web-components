@@ -10,6 +10,7 @@
   public struct DialogView: HTMLContent {
     let open: Bool
     let title: String
+    let titleID: String?
     let subtitle: String?
     let hideTitle: Bool
     let hideHeader: Bool
@@ -84,6 +85,7 @@
     public init(
       open: Bool = false,
       title: String,
+      titleID: String? = nil,
       subtitle: String? = nil,
       hideTitle: Bool = false,
       hideHeader: Bool = false,
@@ -100,6 +102,7 @@
     ) {
       self.open = open
       self.title = title
+      self.titleID = titleID
       self.subtitle = subtitle
       self.hideTitle = hideTitle
       self.hideHeader = hideHeader
@@ -125,10 +128,10 @@
       let defaultHeader: DOM.Node = div {
         div {
           div {
-            h2 { title }
+            let heading = h2 { title }
               .class("dialog-header-title")
-              .id("dialog-title")
               .data("hidden", hideTitle)
+            if let titleID { heading.id(titleID) } else { heading }
 
             if let subtitleText = subtitle {
               p { subtitleText }
@@ -218,7 +221,7 @@
       // sidebar or navbar, an accordion raised around it), its backdrop the
       // scrim and the page behind inert. It is the shell's frame, without
       // padding: a press on it and not on what it holds is on the backdrop.
-      return dialog {
+      var dialogElement = dialog {
         div {
           // Header
           if !hideHeader {
@@ -244,7 +247,12 @@
       }
       .open(open)
       .class(stringIsEmpty(`class`) ? "dialog-view" : stringJoin(["dialog-view ", `class`], separator: ""))
-      .ariaLabelledby("dialog-title")
+      if let titleID {
+        dialogElement = dialogElement.ariaLabelledby(titleID)
+      } else {
+        dialogElement = dialogElement.ariaLabel(title)
+      }
+      return dialogElement
       .style {
         // Centered in the screen (the platform's own auto margins, which the
         // page's reset zeroes), 16 from every edge at most.

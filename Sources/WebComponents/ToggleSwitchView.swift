@@ -77,7 +77,7 @@
         .value(inputValue)
         .checked(checked)
         .disabled(disabled)
-        .ariaDescribedby(descriptionID ?? "")
+        .ariaDescribedby(descriptionID)
         .class("toggle-switch-input")
 
       span {

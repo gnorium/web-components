@@ -242,7 +242,8 @@ public struct DropdownView: HTMLContent {
             }
           }
         }
-        .for(id)
+        .id("\(id)-label")
+        .for("\(id)-trigger")
         .class("dropdown-label")
       }
 
@@ -279,8 +280,7 @@ public struct DropdownView: HTMLContent {
           ? (chosenNames.isEmpty ? placeholder : EnglishList.joined(chosenNames))
           : (selectedOption?.display ?? placeholder)
         // Trigger button
-        div {
-          ButtonView(
+        let triggerButton = ButtonView(
             label: "",
             weight: buttonWeight,
             size: buttonSize,
@@ -340,6 +340,15 @@ public struct DropdownView: HTMLContent {
               size: lineHeightSmall22,
               class: "dropdown-chevron"
             )
+          }
+          .id("\(id)-trigger")
+          .ariaHaspopup("listbox")
+          .ariaExpanded(false)
+        div {
+          if !stringIsEmpty(labelText) {
+            triggerButton.ariaLabelledby("\(id)-label")
+          } else {
+            triggerButton
           }
         }
         .class("dropdown-trigger-wrapper")
@@ -836,7 +845,6 @@ public struct DropdownView: HTMLContent {
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusBase)
-        boxShadow(boxShadowMedium)
         zIndex(zIndexDropdown)
         display(.none)
         overflow(.hidden)
@@ -1166,7 +1174,7 @@ public struct DropdownView: HTMLContent {
           event.preventDefault()
           mark.setAttribute("data-invalid", "true")
           mark.scrollIntoView()
-          self.trigger?.focus()
+          (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
         } else {
           mark.removeAttribute("data-invalid")
         }
@@ -1317,6 +1325,7 @@ public struct DropdownView: HTMLContent {
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       menu?.setAttribute(data("open"), true)
+      trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "true")
       _ = container?.classList.add("is-open")
       place()
       morphChevron()
@@ -1340,6 +1349,7 @@ public struct DropdownView: HTMLContent {
       isOpen = false
       Self.opened.removeAll { $0.number == number }
       menu?.setAttribute(data("open"), false)
+      trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
       unplace()
       morphChevron()

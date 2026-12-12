@@ -148,7 +148,6 @@
             backgroundColor(backgroundColorBase)
             border(borderWidthBase, .solid, borderColorBase)
             borderRadius(borderRadiusBase)
-            boxShadow(boxShadowMedium)
             zIndex(1000)
             display(.none)
             maxHeight(px(400))

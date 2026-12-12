@@ -267,7 +267,6 @@
           backgroundColor(backgroundColorBase)
           border(borderWidthBase, .solid, borderColorSubtle)
           borderRadius(borderRadiusBase)
-          boxShadow(boxShadowMedium)
           zIndex(zIndexDropdown)
         }
         descendant(".search-bar-dropdown[data-open='true']") {

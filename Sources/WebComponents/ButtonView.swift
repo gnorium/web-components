@@ -32,6 +32,8 @@ public struct ButtonView: HTMLContent {
   var expanded: Bool? = nil
   var pressed: Bool? = nil
   var controlsID: String? = nil
+  var haspopup: String? = nil
+  var labelledbyID: String? = nil
   var submitName: String? = nil
   var submitValue: String? = nil
   /// The standard `title` attribute: the button's native tooltip.
@@ -463,6 +465,20 @@ public struct ButtonView: HTMLContent {
   public func ariaControls(_ id: String) -> Self {
     var copy = self
     copy.controlsID = id
+    return copy
+  }
+
+  /// The standard `aria-haspopup` attribute: the kind of popup this button opens.
+  public func ariaHaspopup(_ value: String) -> Self {
+    var copy = self
+    copy.haspopup = value
+    return copy
+  }
+
+  /// The standard `aria-labelledby` attribute: the element that labels this button.
+  public func ariaLabelledby(_ id: String) -> Self {
+    var copy = self
+    copy.labelledbyID = id
     return copy
   }
 
@@ -2241,6 +2257,14 @@ public struct ButtonView: HTMLContent {
 
       if let controlsID {
         bBtn = bBtn.ariaControls(controlsID)
+      }
+
+      if let haspopup {
+        bBtn = bBtn.addingAttribute("aria-haspopup", haspopup)
+      }
+
+      if let labelledbyID {
+        bBtn = bBtn.ariaLabelledby(labelledbyID)
       }
 
       if let elementID {

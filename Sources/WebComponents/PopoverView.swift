@@ -227,7 +227,6 @@ public struct PopoverView: HTMLContent {
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusBase)
-        boxShadow(boxShadowMedium)
         zIndex(zIndexPopover)
         minWidth(px(256))
         maxWidth(px(320))

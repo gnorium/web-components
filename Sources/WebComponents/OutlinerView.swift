@@ -1562,8 +1562,6 @@ public enum OutlineNumberAdvance {
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusBase)
-        // Lifted off the page as it is dragged: the large elevation.
-        boxShadow(boxShadowLarge)
         pointerEvents(.none)
       }
       descendant(".outliner-diff[data-visible='false']") {
@@ -1587,7 +1585,6 @@ public enum OutlineNumberAdvance {
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusPill)
-        boxShadow(boxShadowLarge)
       }
       descendant(".outliner-drag-preview[data-following='true']") {
         transform(translate(-spacing16, perc(-100) - spacing32))

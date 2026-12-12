@@ -68,7 +68,7 @@ public struct RadioView: HTMLContent {
   public func build() -> DOM.Node {
     let hasDescription = !descriptionContent.isEmpty
     let hasCustomInput = !customInputContent.isEmpty
-    let descriptionID = hasDescription ? "\(id)-description" : nil
+    let descriptionID = hasDescription && !hideLabel ? "\(id)-description" : nil
 
     var radioView = div {
       if hasCustomInput {
@@ -82,7 +82,7 @@ public struct RadioView: HTMLContent {
         (form.map { radio.form($0) } ?? radio)
           .checked(checked)
           .disabled(disabled)
-          .ariaDescribedby(descriptionID ?? "")
+          .ariaDescribedby(descriptionID)
           .class("radio-input")
       }
 
