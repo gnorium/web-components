@@ -282,7 +282,7 @@
           // own type is the content's, so every line is one line high. A
           // close button stands at the end, the text running beside it.
           selector("&.alert-inline") {
-            display("flow-root")
+            display(.flowRoot)
             fontFamily(typographyFontSans)
             fontSize(fontSizeMedium16)
             lineHeight(lineHeightSmall22)
@@ -321,7 +321,7 @@
           selector("&.alert-motion.alert-inline .alert-motion-content") { padding(spacing8) }
           // A moving inline alert's panel is the line's block, not a row
           // (AlertAPI sets the panel's display in its style attribute).
-          selector("&.alert-motion.alert-inline .alert-motion-content") { display("flow-root").important() }
+          selector("&.alert-motion.alert-inline .alert-motion-content") { display(.flowRoot).important() }
           // A server-rendered moving alert waits closed until it hydrates, so
           // it never shows open and then snaps shut to open again. Only where
           // script runs (the layout marks <html data-js>); should hydration

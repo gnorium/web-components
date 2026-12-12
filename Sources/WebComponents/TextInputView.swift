@@ -566,7 +566,7 @@ public struct TextInputView: HTMLContent {
         lineHeight(lineHeightSmall22)
       }
       selector("& .text-input-value-end .text-input-end-control") {
-        position("static")
+        position(.static)
         transform("none")
         flexShrink(0)
         minWidth(0)

@@ -1437,7 +1437,7 @@ public enum TEISentenceSelection {
           let reader = (wordsMarked ? marking(page, words: pageWords) : self).measuring(typeArea)
           let pageNode = div {
             div {
-              if let typeArea {
+              if typeArea != nil {
                 // The work's type area, its body pages' main text block: the
                 // page's main text set in it; its marginalia outside it,
                 // beside, above or below it where the scan has them (user,
