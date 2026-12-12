@@ -513,7 +513,7 @@
       if q.isEmpty {
         location.href = resultUrlBase
       } else {
-        location.href = "\(resultUrlBase)?\(searchField)=\(q)"
+        location.href = stringJoin([resultUrlBase, "?", searchField, "=", encodeURIComponent(q)], separator: "")
       }
     }
 
@@ -528,7 +528,7 @@
       }
       self.query = query
 
-      let url = "\(searchEndpoint)?\(searchField)=\(query)"
+      let url = stringJoin([searchEndpoint, "?", searchField, "=", encodeURIComponent(query)], separator: "")
 
       input.fetch(url) { [self] (jsonString: String?) in
         guard let json = jsonString else {
@@ -635,75 +635,18 @@
     // Simple JSONFormattable parser for search API response
     // Expected format: {"exact": [...], "partial": [...]}
     private func parseSearchResponse(_ json: String) -> [SearchBarSuggestedLemma]? {
-      let jsonString = json
-
       var results: [SearchBarSuggestedLemma] = []
 
-      // Helper to extract array content between [ and ]
-      func extractArray(from source: String, key: String) -> [String] {
-        let searchKey = "\"\(key)\":"
-
-        guard let keyOffset = stringIndexOf(source, searchKey) else { return [] }
-        let keyLen = searchKey.utf8.count
-        let afterKey = stringSubstring(source, from: keyOffset + keyLen)
-
-        guard let start = stringIndexOfChar(afterKey, CChar(UInt8(ascii: "["))),
-          let end = stringIndexOfChar(afterKey, CChar(UInt8(ascii: "]")))
-        else { return [] }
-
-        let arrayContent = stringSubstring(afterKey, from: start + 1, to: end)
-        if stringTrim(arrayContent).isEmpty { return [] }
-
-        // Each object whole: a split on a separator no compact JSON holds
-        // left the array one object, so only its first record was offered.
-        return searchResultObjects(in: arrayContent)
-      }
-
-      // Helper to extract value for key
-      func extractValue(from obj: String, key: String) -> String {
-        let searchKey = "\"\(key)\":"
-
-        guard let keyOffset = stringIndexOf(obj, searchKey) else { return "" }
-        let keyLen = searchKey.utf8.count
-        let afterKey = stringSubstring(obj, from: keyOffset + keyLen)
-        let trimmed = stringTrim(afterKey)
-
-        // Check if string
-        if stringStartsWith(trimmed, "\"") {
-          let afterQuote = stringSubstring(trimmed, from: 1)
-          if let endQuote = stringIndexOfChar(afterQuote, CChar(UInt8(ascii: "\""))) {
-            return stringSubstring(afterQuote, from: 0, to: endQuote)
-          }
-        } else {
-          // Number or boolean
-          var valueBytes: [UInt8] = []
-          trimmed.withCString { ptr in
-            let len = cStringLength(ptr)
-            for i in 0..<len {
-              let char = ptr[i]
-              if char == CChar(UInt8(ascii: ",")) || char == CChar(UInt8(ascii: "}"))
-                || isWhitespace(char)
-              {
-                break
-              }
-              valueBytes.append(UInt8(bitPattern: char))
-            }
-          }
-          return String(decoding: valueBytes, as: UTF8.self)
-        }
-        return ""
-      }
-
-      let exactStrs = extractArray(from: jsonString, key: "exact")
-      let partialStrs = extractArray(from: jsonString, key: "partial")
+      let exactStrs = searchResultArray(in: json, key: "exact")
+      let partialStrs = searchResultArray(in: json, key: "partial")
 
       for str in exactStrs + partialStrs {
-        let text = extractValue(from: str, key: "text")
-        let language = extractValue(from: str, key: "language")
+        let text = searchResultValue(in: str, key: "text")
+        let language = searchResultValue(in: str, key: "language")
         // Its homograph number where its address is numbered; 0 for none.
-        let homographStr = extractValue(from: str, key: "homograph")
+        let homographStr = searchResultValue(in: str, key: "homograph")
         let homograph = parseInt(homographStr) ?? 0
-        let idStr = extractValue(from: str, key: "id")
+        let idStr = searchResultValue(in: str, key: "id")
         // Handle string ID to Int conversion safely, or default to 0 if alphanumeric
         let id = parseInt(idStr) ?? 0
 
@@ -713,10 +656,10 @@
               id: id,
               text: text,
               language: language,
-              voiceNames: extractValue(from: str, key: "voiceNames"),
-              type: extractValue(from: str, key: "type"),
+              voiceNames: searchResultValue(in: str, key: "voiceNames"),
+              type: searchResultValue(in: str, key: "type"),
               homograph: homograph,
-              url: extractValue(from: str, key: "url")
+              url: searchResultValue(in: str, key: "url")
             ))
         }
       }

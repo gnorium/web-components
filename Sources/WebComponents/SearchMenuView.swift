@@ -463,17 +463,30 @@
   import WebTypes
 
   /// The objects of a search answer's JSON array, each as its own text, by
-  /// brace depth: SearchMenuView's and SearchBarView's results alike.
+  /// brace depth (ignoring braces inside JSON strings): SearchMenuView's and
+  /// SearchBarView's results alike.
   func searchResultObjects(in arrayContent: String) -> [String] {
     var objects: [String] = []
     var braceDepth = 0
     var objStart = 0
+    var inString = false
+    var escaped = false
 
     let bytes = Array(arrayContent.utf8)
     var i = 0
     while i < bytes.count {
       let char = bytes[i]
-      if char == 123 {  // '{'
+      if inString {
+        if escaped {
+          escaped = false
+        } else if char == 92 {  // '\\'
+          escaped = true
+        } else if char == 34 {  // '"'
+          inString = false
+        }
+      } else if char == 34 {  // '"'
+        inString = true
+      } else if char == 123 {  // '{'
         if braceDepth == 0 {
           objStart = i
         }
@@ -487,6 +500,98 @@
       i += 1
     }
     return objects
+  }
+
+  /// Extracts a JSON array of objects under `key` from a JSON response object,
+  /// tracking string literals and nested brackets so `]` inside values never
+  /// truncates the array.
+  func searchResultArray(in source: String, key: String) -> [String] {
+    let searchKey = stringJoin(["\"", key, "\":"], separator: "")
+    guard let keyOffset = stringIndexOf(source, searchKey) else { return [] }
+    let bytes = Array(source.utf8)
+    var i = keyOffset + searchKey.utf8.count
+    while i < bytes.count && isWhitespace(CChar(bitPattern: bytes[i])) { i += 1 }
+    guard i < bytes.count, bytes[i] == 91 else { return [] }  // '['
+    let contentStart = i + 1
+    var depth = 0
+    var inString = false
+    var escaped = false
+    var contentEnd = -1
+    while i < bytes.count {
+      let c = bytes[i]
+      if inString {
+        if escaped {
+          escaped = false
+        } else if c == 92 {  // '\\'
+          escaped = true
+        } else if c == 34 {  // '"'
+          inString = false
+        }
+      } else if c == 34 {
+        inString = true
+      } else if c == 91 {  // '['
+        depth += 1
+      } else if c == 93 {  // ']'
+        depth -= 1
+        if depth == 0 {
+          contentEnd = i
+          break
+        }
+      }
+      i += 1
+    }
+    guard contentEnd > contentStart else { return [] }
+    let arrayContent = String(decoding: Array(bytes[contentStart..<contentEnd]), as: UTF8.self)
+    if stringTrim(arrayContent).isEmpty { return [] }
+    return searchResultObjects(in: arrayContent)
+  }
+
+  /// Extracts a top-level string/number/bool value for `key` from a single
+  /// search result JSON object, properly handling escaped quotes and slashes.
+  func searchResultValue(in obj: String, key: String) -> String {
+    let searchKey = stringJoin(["\"", key, "\":"], separator: "")
+    guard let keyOffset = stringIndexOf(obj, searchKey) else { return "" }
+    let bytes = Array(obj.utf8)
+    var i = keyOffset + searchKey.utf8.count
+    while i < bytes.count && isWhitespace(CChar(bitPattern: bytes[i])) { i += 1 }
+    guard i < bytes.count else { return "" }
+    if bytes[i] == 34 {  // '"'
+      i += 1
+      var out: [UInt8] = []
+      var escaped = false
+      while i < bytes.count {
+        let c = bytes[i]
+        if escaped {
+          switch c {
+          case 34: out.append(34)   // \"
+          case 92: out.append(92)   // \\
+          case 47: out.append(47)   // \/
+          case 110: out.append(10)  // \n
+          case 114: out.append(13)  // \r
+          case 116: out.append(9)   // \t
+          default: out.append(c)
+          }
+          escaped = false
+        } else if c == 92 {  // '\\'
+          escaped = true
+        } else if c == 34 {  // '"'
+          break
+        } else {
+          out.append(c)
+        }
+        i += 1
+      }
+      return String(decoding: out, as: UTF8.self)
+    } else {
+      var out: [UInt8] = []
+      while i < bytes.count {
+        let c = bytes[i]
+        if c == 44 || c == 125 || isWhitespace(CChar(bitPattern: c)) { break }  // ',' or '}'
+        out.append(c)
+        i += 1
+      }
+      return String(decoding: out, as: UTF8.self)
+    }
   }
 
   public class SearchMenuHydration: @unchecked Sendable {
@@ -932,55 +1037,8 @@
       // Manual JSONFormattable Parsing to avoid Foundation dependency in Wasm
       var results: [SearchResultItem] = []
 
-      // Helper to extract JSONFormattable array
-      func extractArray(from source: String, key: String) -> [String] {
-        let searchKey = "\"\(key)\":"
-        guard let keyOffset = stringIndexOf(source, searchKey) else { return [] }
-        let keyLen = cStringLength(searchKey)
-        let afterKey = stringSubstring(source, from: keyOffset + keyLen)
-
-        guard let start = stringIndexOfChar(afterKey, CChar(UInt8(ascii: "["))),
-          let end = stringIndexOfChar(afterKey, CChar(UInt8(ascii: "]")))
-        else { return [] }
-
-        let arrayContent = stringSubstring(afterKey, from: start + 1, to: end)
-        if stringTrim(arrayContent).isEmpty { return [] }
-
-        return searchResultObjects(in: arrayContent)
-      }
-
-      func extractValue(from obj: String, key: String) -> String {
-        let searchKey = "\"\(key)\":"
-
-        guard let keyOffset = stringIndexOf(obj, searchKey) else { return "" }
-        let keyLen = cStringLength(searchKey)
-        let afterKey = stringSubstring(obj, from: keyOffset + keyLen)
-        let trimmed = stringTrim(afterKey)
-
-        if stringStartsWith(trimmed, "\"") {
-          let afterQuote = stringSubstring(trimmed, from: 1)
-          if let endQuote = stringIndexOfChar(afterQuote, CChar(UInt8(ascii: "\""))) {
-            return stringSubstring(afterQuote, from: 0, to: endQuote)
-          }
-        } else {
-          var valueBytes: [UInt8] = []
-          let bytes = Array(trimmed.utf8)
-          for i in 0..<bytes.count {
-            let char = bytes[i]
-            if char == UInt8(ascii: ",") || char == UInt8(ascii: "}")
-              || isWhitespace(CChar(bitPattern: char))
-            {
-              break
-            }
-            valueBytes.append(char)
-          }
-          return String(decoding: valueBytes, as: UTF8.self)
-        }
-        return ""
-      }
-
-      let exactStrs = extractArray(from: jsonString, key: "exact")
-      let partialStrs = extractArray(from: jsonString, key: "partial")
+      let exactStrs = searchResultArray(in: jsonString, key: "exact")
+      let partialStrs = searchResultArray(in: jsonString, key: "partial")
 
       var allStrs = exactStrs + partialStrs
       
@@ -994,17 +1052,17 @@
       }
 
       for str in allStrs {
-        let textValue = extractValue(from: str, key: resultTextKey)
-        let subtextValue = extractValue(from: str, key: resultSubtextKey)
-        let voiceNamesValue = extractValue(from: str, key: resultVoiceNamesKey)
+        let textValue = searchResultValue(in: str, key: resultTextKey)
+        let subtextValue = searchResultValue(in: str, key: resultSubtextKey)
+        let voiceNamesValue = searchResultValue(in: str, key: resultVoiceNamesKey)
 
         // Its homograph number where its address is numbered; 0 for none.
-        let homographStr = extractValue(from: str, key: resultHomographKey)
+        let homographStr = searchResultValue(in: str, key: resultHomographKey)
         let homograph = parseInt(homographStr) ?? 0
-        let idStr = extractValue(from: str, key: "id")
+        let idStr = searchResultValue(in: str, key: "id")
         let id = parseInt(idStr) ?? 0
 
-        let colorValue = extractValue(from: str, key: resultColorKey)
+        let colorValue = searchResultValue(in: str, key: resultColorKey)
         let color = colorValue.isEmpty ? "blue" : colorValue
 
         if !textValue.isEmpty {
@@ -1014,8 +1072,8 @@
               text: textValue,
               subtext: subtextValue,
               voiceNames: voiceNamesValue,
-              type: extractValue(from: str, key: "type"),
-              url: extractValue(from: str, key: "url"),
+              type: searchResultValue(in: str, key: "type"),
+              url: searchResultValue(in: str, key: "url"),
               homograph: homograph,
               color: color
             ))
