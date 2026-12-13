@@ -53,7 +53,7 @@
 
     @DOMBuilder
     public func build() -> DOM.Node {
-      let isLink = !url.isEmpty
+      let safeURL = LinkView.isSafeURL(url) ? url : nil
       let hasThumbnail = thumbnail != nil || forceThumbnail
       let hasIcon = icon != nil
       let hasMedia = hasThumbnail || hasIcon
@@ -64,7 +64,7 @@
       let cardContentElement = div {
         if hasThumbnail {
           div {
-            if let thumb = thumbnail {
+            if let thumb = thumbnail, LinkView.isSafeURL(thumb.url) {
               img()
                 .src(thumb.url)
                 .alt(thumb.alt)
@@ -102,9 +102,9 @@
       }
       .class("card-content-wrapper")
 
-      if isLink {
+      if let safeURL {
         a { cardContentElement }
-          .href(url)
+          .href(safeURL)
           .class(`class`.isEmpty ? "card-view card-is-link surface" : "card-view card-is-link surface \(`class`)")
           .data("has-media", hasMedia && !hasTitleOnly)
           .style {

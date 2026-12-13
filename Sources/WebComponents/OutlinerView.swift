@@ -1810,7 +1810,7 @@ public enum OutlineNumberAdvance {
     /// The number right after `number` at its level, on the client.
     public static func nextSibling(of number: String) -> String {
       var parts = stringSplit(number, separator: ".")
-      guard let last = parts.last, let value = parseInt(last) else { return number }
+      guard let last = parts.last, let value = parseInt(last), value < Int.max else { return number }
       parts[parts.count - 1] = intToString(value + 1)
       return stringJoin(parts, separator: ".")
     }

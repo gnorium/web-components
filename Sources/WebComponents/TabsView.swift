@@ -76,7 +76,7 @@
             for tab in tabs {
               let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
 
-              if let url = tab.url {
+              if let url = tab.url, LinkView.isSafeURL(url) {
                 // URL tabs render as anchor links (navigation)
                 a { tab.label.isEmpty ? tab.name : tab.label }
                   .href(url)

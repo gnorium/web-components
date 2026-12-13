@@ -1485,6 +1485,7 @@ public struct TableView: HTMLContent {
     private var targetTh: DOM.Element?
     private var moveListenerID: Int32 = -1
     private var upListenerID: Int32 = -1
+    private var blurListenerID: Int32 = -1
     private struct WidthPair {
       let key: String
       var value: Double
@@ -1791,7 +1792,7 @@ public struct TableView: HTMLContent {
               guard let input = pageInput as? HTML.HTMLInputElement else { return }
               let cur = parseInt(input.value) ?? 1
               let maxVal = input.getAttribute("max").flatMap { parseInt($0) } ?? 999999
-              let next = min(cur + 1, maxVal)
+              let next = cur < maxVal ? cur + 1 : maxVal
               input.value = intToString(next)
               return
             }
@@ -1800,7 +1801,7 @@ public struct TableView: HTMLContent {
               guard let input = pageInput as? HTML.HTMLInputElement else { return }
               let cur = parseInt(input.value) ?? 1
               let minVal = input.getAttribute("min").flatMap { parseInt($0) } ?? 1
-              let next = max(cur - 1, minVal)
+              let next = cur > minVal ? cur - 1 : minVal
               input.value = intToString(next)
               return
             }
@@ -1832,7 +1833,7 @@ public struct TableView: HTMLContent {
               return
             }
           }
-          guard let url = row.getAttribute(data("url")) else { return }
+          guard let url = row.getAttribute(data("url")), LinkView.isSafeURL(url) else { return }
           location.href = url
         }
       }
@@ -1894,6 +1895,7 @@ public struct TableView: HTMLContent {
       clearResizeListeners()
       moveListenerID = window.addEventListener(.mousemove, onResize)
       upListenerID = window.addEventListener(.mouseup, stopResize)
+      blurListenerID = window.addEventListener("blur", stopResize)
       
       // Prevent text selection during drag
       mouseEvent.preventDefault()
@@ -1990,6 +1992,10 @@ public struct TableView: HTMLContent {
       if upListenerID >= 0 {
         window.removeEventListener(.mouseup, upListenerID)
         upListenerID = -1
+      }
+      if blurListenerID >= 0 {
+        window.removeEventListener("blur", blurListenerID)
+        blurListenerID = -1
       }
     }
 
@@ -2347,7 +2353,7 @@ public struct TableView: HTMLContent {
     private func goToPage(_ page: Int) {
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
       let sizeStr = table.getAttribute(data("pagination-size")) ?? ""
-      let pageSize = parseInt(sizeStr) ?? PaginationView.perPage
+      let pageSize = max(1, parseInt(sizeStr) ?? PaginationView.perPage)
 
       let rows = table.querySelectorAll(".table-tbody tr")
       let allDataRows = Array(rows).filter {
@@ -2364,7 +2370,7 @@ public struct TableView: HTMLContent {
       let serverTotal = parseInt(table.getAttribute(data("total-items")) ?? "")
       let displayTotal = serverTotal ?? topLevelRows.count
 
-      let maxPage = displayTotal == 0 ? 1 : (displayTotal + pageSize - 1) / pageSize
+      let maxPage = displayTotal <= 0 ? 1 : (displayTotal - 1) / pageSize + 1
 
       guard page > 0 && page <= maxPage else { return }
 
@@ -2378,8 +2384,10 @@ public struct TableView: HTMLContent {
       }
 
       if isPaginated {
-        let startIdx = (page - 1) * pageSize
-        let endIdx = min(startIdx + pageSize, topLevelRows.count)
+        let (rawStart, startOverflow) = (page - 1).multipliedReportingOverflow(by: pageSize)
+        let startIdx = startOverflow ? topLevelRows.count : min(rawStart, topLevelRows.count)
+        let (rawEnd, endOverflow) = startIdx.addingReportingOverflow(pageSize)
+        let endIdx = endOverflow ? topLevelRows.count : min(rawEnd, topLevelRows.count)
 
         // A page is a page of parent rows. Children come with their parent—shown
         // when the parent is on this page and its group is open, hidden

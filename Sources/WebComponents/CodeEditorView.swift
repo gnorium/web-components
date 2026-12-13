@@ -189,8 +189,45 @@
     /// editor's stretches of that kind.
     nonisolated(unsafe) static var highlights: [Highlight] = []
 
+    private static func pruneDisconnected() {
+      var remaining: [Editor] = []
+      for editor in editors {
+        if editor.code.isConnected {
+          remaining.append(editor)
+          continue
+        }
+        if editor.timer != 0 {
+          window.clearTimeout(editor.timer)
+          editor.timer = 0
+        }
+        if editor.frame != 0 {
+          window.cancelAnimationFrame(editor.frame)
+          editor.frame = 0
+        }
+        if editor.idle != 0 {
+          window.cancelIdleCallback(editor.idle)
+          editor.idle = 0
+        }
+        if !highlights.isEmpty {
+          for (index, range) in editor.live where index < editor.tokens.count {
+            highlights[editor.tokens[index].kind.rawValue].delete(range)
+          }
+          for block in editor.blocks {
+            for (index, range) in block.ranges.enumerated() where index < block.tokens.count {
+              if let range { highlights[block.tokens[index].kind.rawValue].delete(range) }
+            }
+          }
+        }
+        editor.live.removeAll()
+        editor.blocks.removeAll()
+        editor.nodes.removeAll()
+      }
+      editors = remaining
+    }
+
     /// The editors under `root` that nothing is keeping in step yet.
     public static func hydrate(in root: DOM.Element) {
+      pruneDisconnected()
       for view in root.querySelectorAll(".code-editor-view") {
         if view.hasAttribute("data-code-editor-hydrated") { continue }
         view.setAttribute(data("code-editor-hydrated"), "true")
@@ -260,6 +297,7 @@
             _ = window.requestAnimationFrame(timed: { time in
               frameTime = time
               scrollPending = false
+              pruneDisconnected()
               for editor in editors where editor.shown { repaint(editor) }
             })
           }, capture: true, passive: true)
@@ -291,6 +329,7 @@
     /// accordion has laid it out, colored in that same task rather than a
     /// frame later (`colorWhole`).
     public static func colorText(_ code: DOM.Element) {
+      pruneDisconnected()
       guard !code.hasAttribute("data-code-colored") else { return }
       code.setAttribute(data("code-colored"), "true")
       let viewer = Editor(code: code, input: nil)
@@ -1221,6 +1260,7 @@
     /// none (a page turned away); read-only text keeps its paint, and has
     /// what the screen shows painted, if it is not yet (`paintNear`).
     public static func paintVisible() {
+      pruneDisconnected()
       for editor in editors where editor.colored {
         if editor.input == nil {
           paintNear(editor)

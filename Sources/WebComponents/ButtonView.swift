@@ -514,7 +514,6 @@ public struct ButtonView: HTMLContent {
 
     if let url = url {
       var aBtn = a { renderContent() }
-        .href(url)
         .class(fullClass)
         .data("color", buttonColor.rawValue)
         .data("weight", weight.rawValue)
@@ -1356,6 +1355,10 @@ public struct ButtonView: HTMLContent {
           descendant(".button-icon") { height(ButtonSize.medium.iconSize) }
           ButtonView.phoneStepDownCSS()
         }
+
+      if LinkView.isSafeURL(url) {
+        aBtn = aBtn.href(url)
+      }
 
       // `aria-disabled`, not a class: `.class` would replace the button's
       // own classes, and a disabled link lost all its styles with them.

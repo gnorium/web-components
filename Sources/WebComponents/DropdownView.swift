@@ -1047,6 +1047,7 @@ public struct DropdownView: HTMLContent {
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(value)], separator: "")
       let answer = document.createElement(.div)
       answer.loadFragment(url) { [self] ok in
+        defer { answer.forgetIfDetached() }
         guard ok else { return }
         // Listed meanwhile (its list, or a search, came in): that one.
         if let option = self.listed(value) {
@@ -1490,6 +1491,7 @@ public struct DropdownView: HTMLContent {
         // The answer is a dropdown: loaded aside, its options taken.
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
+          defer { answer.forgetIfDetached() }
           guard asked == self.searchSequence else { return }
           self.searchBusy = false
           // Why it failed is the bridge's to log.
@@ -1863,6 +1865,7 @@ public struct DropdownView: HTMLContent {
         } else {
           // Never matched again: the next ask starts afresh.
           urls[index] = ""
+          answer.forgetIfDetached()
         }
         for tell in told { tell(ok ? answer : nil) }
       }

@@ -83,30 +83,55 @@ public enum PassageDiffSyncViewHydration {
     return source
   }
 
+  /// Active bindings keyed by `scope.id` so rebinding a scope (page turns,
+  /// translation toggles, fragment swaps) disconnects its previous observers
+  /// and scroll listeners rather than accumulating duplicates.
+  private static nonisolated(unsafe) var bindings: [Int32: Pair] = [:]
+
+  private static func pruneDisconnected() {
+    var stale: [Int32] = []
+    for (id, pair) in bindings where !pair.scope.isConnected {
+      pair.teardown()
+      stale.append(id)
+    }
+    for id in stale { bindings[id] = nil }
+  }
+
   /// `plain`: the source is a plain text field, not a code pane. Its box
   /// says so (`data-passage-source`), and DiffView gives it the field's
   /// inset; a code pane's diff lines up with the code's own lines instead.
   private static func bind(_ scope: DOM.Element, source: DOM.Element, box: DOM.Element?, plain: Bool = false) {
+    pruneDisconnected()
     guard let box else { return }
     box.setAttribute("data-passage-source", plain ? "field" : "code")
     let port = scrollport(source, within: scope)
-    let key = intToString(Int(source.id)) + ":" + intToString(Int(box.id))
-    if stringEquals(scope.getAttribute("data-passage-pair") ?? "", key) { return }
+    let key = stringJoin([intToString(Int(source.id)), intToString(Int(box.id))], separator: ":")
+    if let existing = bindings[scope.id] {
+      if stringEquals(existing.key, key) && existing.port.id == port.id { return }
+      existing.teardown()
+      bindings[scope.id] = nil
+    }
     scope.setAttribute("data-passage-pair", key)
     let pair = Pair(scope: scope, source: source, port: port, box: box, key: key)
-    pair.presentation()
-    source.observeResize { _, _ in pair.schedulePresentation() }
-    scope.observeMutations(subtree: true, attributeFilter: ["data-reflow", "data-header", "style", "class"]) {
+    pair.resizeHandle = source.observeResize { _, _ in pair.schedulePresentation() }
+    pair.mutationHandle = scope.observeMutations(subtree: true, attributeFilter: ["data-reflow", "data-header", "style", "class"]) {
       pair.schedulePresentation()
     }
-    _ = port.addEventListener(.scroll) { _ in pair.schedule(fromSource: true) }
-    _ = box.addEventListener(.scroll) { _ in pair.schedule(fromSource: false) }
+    pair.portScrollListener = port.addEventListener(.scroll) { _ in pair.schedule(fromSource: true) }
+    pair.boxScrollListener = box.addEventListener(.scroll) { _ in pair.schedule(fromSource: false) }
+    bindings[scope.id] = pair
+    pair.presentation()
   }
 
   private final class Pair: @unchecked Sendable {
     /// `box` is the diff's side: it scrolls its lines both ways.
     let scope: DOM.Element, source: DOM.Element, port: DOM.Element, box: DOM.Element
     let key: String
+    var active = true
+    var resizeHandle: Int32 = -1
+    var mutationHandle: Int32 = -1
+    var portScrollListener: Int32 = -1
+    var boxScrollListener: Int32 = -1
     var queued = false
     var presentationQueued = false
     var fromSource = true
@@ -121,10 +146,18 @@ public enum PassageDiffSyncViewHydration {
       self.scope = scope; self.source = source; self.port = port; self.box = box; self.key = key
     }
 
+    func teardown() {
+      active = false
+      if resizeHandle >= 0 { source.unobserveResize(resizeHandle); resizeHandle = -1 }
+      if mutationHandle >= 0 { scope.unobserveMutations(mutationHandle); mutationHandle = -1 }
+      if portScrollListener >= 0 { port.removeEventListener(.scroll, portScrollListener); portScrollListener = -1 }
+      if boxScrollListener >= 0 { box.removeEventListener(.scroll, boxScrollListener); boxScrollListener = -1 }
+    }
+
     /// The diff follows the source's wrapping mode and effective code size.
     /// Its different viewport width is handled by logical-line geometry.
     func presentation() {
-      guard stringEquals(scope.getAttribute("data-passage-pair") ?? "", key),
+      guard active, stringEquals(scope.getAttribute("data-passage-pair") ?? "", key),
         source.clientWidth > 0, let rect = source.getBoundingClientRect(),
         let lines = box.querySelector(".diff-lines") else { return }
       let style = window.getComputedStyle(source)
@@ -203,16 +236,17 @@ public enum PassageDiffSyncViewHydration {
     /// middle of a frame the browser then laid out again (a Hamlet header
     /// shown: 39 ms forced, then 56 ms, dev 2026-10-26).
     func schedulePresentation() {
-      if presentationQueued { return }
+      guard active, !presentationQueued else { return }
       presentationQueued = true
       _ = window.requestAnimationFrame { [self] in
         presentationQueued = false
+        guard active else { return }
         presentation()
       }
     }
 
     func schedule(fromSource: Bool) {
-      guard stringEquals(scope.getAttribute("data-passage-pair") ?? "", key), source.clientWidth > 0,
+      guard active, stringEquals(scope.getAttribute("data-passage-pair") ?? "", key), source.clientWidth > 0,
         port.clientHeight > 0, box.clientHeight > 0 else { return }
       let origin = fromSource ? port : box
       // The echo of a move this pair made (`scroll`), either way: where it
@@ -231,7 +265,7 @@ public enum PassageDiffSyncViewHydration {
       queued = true
       _ = window.requestAnimationFrame { [self] in
         queued = false
-        guard stringEquals(scope.getAttribute("data-passage-pair") ?? "", key) else { return }
+        guard active, stringEquals(scope.getAttribute("data-passage-pair") ?? "", key) else { return }
         synchronize()
       }
     }
@@ -279,6 +313,7 @@ public enum PassageDiffSyncViewHydration {
       var result = mirror.querySelectorAll("div").map { ($0.getBoundingClientRect()?.top ?? top) - top }
       result.append((mirror.getBoundingClientRect()?.height ?? 0))
       mirror.remove()
+      mirror.forgetIfDetached()
       cachedText = text; cachedStyle = signature; cachedWidth = source.clientWidth; cachedHeight = source.scrollHeight
       cachedPositions = result
       return result

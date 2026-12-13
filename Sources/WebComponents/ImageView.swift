@@ -62,7 +62,7 @@
     }
 
     public func build() -> DOM.Node {
-      let hasImage = !src.isEmpty
+      let hasImage = LinkView.isSafeURL(src)
       let hasAspectRatio = aspectRatio != nil
 
       let imageClasses = {

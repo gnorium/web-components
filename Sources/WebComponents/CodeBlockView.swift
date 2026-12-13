@@ -254,9 +254,13 @@
     /// first. A page of a hundred blocks, or a stream committing one after
     /// another, never highlights them all in one task.
     public static func highlightSoon(_ code: DOM.Element) {
-      guard !code.hasAttribute("data-highlighted") else { return }
+      guard !code.hasAttribute("data-highlighted"), code.isConnected else { return }
       if isNear(code) {
         highlight(code)
+        return
+      }
+      guard observers[code.id] == nil else {
+        pump()
         return
       }
       waiting.append(code)
@@ -287,7 +291,7 @@
         observers[code.id] = nil
       }
       waiting.removeAll { $0.id == code.id }
-      guard !code.hasAttribute("data-highlighted") else { return }
+      guard code.isConnected, !code.hasAttribute("data-highlighted") else { return }
       HighlightJS.highlightElement(elementID: code.id)
     }
 

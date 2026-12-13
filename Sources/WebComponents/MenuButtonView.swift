@@ -105,7 +105,7 @@
         // Menu
         div {
           for item in menuItems {
-            if let url = item.url {
+            if let url = item.url, LinkView.isSafeURL(url) {
               a {
                 renderItemContent(item)
               }

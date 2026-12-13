@@ -446,6 +446,12 @@
     }
 
     private func hydrateAllDialogs() {
+      var staleIDs: [Int32] = []
+      for (id, inst) in instances where !inst.dialog.isConnected {
+        staleIDs.append(id)
+      }
+      for id in staleIDs { instances[id] = nil }
+
       let allDialogs = document.querySelectorAll(".dialog-view")
 
       for dialog in allDialogs {
@@ -453,7 +459,7 @@
         dialog.dataset["dialogHydrated"] = "true"
         let instance = DialogInstance(dialog: dialog)
         let id = dialog.id
-        if id > 0 {
+        if id >= 0 {
           instances[id] = instance
         }
       }
@@ -483,7 +489,7 @@
   }
 
   private class DialogInstance: @unchecked Sendable {
-    private let dialog: DOM.Element
+    let dialog: DOM.Element
     /// What opened it, which has the focus again when it closes.
     private var opener: DOM.Element?
     /// Whether the press a click ends began on the backdrop: a drag from

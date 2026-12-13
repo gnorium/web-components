@@ -1023,8 +1023,13 @@
           meta: metas[index],
           class: "menu-item-text search-menu-result-text"
         ).render()
-        guard let textContent = holder.firstElementChild else { continue }
-        item.appendChild(textContent)
+        if let textContent = holder.firstElementChild {
+          item.appendChild(textContent)
+          holder.forgetIfDetached()
+        } else {
+          holder.forgetIfDetached()
+          continue
+        }
 
         menu.appendChild(item)
       }

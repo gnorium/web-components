@@ -931,6 +931,7 @@ public struct ComboboxView: HTMLContent {
         self.searchTimer = 0
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
+          defer { answer.forgetIfDetached() }
           // Overtaken by a later query, whose own answer ends the wait.
           guard asked == self.searchState.sequence else { return }
           self.searchBusy = false

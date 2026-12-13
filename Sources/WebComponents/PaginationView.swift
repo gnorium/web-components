@@ -468,7 +468,7 @@ public struct PaginationView: HTMLContent {
             let cur = parseInt(input.value) ?? 1
             let maxAttr = input.getAttribute("max") ?? ""
             let maxVal = stringIsEmpty(maxAttr) ? 999999 : (parseInt(maxAttr) ?? 999999)
-            let next = min(cur + 1, maxVal)
+            let next = cur < maxVal ? cur + 1 : maxVal
             input.value = intToString(next)
             return
           }
@@ -478,7 +478,7 @@ public struct PaginationView: HTMLContent {
             let cur = parseInt(input.value) ?? 1
             let minAttr = input.getAttribute("min") ?? ""
             let minVal = stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1)
-            let next = max(cur - 1, minVal)
+            let next = cur > minVal ? cur - 1 : minVal
             input.value = intToString(next)
             return
           }

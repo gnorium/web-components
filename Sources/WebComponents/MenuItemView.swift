@@ -135,7 +135,7 @@
       let hasDescription = description != nil && !(description ?? "").isEmpty
       let hasIcon = icon != nil
       let hasThumbnail = showThumbnail
-      let hasUrl = !url.isEmpty
+      let safeURL = LinkView.isSafeURL(url) ? url : nil
 
       @HTMLBuilder
       func renderLabelWithHighlight() -> [DOM.Node] {
@@ -184,7 +184,7 @@
 
         // Thumbnail
         if hasThumbnail {
-          if let thumb = thumbnail {
+          if let thumb = thumbnail, LinkView.isSafeURL(thumb.url) {
             items.append(
               span {
                 img()
@@ -251,11 +251,11 @@
       // attribute, so the one stylesheet (`menuItemCSS`) serves all instances.
       let labelWeight = semiboldLabel || hasSearchQuery ? "semibold" : "normal"
 
-      if hasUrl {
+      if let safeURL {
         var link = a {
           itemContent
         }
-        .href(url)
+        .href(safeURL)
         .class(`class`.isEmpty ? "menu-item-view" : "menu-item-view \(`class`)")
         .id(id)
         .role(.option)

@@ -92,7 +92,7 @@
       let shouldShowNoResults = showNoResultsSlot ?? !hasItems
       let hasGroups = !menuGroups.isEmpty
       let hasPendingContent = !pendingContent.isEmpty
-      let limitClass = hasVisibleLimit ? " menu-has-visible-limit menu-visible-limit-\(visibleItemLimit!)" : ""
+      let limitClass = hasVisibleLimit ? " menu-has-visible-limit" : ""
       let menuClass = `class`.isEmpty ? "menu-view\(limitClass)" : "menu-view\(limitClass) \(`class`)"
 
       // Render individual menu item using MenuItemView
@@ -129,7 +129,7 @@
       }
       let ungroupedStart = nextIndex
 
-      return div {
+      var container = div {
         ul {
           // Pending state
           if showPending {
@@ -212,7 +212,10 @@
       }
       .class(menuClass)
       .setAttribute(data("expanded"), expanded)
-      .style {
+      if hasVisibleLimit, let visibleItemLimit {
+        container = container.addingAttribute("style", "--menu-visible-limit: \(visibleItemLimit)")
+      }
+      return container.style {
         selector("&") {
           position(.absolute)
           top(perc(100))
@@ -233,11 +236,9 @@
           margin(0)
           padding(0)
         }
-        if hasVisibleLimit, let visibleItemLimit {
-          selector("&.menu-visible-limit-\(visibleItemLimit) .menu-list") {
-            maxHeight(calc(visibleItemLimit * minSizeInteractivePointer))
-            overflowY(.auto)
-          }
+        selector("&.menu-has-visible-limit .menu-list") {
+          CSS.Property("max-height", "calc(var(--menu-visible-limit) * \(minSizeInteractivePointer.value))")
+          overflowY(.auto)
         }
         selector("& .menu-group", "& .menu-group-list") {
           listStyle(.none)
