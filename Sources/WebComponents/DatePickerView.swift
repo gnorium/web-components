@@ -878,7 +878,8 @@ public struct DatePickerView: HTMLContent {
     private func trapTab(_ event: Event) {
       guard let popover else { return }
       let focusable = popover.querySelectorAll(
-        "button:not([disabled]), [tabindex]:not([tabindex=\"-1\"])")
+        "button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex=\"-1\"])"
+      ).filter { $0.closest("[hidden], [inert]") == nil }
       guard !focusable.isEmpty, let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]
@@ -1165,9 +1166,20 @@ public struct DatePickerView: HTMLContent {
       }
     }
 
+    private init(binding: Bool) {}
+
+    public static func shared() -> DatePickerHydration {
+      if let instance { return instance }
+      let created = DatePickerHydration(binding: false)
+      instance = created
+      return created
+    }
+
     /// Binds one picker; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
+      instances.removeAll { !$0.isConnected }
+      DatePickerInstance.pruneDisconnected()
       instances.append(DatePickerInstance(root: element))
     }
   }
@@ -1186,7 +1198,6 @@ public struct DatePickerView: HTMLContent {
       range: Bool = false,
       hydrator: DatePickerHydration? = nil
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = DatePickerView(
         id: id,
         name: name,
@@ -1199,8 +1210,7 @@ public struct DatePickerView: HTMLContent {
         class: `class`,
         range: range
       )
-      wrapper.innerHTML = view.render()
-      let element = wrapper.firstElementChild ?? wrapper
+      let element = renderDetachedElement(view.render())
       hydrator?.hydrate(element: element)
       return element
     }

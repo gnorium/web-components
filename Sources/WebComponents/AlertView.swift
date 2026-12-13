@@ -706,9 +706,10 @@
 
       // Auto-dismiss
       if autoDismiss && type != .red {
-        _ = setTimeout(autoDismissTime) {
+        let timerID = setTimeout(autoDismissTime) {
           dismissAlert(alertEl, onDismiss: onDismiss, userInitiated: false)
         }
+        alertEl.setAttribute(data("auto-dismiss-timer"), intToString(Int(timerID)))
       }
     }
 
@@ -784,6 +785,14 @@
     static func dismissAlert(
       _ element: DOM.Element, onDismiss: (@Sendable () -> Void)?, userInitiated: Bool
     ) {
+      guard !stringEquals(element.getAttribute(data("dismissing")) ?? "", "true") else { return }
+      element.setAttribute(data("dismissing"), "true")
+      if let rawTimer = element.getAttribute(data("auto-dismiss-timer")),
+        let timerID = localParseInt(rawTimer)
+      {
+        clearTimeout(Int32(timerID))
+        element.removeAttribute(data("auto-dismiss-timer"))
+      }
       let eventType: String
       if userInitiated {
         eventType = "user_dismissed"
@@ -793,9 +802,10 @@
       guard let motionContent = element.querySelector(".alert-motion-content"),
         !window.matchMedia("(prefers-reduced-motion: reduce)")
       else {
-        element.remove()
-        onDismiss?()
         element.dispatchEvent(CustomEvent(type: eventType, detail: ""))
+        element.remove()
+        element.forgetIfDetached()
+        onDismiss?()
         return
       }
       // A static server alert's panel is `display: contents` and its padding
@@ -820,9 +830,10 @@
         motionContent.style.setProperty("opacity", "0")
 
         _ = setTimeout(motionDuration) {
-          element.remove()
-          onDismiss?()
           element.dispatchEvent(CustomEvent(type: eventType, detail: ""))
+          element.remove()
+          element.forgetIfDetached()
+          onDismiss?()
         }
       }
     }
@@ -904,7 +915,8 @@
         let pathname = window.location.pathname
         let search = window.location.search
         let cleaned = removeQueryParam(search, paramName)
-        window.replaceURL("\(pathname)\(cleaned)")
+        let hash = location.hash
+        window.replaceURL("\(pathname)\(cleaned)\(hash)")
       }
 
       AlertAPI.dismissAlert(alertElement, onDismiss: nil, userInitiated: userInitiated)

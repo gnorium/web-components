@@ -579,9 +579,20 @@ public struct TimeInputView: HTMLContent {
       }
     }
 
+    private init(binding: Bool) {}
+
+    public static func shared() -> TimeInputHydration {
+      if let instance { return instance }
+      let created = TimeInputHydration(binding: false)
+      instance = created
+      return created
+    }
+
     /// Binds one input; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
+      instances.removeAll { !$0.isConnected }
+      TimeInputInstance.pruneDisconnected()
       instances.append(TimeInputInstance(root: element))
     }
   }
@@ -597,7 +608,6 @@ public struct TimeInputView: HTMLContent {
       class: String = "",
       hydrator: TimeInputHydration? = nil
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = TimeInputView(
         id: id,
         name: name,
@@ -607,8 +617,7 @@ public struct TimeInputView: HTMLContent {
         fullWidth: fullWidth,
         class: `class`
       )
-      wrapper.innerHTML = view.render()
-      let element = wrapper.firstElementChild ?? wrapper
+      let element = renderDetachedElement(view.render())
       hydrator?.hydrate(element: element)
       return element
     }

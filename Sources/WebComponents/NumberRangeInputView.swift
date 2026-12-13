@@ -286,10 +286,29 @@ public struct NumberRangeInputView: HTMLContent {
 
     /// The value and the field's words, from the ends as typed.
     private func commit() {
-      let start = startInput?.value ?? ""
-      let end = endInput?.value ?? ""
-      field?.value = NumberRangeInputView.words(start: start, end: end)
-      valueInput?.value = NumberRangeInputView.param(start: start, end: end)
+      let start = stringTrim(startInput?.value ?? "")
+      let end = stringTrim(endInput?.value ?? "")
+      let startBad = !stringIsEmpty(start) && !NumberRangeValue.isNumber(start)
+      let endBad = !stringIsEmpty(end) && !NumberRangeValue.isNumber(end)
+      let parsed = NumberRangeValue.from(start: start, end: end)
+      let inverted = !startBad && !endBad && !stringIsEmpty(start) && !stringIsEmpty(end) && parsed == nil
+      if startBad || inverted {
+        startInput?.setAttribute("aria-invalid", "true")
+      } else {
+        startInput?.removeAttribute("aria-invalid")
+      }
+      if endBad || inverted {
+        endInput?.setAttribute("aria-invalid", "true")
+      } else {
+        endInput?.removeAttribute("aria-invalid")
+      }
+      if startBad || endBad || inverted {
+        field?.setAttribute("aria-invalid", "true")
+      } else {
+        field?.removeAttribute("aria-invalid")
+      }
+      field?.value = parsed?.label ?? ""
+      valueInput?.value = parsed?.param ?? ""
       valueInput?.dispatchEvent(.input)
       valueInput?.dispatchEvent(.change)
     }
@@ -318,9 +337,20 @@ public struct NumberRangeInputView: HTMLContent {
       }
     }
 
+    private init(binding: Bool) {}
+
+    public static func shared() -> NumberRangeInputHydration {
+      if let instance { return instance }
+      let created = NumberRangeInputHydration(binding: false)
+      instance = created
+      return created
+    }
+
     /// Binds one input; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
+      instances.removeAll { !$0.isConnected }
+      NumberRangeInputInstance.pruneDisconnected()
       instances.append(NumberRangeInputInstance(root: element))
     }
   }
@@ -335,7 +365,6 @@ public struct NumberRangeInputView: HTMLContent {
       class: String = "",
       hydrator: NumberRangeInputHydration? = nil
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = NumberRangeInputView(
         id: id,
         name: name,
@@ -344,8 +373,7 @@ public struct NumberRangeInputView: HTMLContent {
         fullWidth: fullWidth,
         class: `class`
       )
-      wrapper.innerHTML = view.render()
-      let element = wrapper.firstElementChild ?? wrapper
+      let element = renderDetachedElement(view.render())
       hydrator?.hydrate(element: element)
       return element
     }

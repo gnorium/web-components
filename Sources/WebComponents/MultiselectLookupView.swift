@@ -209,7 +209,7 @@
       // Clear input unless keepInputOnSelection is true
       if !keepInputOnSelection {
         if let input = input {
-          (input as? HTML.HTMLInputElement)?.value = value
+          (input as? HTML.HTMLInputElement)?.value = ""
         }
         closeMenu()
       }

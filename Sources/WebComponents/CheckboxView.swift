@@ -376,7 +376,6 @@ public struct CheckboxView: HTMLContent {
       labelFontSize: CSS.Length = fontSizeMedium16,
       title: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = CheckboxView(
         id: id,
         name: name,
@@ -393,8 +392,7 @@ public struct CheckboxView: HTMLContent {
         labelFontSize: labelFontSize,
         label: { title }
       )
-      wrapper.innerHTML = view.render()
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 #endif

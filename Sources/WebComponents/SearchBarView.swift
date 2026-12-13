@@ -454,11 +454,26 @@
           self.onSearch()
         }
 
-        _ = document.addEventListener(.click) { [self] (event: Event) in
-          guard self.isOpen, let target = event.target, let container = self.container else { return }
+        Self.registerOutsideClick(self)
+      }
+    }
+
+    private nonisolated(unsafe) static var inlineInstances: [SearchBarHydration] = []
+    private nonisolated(unsafe) static var outsideClickBound = false
+
+    private static func registerOutsideClick(_ instance: SearchBarHydration) {
+      inlineInstances.removeAll { !($0.container?.isConnected ?? false) }
+      inlineInstances.append(instance)
+      guard !outsideClickBound else { return }
+      outsideClickBound = true
+      _ = document.addEventListener(.click) { (event: Event) in
+        inlineInstances.removeAll { !($0.container?.isConnected ?? false) }
+        guard let target = event.target else { return }
+        for bar in inlineInstances where bar.isOpen {
+          guard let container = bar.container else { continue }
           if !container.contains(target) {
-            self.isOpen = false
-            self.render()
+            bar.isOpen = false
+            bar.render()
           }
         }
       }

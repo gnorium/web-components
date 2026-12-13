@@ -2519,7 +2519,6 @@ public struct TableView: HTMLContent {
       @HTMLBuilder footer: () -> [DOM.Node] = { [] },
       @HTMLBuilder emptyState: () -> [DOM.Node] = { [] }
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = TableView(
         captionContent: captionContent,
         hideCaption: hideCaption,
@@ -2542,10 +2541,7 @@ public struct TableView: HTMLContent {
         footer: footer,
         emptyState: emptyState
       )
-
-      wrapper.innerHTML = view.render()
-
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 

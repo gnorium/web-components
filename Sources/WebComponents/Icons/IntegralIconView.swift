@@ -60,13 +60,8 @@ public struct IntegralIconView: HTMLContent {
       weight: IconWeight = .regular,
       class: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.span)
       let view = IntegralIconView(size: size, weight: weight, class: `class`)
-      wrapper.innerHTML = view.render()
-      if let svg = wrapper.firstElementChild {
-        return svg
-      }
-      return wrapper
+      return renderDetachedElement(view.render(), in: .span)
     }
   }
 #endif

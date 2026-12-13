@@ -264,7 +264,6 @@ public struct LabelView: HTMLContent {
       title: String = "",
       description: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = LabelView(
         icon: icon,
         optional: optional,
@@ -280,8 +279,7 @@ public struct LabelView: HTMLContent {
         label: { title },
         description: { description }
       )
-      wrapper.innerHTML = view.render()
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 #endif

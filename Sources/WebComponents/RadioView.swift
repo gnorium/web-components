@@ -267,7 +267,6 @@ public struct RadioView: HTMLContent {
       class: String = "",
       title: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = RadioView(
         id: id,
         name: name,
@@ -280,8 +279,7 @@ public struct RadioView: HTMLContent {
         class: `class`,
         label: { title }
       )
-      wrapper.innerHTML = view.render()
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 #endif

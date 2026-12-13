@@ -2311,7 +2311,6 @@ public struct ButtonView: HTMLContent {
       type: ButtonView.ButtonType = .button,
       class: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = ButtonView(
         label: label,
         buttonColor: buttonColor,
@@ -2321,8 +2320,7 @@ public struct ButtonView: HTMLContent {
         class: `class`,
         labelFontWeight: fontWeightSemiBold
       )
-      wrapper.innerHTML = view.render()
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
 
     /// A button with an icon before its label, or the icon alone when the
@@ -2337,7 +2335,6 @@ public struct ButtonView: HTMLContent {
       ariaLabel: String? = nil,
       class: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = ButtonView(
         label: label,
         icon: icon,
@@ -2349,8 +2346,7 @@ public struct ButtonView: HTMLContent {
         class: `class`,
         labelFontWeight: fontWeightSemiBold
       )
-      wrapper.innerHTML = view.render()
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 #endif

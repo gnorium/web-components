@@ -83,12 +83,9 @@ public struct RotatingRingSectorWithDiscView: HTMLContent {
       class: String = ""
     ) -> DOM.Element {
       StyleSheetLoader.ensure("rotating-ring-sector-with-disc-view")
-      let wrapper = document.createElement(.span)
-      wrapper.innerHTML = RotatingRingSectorWithDiscView(
+      return renderDetachedElement(RotatingRingSectorWithDiscView(
         size: size, ariaHidden: ariaHidden, class: `class`
-      ).render()
-      if let leaf = wrapper.firstElementChild { return leaf }
-      return wrapper
+      ).render(), in: .span)
     }
   }
 #endif

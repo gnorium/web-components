@@ -166,14 +166,19 @@ public enum ViewerZone {
       countsReaderDays(url) ? zoned(url) : url
     }
 
-    /// Whether a URL's query (or a form's, `a=b&c=d`) counts the reader's
-    /// days: a range counting back from now, or a span of the day.
+    /// Whether a URL's query counts the reader's days: a range counting back
+    /// from now, or a span of the day. URLs without a `?` query string never match.
     public static func countsReaderDays(_ url: String) -> Bool {
       let bytes = Array(url.utf8)
       let end = bytes.firstIndex(of: 35) ?? bytes.count
-      let start = bytes[..<end].firstIndex(of: 63).map { $0 + 1 } ?? 0
-      let query = String(decoding: bytes[start..<end], as: UTF8.self)
-      return ViewerZoneHydration.countsRelativeRange(query) || ViewerZoneHydration.carriesTimeSpan(query)
+      guard let question = bytes[..<end].firstIndex(of: 63) else { return false }
+      let query = String(decoding: bytes[(question + 1)..<end], as: UTF8.self)
+      return queryCountsReaderDays(query)
+    }
+
+    /// Whether a bare query string (`a=b&c=d`) counts the reader's days.
+    public static func queryCountsReaderDays(_ query: String) -> Bool {
+      ViewerZoneHydration.countsRelativeRange(query) || ViewerZoneHydration.carriesTimeSpan(query)
     }
   }
 
@@ -221,7 +226,7 @@ public enum ViewerZone {
       let method = form.getAttribute("method") ?? "get"
       if stringEquals(method, "post") || stringEquals(method, "POST") { return }
       form.querySelector("input.viewer-zone-input")?.remove()
-      guard ViewerZone.countsReaderDays(FormData(form).toString()) else { return }
+      guard ViewerZone.queryCountsReaderDays(FormData(form).toString()) else { return }
       let input = document.createElement("input")
       input.setAttribute("type", "hidden")
       input.setAttribute("name", "tz")

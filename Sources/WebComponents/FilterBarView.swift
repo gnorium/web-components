@@ -453,11 +453,11 @@
 
   public class FilterBarHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: FilterBarHydration?
-    private let dropdownHydration = DropdownHydration()
-    private let textInputHydration = TextInputHydration()
-    private let datePickerHydration = DatePickerHydration()
-    private let timeInputHydration = TimeInputHydration()
-    private let numberRangeInputHydration = NumberRangeInputHydration()
+    private let dropdownHydration = DropdownHydration.shared()
+    private let textInputHydration = TextInputHydration.shared()
+    private let datePickerHydration = DatePickerHydration.shared()
+    private let timeInputHydration = TimeInputHydration.shared()
+    private let numberRangeInputHydration = NumberRangeInputHydration.shared()
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".filter-bar-view") != nil else { return }
@@ -618,10 +618,14 @@
 
       // Remove existing value input(s)
       if let existing = row.querySelector(".filter-bar-value-input") {
+        TooltipHydration.release(in: existing)
         existing.remove()
+        existing.forgetIfDetached()
       }
       if let existing = row.querySelector(".filter-bar-value-select") {
+        TooltipHydration.release(in: existing)
         existing.remove()
+        existing.forgetIfDetached()
       }
 
       // Insert before +/– button (col 3)
@@ -655,6 +659,7 @@
       } else if entry.isNumberRange {
         let input = numberRangeInput(id: swapID, entry: entry, value: value)
         row.insertBefore(input, addOrRemoveBtn)
+        TooltipHydration.hydrate(in: input)
       } else if entry.isCombobox {
         let input = ComboboxFactory.createElement(
           id: swapID, name: fieldName, label: entry.label, options: optionsForField(entry.key),
@@ -712,6 +717,7 @@
 
       let row = buildNewRow(field: nextField, rowIndex: nextRowIndex())
       grid.appendChild(row)
+      TooltipHydration.hydrate(in: row)
       wireFieldPicker(in: row)
       wireRemoveButton(in: row)
       updateAddButton()
@@ -723,7 +729,9 @@
     }
 
     private func removeRow(_ row: DOM.Element) {
+      TooltipHydration.release(in: row)
       row.remove()
+      row.forgetIfDetached()
       updateAddButton()
     }
 

@@ -108,12 +108,9 @@ public struct RotatingSectorView: HTMLContent {
       class: String = ""
     ) -> DOM.Element {
       StyleSheetLoader.ensure("rotating-sector-view")
-      let wrapper = document.createElement(.span)
-      wrapper.innerHTML = RotatingSectorView(
+      return renderDetachedElement(RotatingSectorView(
         size: size, ariaHidden: ariaHidden, class: `class`
-      ).render()
-      if let leaf = wrapper.firstElementChild { return leaf }
-      return wrapper
+      ).render(), in: .span)
     }
   }
 #endif

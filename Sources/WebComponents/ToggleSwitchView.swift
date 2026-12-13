@@ -210,7 +210,7 @@
 
       // Dispatch custom change event when toggle state changes
       _ = input.addEventListener(.change) { [self] _ in
-        let isChecked = input.hasAttribute("checked")
+        let isChecked = (input as? HTML.HTMLInputElement)?.checked ?? false
         let event = CustomEvent(type: "toggle-switch-change", detail: isChecked ? "true" : "false")
         self.toggleSwitch.dispatchEvent(event)
       }
@@ -227,13 +227,19 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".toggle-switch-view") != nil else { return }
-      instance = ToggleSwitchHydration()
+      if let instance {
+        instance.hydrateAllToggleSwitches()
+      } else {
+        instance = ToggleSwitchHydration()
+      }
     }
 
     private func hydrateAllToggleSwitches() {
       let allToggleSwitches = document.querySelectorAll(".toggle-switch-view")
 
       for toggleSwitch in allToggleSwitches {
+        if stringEquals(toggleSwitch.dataset["toggleSwitchHydrated"] ?? "", "true") { continue }
+        toggleSwitch.dataset["toggleSwitchHydrated"] = "true"
         let instance = ToggleSwitchInstance(toggleSwitch: toggleSwitch)
         instances.append(instance)
       }

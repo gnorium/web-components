@@ -14,6 +14,8 @@
   /// `data-fragment-base`, which every link of its own starts with, and its
   /// stylesheets come with it (the response's `Link` header).
   public enum FragmentHostView {
+    private static nonisolated(unsafe) var requestSeq = 0
+
     /// The list a host holds, or "" before its first load.
     public static func url(of host: DOM.Element) -> String {
       host.dataset["fragmentUrl"] ?? ""
@@ -25,8 +27,14 @@
     public static func load(_ host: DOM.Element, url: String) {
       bind(host)
       let first = stringIsEmpty(Self.url(of: host))
+      requestSeq += 1
+      let seq = intToString(requestSeq)
+      host.dataset["fragmentSeq"] = seq
       host.setAttribute("aria-busy", "true")
       host.loadFragment(url) { ok in
+        // A superseded request was aborted when a newer load began: ignore its
+        // callback so `aria-busy` and `fragmentFailed` reflect only the latest.
+        guard stringEquals(host.dataset["fragmentSeq"] ?? "", seq) else { return }
         host.setAttribute("aria-busy", "false")
         guard ok else {
           host.dataset["fragmentFailed"] = "true"
@@ -70,7 +78,8 @@
         event.preventDefault()
         let action = form.getAttribute("action") ?? Self.base(of: host)
         let query = FormData(form).toString()
-        Self.load(host, url: stringIsEmpty(query) ? action : stringJoin([action, "?", query], separator: ""))
+        let sep = stringContains(action, "?") ? "&" : "?"
+        Self.load(host, url: stringIsEmpty(query) ? action : stringJoin([action, sep, query], separator: ""))
       }
       _ = host.addEventListener(.click) { (event: Event) in
         guard let link = event.target?.closest("a"), let href = link.getAttribute("href") else { return }

@@ -51,13 +51,8 @@ public struct OctagonAlertIconView: HTMLContent {
       size: CSS.Length,
       class: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.span)
       let view = OctagonAlertIconView(size: size, class: `class`)
-      wrapper.innerHTML = view.render()
-      if let svg = wrapper.firstElementChild {
-        return svg
-      }
-      return wrapper
+      return renderDetachedElement(view.render(), in: .span)
     }
   }
 #endif

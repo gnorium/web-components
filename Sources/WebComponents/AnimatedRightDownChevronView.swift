@@ -80,13 +80,8 @@ public struct AnimatedRightDownChevronView: HTMLContent {
 
   public enum AnimatedRightDownChevronFactory {
     public static func createElement(id: String, expanded: Bool = false, size: CSS.Length) -> DOM.Element {
-      let wrapper = document.createElement(.span)
       let view = AnimatedRightDownChevronView(id: id, expanded: expanded, size: size)
-      wrapper.innerHTML = view.render()
-      if let svg = wrapper.firstElementChild {
-        return svg
-      }
-      return wrapper
+      return renderDetachedElement(view.render(), in: .span)
     }
   }
 #endif

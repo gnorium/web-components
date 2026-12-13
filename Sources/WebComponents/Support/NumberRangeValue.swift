@@ -40,12 +40,28 @@ public struct NumberRangeValue: Sendable {
   }
 
   /// The range two typed ends make: `start..end`, an empty end left open;
-  /// nil when both are empty.
+  /// nil when both are empty, either end is not a decimal (`isNumber`), or
+  /// the end is below the start.
   public static func from(start: String, end: String) -> NumberRangeValue? {
     let first = stringTrim(start)
     let last = stringTrim(end)
     if stringIsEmpty(first) && stringIsEmpty(last) { return nil }
-    return NumberRangeValue(start: stringIsEmpty(first) ? nil : first, end: stringIsEmpty(last) ? nil : last)
+    let startValue: String?
+    if stringIsEmpty(first) {
+      startValue = nil
+    } else {
+      guard isNumber(first) else { return nil }
+      startValue = first
+    }
+    let endValue: String?
+    if stringIsEmpty(last) {
+      endValue = nil
+    } else {
+      guard isNumber(last) else { return nil }
+      endValue = last
+    }
+    if let s = startValue, let e = endValue, let a = number(s), let b = number(e), b < a { return nil }
+    return NumberRangeValue(start: startValue, end: endValue)
   }
 
   /// As a URL carries it.

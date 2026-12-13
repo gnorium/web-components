@@ -707,6 +707,8 @@ public struct TextInputView: HTMLContent {
     private var clearButton: DOM.Element?
     private var isClearable: Bool = false
 
+    fileprivate var isConnected: Bool { textInput.isConnected }
+
     init(textInput: DOM.Element) {
       self.textInput = textInput
 
@@ -799,19 +801,32 @@ public struct TextInputView: HTMLContent {
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".text-input-view") != nil else { return }
-      instance = TextInputHydration()
+      if let instance {
+        instance.instances.removeAll { !$0.isConnected }
+        instance.hydrateAllTextInputs()
+      } else {
+        instance = TextInputHydration()
+      }
+    }
+
+    public static func shared() -> TextInputHydration {
+      if let instance { return instance }
+      let created = TextInputHydration(binding: false)
+      instance = created
+      return created
     }
 
     private func hydrateAllTextInputs() {
       let allTextInputs = document.querySelectorAll(".text-input-view")
       for textInput in allTextInputs {
-        textInput.dataset["textInputHydrated"] = "true"
-        let instance = TextInputInstance(textInput: textInput)
-        instances.append(instance)
+        hydrate(element: textInput)
       }
     }
 
     public func hydrate(element: DOM.Element) {
+      if stringEquals(element.dataset["textInputHydrated"] ?? "", "true") { return }
+      element.dataset["textInputHydrated"] = "true"
+      instances.removeAll { !$0.isConnected }
       let instance = TextInputInstance(textInput: element)
       instances.append(instance)
     }
@@ -819,11 +834,9 @@ public struct TextInputView: HTMLContent {
     /// The text inputs a fragment brought in after the page was hydrated
     /// (`FragmentHostView`), each bound once.
     public static func hydrate(in root: DOM.Element) {
-      if instance == nil { instance = TextInputHydration(binding: false) }
+      let hydrator = shared()
       for textInput in root.querySelectorAll(".text-input-view") {
-        if stringEquals(textInput.dataset["textInputHydrated"] ?? "", "true") { continue }
-        textInput.dataset["textInputHydrated"] = "true"
-        instance?.hydrate(element: textInput)
+        hydrator.hydrate(element: textInput)
       }
     }
 
@@ -851,7 +864,6 @@ public struct TextInputView: HTMLContent {
       class: String = "",
       hydrator: TextInputHydration? = nil
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = TextInputView(
         id: id,
         name: name,
@@ -861,8 +873,7 @@ public struct TextInputView: HTMLContent {
         fullWidth: fullWidth,
         class: `class`
       )
-      wrapper.innerHTML = view.render()
-      let element = wrapper.firstElementChild ?? wrapper
+      let element = renderDetachedElement(view.render())
       hydrator?.hydrate(element: element)
       return element
     }

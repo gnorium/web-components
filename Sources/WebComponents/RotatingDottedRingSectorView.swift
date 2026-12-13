@@ -85,12 +85,9 @@ public struct RotatingDottedRingSectorView: HTMLContent {
       class: String = ""
     ) -> DOM.Element {
       StyleSheetLoader.ensure("rotating-dotted-ring-sector-view")
-      let wrapper = document.createElement(.span)
-      wrapper.innerHTML = RotatingDottedRingSectorView(
+      return renderDetachedElement(RotatingDottedRingSectorView(
         size: size, ariaHidden: ariaHidden, class: `class`
-      ).render()
-      if let leaf = wrapper.firstElementChild { return leaf }
-      return wrapper
+      ).render(), in: .span)
     }
   }
 #endif

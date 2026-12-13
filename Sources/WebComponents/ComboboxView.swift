@@ -1032,12 +1032,10 @@ public struct ComboboxView: HTMLContent {
       id: String, name: String, label: String, options: [ComboboxView.Option], value: String, searchURL: String,
       class: String = ""
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
-      wrapper.innerHTML = ComboboxView(
+      let element = renderDetachedElement(ComboboxView(
         id: id, name: name, ariaLabel: label, options: options, selectedValue: value, placeholder: label,
         searchURL: stringIsEmpty(searchURL) ? nil : searchURL, class: `class`
-      ).render()
-      let element = wrapper.firstElementChild ?? wrapper
+      ).render())
       ComboboxHydration.hydrate(element: element)
       return element
     }

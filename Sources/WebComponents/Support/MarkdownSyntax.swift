@@ -86,16 +86,54 @@ public enum MarkdownSyntax {
       return nil
     }
 
-    /// Closing emphasis runs found ahead on the line, colored when reached.
-    var closers: [(at: Int, length: Int)] = []
-
     /// A line's inline text, `from` to `to`.
     func inline(_ from: Int, _ to: Int) -> Int {
-      // Memoize delimiter lengths already proven to have no closer later on
-      // this line so repeated unclosed runs stay O(n) instead of O(n^2).
-      var unmatchedTicks: [Int] = []
-      var unmatchedStars: [Int] = []
-      var unmatchedUnderscores: [Int] = []
+      // Lazy single-pass indices per delimiter kind keep repeated openers of
+      // any length strictly O(n) and ensure every closer is claimed at most once.
+      var ticksBuilt = false
+      var tickRuns: [Int: [(start: Int, end: Int)]] = [:]
+      var tickCursor: [Int: Int] = [:]
+      var starBuilt = false
+      var starClosers: [Int: [Int]] = [:]
+      var starCursor: [Int: Int] = [:]
+      var underscoreBuilt = false
+      var underscoreClosers: [Int: [Int]] = [:]
+      var underscoreCursor: [Int: Int] = [:]
+      var claimedClosers: [Int: Int] = [:]
+
+      func ensureTicks() {
+        guard !ticksBuilt else { return }
+        ticksBuilt = true
+        var cursor = from
+        while cursor < to {
+          if text[cursor] == 0x60 {
+            let end = run(of: 0x60, from: cursor, to: to)
+            tickRuns[end - cursor, default: []].append((cursor, end))
+            cursor = end
+          } else {
+            cursor += 1
+          }
+        }
+      }
+
+      func buildClosers(for delim: UInt8) -> [Int: [Int]] {
+        var map: [Int: [Int]] = [:]
+        var cursor = from
+        while cursor < to {
+          if text[cursor] == delim {
+            let closeEnd = run(of: delim, from: cursor, to: to)
+            let after: UInt8 = closeEnd < to ? text[closeEnd] : 0x20
+            if cursor > from, !isSpace(text[cursor - 1]), delim == 0x2A || !isWord(after) {
+              map[closeEnd - cursor, default: []].append(cursor)
+            }
+            cursor = closeEnd
+          } else {
+            cursor += text[cursor] == 0x5C ? 2 : 1
+          }
+        }
+        return map
+      }
+
       var index = from
       while index < to {
         let byte = text[index]
@@ -106,22 +144,17 @@ public enum MarkdownSyntax {
           // Code: to a closing run of as many backticks on the line.
           let open = run(of: 0x60, from: index, to: to)
           let length = open - index
+          ensureTicks()
           var close = -1
-          if !unmatchedTicks.contains(length) {
-            var cursor = open
-            while cursor < to {
-              if text[cursor] == 0x60 {
-                let end = run(of: 0x60, from: cursor, to: to)
-                if end - cursor == length {
-                  close = end
-                  break
-                }
-                cursor = end
-              } else {
-                cursor += 1
-              }
+          if let runs = tickRuns[length] {
+            var pos = tickCursor[length] ?? 0
+            while pos < runs.count && runs[pos].start < open { pos += 1 }
+            if pos < runs.count {
+              close = runs[pos].end
+              tickCursor[length] = pos + 1
+            } else {
+              tickCursor[length] = pos
             }
-            if close < 0 { unmatchedTicks.append(length) }
           }
           if close >= 0 {
             add(.cdata, index, close)
@@ -135,7 +168,8 @@ public enum MarkdownSyntax {
           while end < text.count, !starts("-->", at: end) { end += 1 }
           end = min(end + 3, text.count)
           add(.comment, index, end)
-          return end
+          if end > to { return end }
+          index = end
         } else if byte == 0x3C, starts("<http", at: index) {
           // An autolink: its URL inside the marks.
           var end = index + 1
@@ -159,46 +193,54 @@ public enum MarkdownSyntax {
           index = end
         } else if byte == 0x2A || byte == 0x5F {
           let end = run(of: byte, from: index, to: to)
-          if let found = closers.firstIndex(where: { $0.at == index && $0.length == end - index }) {
+          let length = end - index
+          if let expectedLen = claimedClosers[index], expectedLen == length {
+            claimedClosers.removeValue(forKey: index)
             add(.pi, index, end)
-            closers.remove(at: found)
             index = end
             continue
           }
           // An opening run: before a word, and for `_` not inside one; its
           // closer as long, after a word, later on the line.
-          let length = end - index
           let before: UInt8 = index > 0 ? text[index - 1] : 0x20
           let opens = end < to && !isSpace(text[end]) && (byte == 0x2A || !isWord(before))
-          let alreadyUnmatched =
-            byte == 0x2A ? unmatchedStars.contains(length) : unmatchedUnderscores.contains(length)
           var close = -1
-          if opens && !alreadyUnmatched {
-            var cursor = end + 1
-            while cursor < to {
-              if text[cursor] == byte {
-                let closeEnd = run(of: byte, from: cursor, to: to)
-                let after: UInt8 = closeEnd < to ? text[closeEnd] : 0x20
-                if closeEnd - cursor == length, !isSpace(text[cursor - 1]), byte == 0x2A || !isWord(after) {
-                  close = cursor
-                  break
-                }
-                cursor = closeEnd
-              } else {
-                cursor += text[cursor] == 0x5C ? 2 : 1
+          if opens {
+            if byte == 0x2A {
+              if !starBuilt {
+                starClosers = buildClosers(for: 0x2A)
+                starBuilt = true
               }
-            }
-            if close < 0 {
-              if byte == 0x2A {
-                unmatchedStars.append(length)
-              } else {
-                unmatchedUnderscores.append(length)
+              if let list = starClosers[length] {
+                var pos = starCursor[length] ?? 0
+                while pos < list.count && list[pos] <= end { pos += 1 }
+                if pos < list.count {
+                  close = list[pos]
+                  starCursor[length] = pos + 1
+                } else {
+                  starCursor[length] = pos
+                }
+              }
+            } else {
+              if !underscoreBuilt {
+                underscoreClosers = buildClosers(for: 0x5F)
+                underscoreBuilt = true
+              }
+              if let list = underscoreClosers[length] {
+                var pos = underscoreCursor[length] ?? 0
+                while pos < list.count && list[pos] <= end { pos += 1 }
+                if pos < list.count {
+                  close = list[pos]
+                  underscoreCursor[length] = pos + 1
+                } else {
+                  underscoreCursor[length] = pos
+                }
               }
             }
           }
           if close >= 0 {
             add(.pi, index, end)
-            closers.append((close, length))
+            claimedClosers[close] = length
           }
           index = end
         } else {
@@ -312,13 +354,11 @@ public enum MarkdownSyntax {
           }
         }
       }
-      closers.removeAll()
       // A comment that ran past its line resumes the read where it ended,
       // mid-line: that line's rest is text.
       var stop = end
       var resume = inline(cursor, end)
       while resume > stop {
-        closers.removeAll()
         stop = lineEnd(resume)
         resume = inline(resume, stop)
       }

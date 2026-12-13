@@ -1901,9 +1901,23 @@ public struct DropdownView: HTMLContent {
       hydrateAllDropdowns()
     }
 
+    private init(binding: Bool) {}
+
+    public static func shared() -> DropdownHydration {
+      if let instance { return instance }
+      let created = DropdownHydration(binding: false)
+      instance = created
+      return created
+    }
+
     public static func hydrateIfPresent() {
       guard document.querySelector(".dropdown-view") != nil else { return }
-      instance = DropdownHydration()
+      if let instance {
+        instance.instances.removeAll { !$0.isConnected }
+        instance.hydrateAllDropdowns()
+      } else {
+        instance = DropdownHydration()
+      }
     }
 
     /// The dropdowns a fragment brought in after the page was hydrated, and
@@ -1943,6 +1957,7 @@ public struct DropdownView: HTMLContent {
 
     public func hydrate(element: DOM.Element) {
       if element.hasAttribute("data-dropdown-hydrated") { return }
+      instances.removeAll { !$0.isConnected }
 
       guard let trigger = element.querySelector("[data-dropdown-trigger=\"true\"]"),
         let dropdownID = trigger.getAttribute("data-dropdown-id")
@@ -1995,7 +2010,6 @@ public struct DropdownView: HTMLContent {
       selectedValues: [String] = [],
       hydrator: DropdownHydration? = nil
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = DropdownView(
         id: id,
         name: name,
@@ -2013,8 +2027,7 @@ public struct DropdownView: HTMLContent {
         multiple: multiple,
         selectedValues: selectedValues
       )
-      wrapper.innerHTML = view.render()
-      let element = wrapper.firstElementChild ?? wrapper
+      let element = renderDetachedElement(view.render())
       if let hydrator = hydrator,
         let container = element.querySelector("[data-dropdown-container=\"true\"]")
       {

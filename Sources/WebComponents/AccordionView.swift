@@ -1121,7 +1121,6 @@ public struct AccordionView: HTMLContent {
       @HTMLBuilder description: () -> [DOM.Node] = { [] },
       @HTMLBuilder content: () -> [DOM.Node]
     ) -> DOM.Element {
-      let wrapper = document.createElement(.div)
       let view = AccordionView(
         id: id,
         isOpen: isOpen,
@@ -1135,9 +1134,7 @@ public struct AccordionView: HTMLContent {
         description: description,
         content: content
       )
-      wrapper.innerHTML = view.render()
-
-      return wrapper.firstElementChild ?? wrapper
+      return renderDetachedElement(view.render())
     }
   }
 #endif
