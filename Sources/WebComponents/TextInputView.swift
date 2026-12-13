@@ -250,15 +250,25 @@ public struct TextInputView: HTMLContent {
 
     var container = div {
       if !stringIsEmpty(labelText) {
-        label {
-          span { labelText }
-            .class("text-input-label")
-          if optional {
-            span { optionalFlag }
-              .class("text-input-optional-flag")
-              .data("optional-flag", true)
+        let labelElement: DOM.Node = {
+          var el = label {
+            span { labelText }
+              .class("text-input-label")
+            if optional {
+              span { optionalFlag }
+                .class("text-input-optional-flag")
+                .data("optional-flag", true)
+            }
+            labelMarks
           }
-          labelMarks
+          .class("text-input-label-group")
+          if !stringIsEmpty(id) {
+            el = el.for(id)
+          }
+          return el
+        }()
+        div {
+          labelElement
           if let tooltip = tooltip {
             TooltipView(tooltip: tooltip, placement: .bottom) {
               IconView(icon: { size in InfoIconView(size: size) }, size: lineHeightSmall22)
@@ -647,6 +657,11 @@ public struct TextInputView: HTMLContent {
       descendant(".text-input-optional-flag") {
         fontWeight(fontWeightNormal)
         color(colorSubtle)
+      }
+      descendant(".text-input-label-group") {
+        display(.inlineFlex)
+        alignItems(.center)
+        gap(spacing8)
       }
       descendant(".text-input-label-row") {
         display(.flex)
