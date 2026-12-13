@@ -27,10 +27,10 @@
     }
 
     public func build() -> DOM.Node {
-      let hasThumbnail = src != nil && !(src?.isEmpty ?? true)
+      let safeSrc = src.flatMap { LinkView.isSafeURL($0) ? $0 : nil }
 
       let container = span {
-        if hasThumbnail, let src = src {
+        if let src = safeSrc {
           img()
             .src(src)
             .alt(alt)

@@ -99,11 +99,19 @@
       let slideMenu = document.querySelector("#navbar-slide-menu")
       if !isOpen {
         document.dispatchEvent(CustomEvent(type: "slide-menu-opened", detail: "{}"))
+        slideMenu?.removeAttribute("inert")
+      } else {
+        slideMenu?.setAttribute("inert", "")
       }
       button.setAttribute(.ariaExpanded, !isOpen)
       slideMenu?.setAttribute(.ariaHidden, isOpen)
       _ = slideWrapper.dataset["state"] = isOpen ? "closed" : "open"
       _ = document.body.dataset["navbarOverlayOpen"] = isOpen ? "false" : "true"
+      if !isOpen {
+        (slideMenu?.querySelector(".navbar-slide-close-btn") ?? slideMenu)?.focus()
+      } else {
+        button.focus()
+      }
     }
   }
 #endif

@@ -316,7 +316,7 @@
     /// whole as a block of its own and highlighted whole.
     public static func append(_ delta: String, to code: DOM.Element) {
       let open = code.querySelector(":scope > .code-block-open-line")
-      if open == nil, !code.hasAttribute("data-highlighted") {
+      if !code.hasAttribute("data-highlighted") {
         HighlightJS.highlightElement(elementID: code.id)
       }
       var pending = ""

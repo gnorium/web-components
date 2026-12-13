@@ -125,18 +125,21 @@ public struct LinkView: HTMLContent {
       for (name, value) in data { control = control.data(name, value) }
       return control.style { linkStyle() }
     }
+    let safeURL = Self.isSafeURL(url, externalOnly: external)
     var link = a {
       content
 
-      if external {
+      if external && safeURL {
         span { "↗" }
           .class("link-external-icon")
           .ariaHidden(true)
       }
     }
-    .href(url)
     .class(linkClasses)
     .data("height", linkHeight?.value ?? "auto")
+    if safeURL {
+      link = link.href(url)
+    }
 
     if let title {
       link = link.title(title)
@@ -144,16 +147,79 @@ public struct LinkView: HTMLContent {
     if let ariaLabel { link = link.ariaLabel(ariaLabel) }
     for (name, value) in data { link = link.data(name, value) }
 
-    if external {
-      link =
-        link
-        .target(.blank)
-        .rel(.noopener, .noreferrer)
-    } else if newTab {
-      link = link.target(.blank).rel(.noopener)
+    if safeURL {
+      if external {
+        link =
+          link
+          .target(.blank)
+          .rel(.noopener, .noreferrer)
+      } else if newTab {
+        link = link.target(.blank).rel(.noopener)
+      }
     }
 
     return link.style { linkStyle() }
+  }
+
+  /// Strict URL allowlist for `<a href>` / `<img src>` attributes (WASM-safe,
+  /// pure UTF-8 scan). Rejects control characters, protocol-relative URLs
+  /// (`//`, `/\`, `\/`, `\\`), and non-allowlisted schemes (`javascript:`,
+  /// `data:`, `vbscript:`, etc.). When `externalOnly` is true, requires an
+  /// explicit `http://` or `https://` URL with a non-empty host.
+  public static func isSafeURL(_ raw: String, externalOnly: Bool = false) -> Bool {
+    let bytes = Array(raw.utf8)
+    var start = 0
+    var end = bytes.count
+    while start < end && bytes[start] == 0x20 { start += 1 }
+    while end > start && bytes[end - 1] == 0x20 { end -= 1 }
+    guard start < end else { return false }
+    for i in start..<end {
+      let b = bytes[i]
+      if b < 0x20 || b == 0x7F { return false }
+    }
+    let count = end - start
+    // Reject protocol-relative and backslash-prefixed paths (`//`, `/\`, `\/`, `\\`).
+    if count >= 2 {
+      let b0 = bytes[start]
+      let b1 = bytes[start + 1]
+      if (b0 == 0x2F || b0 == 0x5C) && (b1 == 0x2F || b1 == 0x5C) { return false }
+    }
+    // Scan up to the first `:`, `/`, `?`, or `#` to determine if a scheme is present.
+    var colonIndex: Int? = nil
+    for i in start..<end {
+      let b = bytes[i]
+      if b == 0x3A {
+        colonIndex = i
+        break
+      }
+      if b == 0x2F || b == 0x3F || b == 0x23 {
+        break
+      }
+    }
+    guard let colon = colonIndex else {
+      return !externalOnly
+    }
+    let schemeLen = colon - start
+    // Lowercase ASCII scheme comparison without stdlib Unicode normalization.
+    func schemeEquals(_ ascii: [UInt8]) -> Bool {
+      guard schemeLen == ascii.count else { return false }
+      for i in 0..<schemeLen {
+        var b = bytes[start + i]
+        if b >= 0x41 && b <= 0x5A { b += 32 }
+        if b != ascii[i] { return false }
+      }
+      return true
+    }
+    if schemeEquals([0x68, 0x74, 0x74, 0x70]) || schemeEquals([0x68, 0x74, 0x74, 0x70, 0x73]) {
+      // Require `://` followed by a non-empty host byte (not `/`, `\`, `?`, `#`, or space).
+      guard colon + 3 < end, bytes[colon + 1] == 0x2F, bytes[colon + 2] == 0x2F else { return false }
+      let hostByte = bytes[colon + 3]
+      return hostByte != 0x2F && hostByte != 0x5C && hostByte != 0x3F && hostByte != 0x23 && hostByte != 0x20
+    }
+    if !externalOnly && schemeEquals([0x6D, 0x61, 0x69, 0x6C, 0x74, 0x6F]) {
+      return colon + 1 < end
+    }
+    return false
   }
 
   private var linkClasses: String {
