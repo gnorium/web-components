@@ -181,6 +181,7 @@ public struct DatePickerView: HTMLContent {
         placement: .bottomStart,
         showsArrow: false,
         ariaLabel: range ? "Choose dates" : "Choose date",
+        managed: true,
         class: "date-picker-popover",
         header: {
           if !range {
@@ -706,12 +707,34 @@ public struct DatePickerView: HTMLContent {
       // A tap or click anywhere else closes it, as every menu on the page.
       // Judged on the press, not the click: picking a day redraws the grid,
       // and by the click the day pressed is no longer in the page.
-      _ = document.addEventListener(.mousedown) { [self] event in
-        guard self.isOpen, let target = event.target else { return }
-        if !self.root.contains(target) {
-          self.close(returnFocus: false)
+      Self.listen()
+    }
+
+    private nonisolated(unsafe) static var opened: [DatePickerInstance] = []
+    private nonisolated(unsafe) static var listening = false
+    private nonisolated(unsafe) static var made = 0
+    private lazy var number: Int = {
+      Self.made += 1
+      return Self.made
+    }()
+
+    fileprivate var isConnected: Bool { root.isConnected }
+
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.mousedown) { event in
+        guard let target = event.target else { return }
+        for picker in opened where picker.isOpen {
+          if !picker.root.contains(target) {
+            picker.close(returnFocus: false)
+          }
         }
       }
+    }
+
+    fileprivate static func pruneDisconnected() {
+      opened.removeAll { !$0.isConnected }
     }
 
     private func handleGridKey(_ event: Event) {
@@ -895,6 +918,7 @@ public struct DatePickerView: HTMLContent {
       pane = .days
       render()
       isOpen = true
+      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       popover.setAttribute(data("open"), true)
       root.setAttribute(data("open"), true)
       field?.setAttribute("aria-expanded", "true")
@@ -905,6 +929,7 @@ public struct DatePickerView: HTMLContent {
     private func close(returnFocus: Bool) {
       guard isOpen else { return }
       isOpen = false
+      Self.opened.removeAll { $0.number == number }
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
@@ -1130,6 +1155,8 @@ public struct DatePickerView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".date-picker-view") != nil else { return }
       if let instance {
+        instance.instances.removeAll { !$0.isConnected }
+        DatePickerInstance.pruneDisconnected()
         for root in document.querySelectorAll(".date-picker-view") {
           instance.hydrate(element: root)
         }

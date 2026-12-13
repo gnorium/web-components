@@ -423,8 +423,7 @@
         }
 
         _ = button.addEventListener(.keydown) { [self, button] (event: Event) in
-          let key = event.key
-          self.handleKeydown(key: key, currentButton: button)
+          self.handleKeydown(event: event, currentButton: button)
         }
       }
 
@@ -492,7 +491,8 @@
       tabsElement.dispatchEvent(event)
     }
 
-    private func handleKeydown(key: String, currentButton: DOM.Element) {
+    private func handleKeydown(event: Event, currentButton: DOM.Element) {
+      let key = event.key
       let currentID = currentButton.getAttribute(.id) ?? ""
       guard
         let currentIndex = tabButtons.firstIndex(where: {
@@ -500,12 +500,15 @@
         })
       else { return }
 
+      let isRTL = stringEquals(tabsElement.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
       var targetIndex: Int?
 
       if stringEquals(key, "ArrowLeft") || stringEquals(key, "Left") {
-        targetIndex = currentIndex > 0 ? currentIndex - 1 : tabButtons.count - 1
+        let delta = isRTL ? 1 : -1
+        targetIndex = (currentIndex + delta + tabButtons.count) % tabButtons.count
       } else if stringEquals(key, "ArrowRight") || stringEquals(key, "Right") {
-        targetIndex = currentIndex < tabButtons.count - 1 ? currentIndex + 1 : 0
+        let delta = isRTL ? -1 : 1
+        targetIndex = (currentIndex + delta + tabButtons.count) % tabButtons.count
       } else if stringEquals(key, "Home") {
         targetIndex = 0
       } else if stringEquals(key, "End") {
@@ -513,7 +516,12 @@
       }
 
       if let index = targetIndex {
+        event.preventDefault()
         let targetButton = tabButtons[index]
+        if targetButton.hasAttribute("href") {
+          targetButton.focus()
+          return
+        }
         guard let tabName = targetButton.getAttribute(data("tab-name")) else { return }
         selectTab(tabName, setFocus: true)
       }
@@ -532,8 +540,9 @@
       else { return }
 
       let hasOverflow = list.scrollWidth > list.clientWidth
-      let canScrollLeft = list.scrollLeft > 0
-      let canScrollRight = list.scrollLeft < (list.scrollWidth - list.clientWidth - 1)
+      let scrollOffset = list.scrollLeft < 0 ? -list.scrollLeft : list.scrollLeft
+      let canScrollLeft = scrollOffset > 0
+      let canScrollRight = scrollOffset < (list.scrollWidth - list.clientWidth - 1)
 
       if hasOverflow {
         prev.setAttribute(data("visible"), "true")

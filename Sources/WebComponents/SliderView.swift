@@ -318,7 +318,7 @@
       else { return false }
       dragTrackLeft = box.left
       dragTrackWidth = box.width
-      if let _ = slider.closest("[dir='rtl']") { dragRTL = true } else { dragRTL = false }
+      dragRTL = stringEquals(slider.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
       return true
     }
 
@@ -408,10 +408,7 @@
         let page = max(1, attribute(slider, data("page-step"), step * 10))
         // Right and Up are forward, mirrored right to left for the arrows
         // along the track.
-        let rtl: Bool = {
-          if let _ = slider.closest("[dir='rtl']") { return true }
-          return false
-        }()
+        let rtl = stringEquals(slider.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
         let now = value(of: slider)
         let next: Int
         if stringEquals(key, "ArrowRight") {

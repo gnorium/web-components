@@ -144,6 +144,7 @@ public struct TimeInputView: HTMLContent {
         placement: .bottomStart,
         showsArrow: false,
         ariaLabel: range ? "Choose times" : "Choose time",
+        managed: true,
         class: "time-input-popover",
         body: {
           div {
@@ -380,12 +381,34 @@ public struct TimeInputView: HTMLContent {
         }
       }
       // A tap or click anywhere else closes it, as the date picker's does.
-      _ = document.addEventListener(.mousedown) { [self] event in
-        guard self.isOpen, let target = event.target else { return }
-        if !self.root.contains(target) {
-          self.close(returnFocus: false)
+      Self.listen()
+    }
+
+    private nonisolated(unsafe) static var opened: [TimeInputInstance] = []
+    private nonisolated(unsafe) static var listening = false
+    private nonisolated(unsafe) static var made = 0
+    private lazy var number: Int = {
+      Self.made += 1
+      return Self.made
+    }()
+
+    fileprivate var isConnected: Bool { root.isConnected }
+
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.mousedown) { event in
+        guard let target = event.target else { return }
+        for input in opened where input.isOpen {
+          if !input.root.contains(target) {
+            input.close(returnFocus: false)
+          }
         }
       }
+    }
+
+    fileprivate static func pruneDisconnected() {
+      opened.removeAll { !$0.isConnected }
     }
 
     private func handleColumnKey(_ event: Event, column: DOM.Element) {
@@ -496,6 +519,7 @@ public struct TimeInputView: HTMLContent {
       if let _ = field?.getAttribute("disabled") { return }
       markAll()
       isOpen = true
+      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       popover.setAttribute(data("open"), true)
       root.setAttribute(data("open"), true)
       field?.setAttribute("aria-expanded", "true")
@@ -511,6 +535,7 @@ public struct TimeInputView: HTMLContent {
     private func close(returnFocus: Bool) {
       guard isOpen else { return }
       isOpen = false
+      Self.opened.removeAll { $0.number == number }
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
@@ -544,6 +569,8 @@ public struct TimeInputView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".time-input-view") != nil else { return }
       if let instance {
+        instance.instances.removeAll { !$0.isConnected }
+        TimeInputInstance.pruneDisconnected()
         for root in document.querySelectorAll(".time-input-view") {
           instance.hydrate(element: root)
         }

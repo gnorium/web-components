@@ -160,6 +160,7 @@
               variant: .solid,
               class: "search-menu-tabs",
               fullWidth: true,
+              localStorageKey: localStorageKey,
               idPrefix: "search-menu-"
             )
           }
@@ -614,6 +615,8 @@
     private var resultColorKey: String = "color"
     private var localStorageKey: String = "search-tab"
     private var isMenuOpen: Bool = false
+    private var searchSequence: Int = 0
+    private var menuTransitionGeneration: Int = 0
 
     public init() {}
 
@@ -700,14 +703,24 @@
       let lsKey = container.dataset["localStorageKey"] ?? "search-tab"
       let rawTabConfigs = container.dataset["tabConfigs"] ?? "{}"
 
-      // Restore saved tab from localStorage
-      if let savedTab = localStorage.getItem(lsKey), !stringIsEmpty(savedTab) {
-        for btn in tabButtons {
-          if stringEquals(btn.getAttribute(data("tab-name")) ?? "", savedTab) {
-            btn.click()
-            break
-          }
-        }
+      let applyTabConfig: @Sendable (String, DOM.Element) -> Void = { [self] tabName, container in
+        self.searchEndpoint = self.extractJSONValue(rawTabConfigs, tabName, "searchEndpoint") ?? "/api/search"
+        self.searchField = self.extractJSONValue(rawTabConfigs, tabName, "searchField") ?? "q"
+        self.resultUrlBase = self.extractJSONValue(rawTabConfigs, tabName, "resultUrlBase") ?? "/results"
+        self.resultTextKey = self.extractJSONValue(rawTabConfigs, tabName, "resultTextKey") ?? "text"
+        self.resultSubtextKey = self.extractJSONValue(rawTabConfigs, tabName, "resultSubtextKey") ?? "language"
+        self.resultVoiceNamesKey = self.extractJSONValue(rawTabConfigs, tabName, "resultVoiceNamesKey") ?? "voiceNames"
+        self.resultHomographKey = self.extractJSONValue(rawTabConfigs, tabName, "resultHomographKey") ?? "homograph"
+        self.resultColorKey = self.extractJSONValue(rawTabConfigs, tabName, "resultColorKey") ?? "color"
+
+        _ = container.dataset["searchEndpoint"] = self.searchEndpoint
+        _ = container.dataset["searchField"] = self.searchField
+        _ = container.dataset["resultUrlBase"] = self.resultUrlBase
+        _ = container.dataset["resultTextKey"] = self.resultTextKey
+        _ = container.dataset["resultSubtextKey"] = self.resultSubtextKey
+        _ = container.dataset["resultVoiceNamesKey"] = self.resultVoiceNamesKey
+        _ = container.dataset["resultHomographKey"] = self.resultHomographKey
+        _ = container.dataset["resultColorKey"] = self.resultColorKey
       }
 
       for button in tabButtons {
@@ -717,26 +730,8 @@
           else { return }
 
           localStorage.setItem(lsKey, tabName)
-
-          // Read tab config from the serialized JSON on container
-          searchEndpoint = extractJSONValue(rawTabConfigs, tabName, "searchEndpoint") ?? "/api/search"
-          searchField = extractJSONValue(rawTabConfigs, tabName, "searchField") ?? "q"
-          resultUrlBase = extractJSONValue(rawTabConfigs, tabName, "resultUrlBase") ?? "/results"
-          resultTextKey = extractJSONValue(rawTabConfigs, tabName, "resultTextKey") ?? "text"
-          resultSubtextKey = extractJSONValue(rawTabConfigs, tabName, "resultSubtextKey") ?? "language"
-          resultVoiceNamesKey = extractJSONValue(rawTabConfigs, tabName, "resultVoiceNamesKey") ?? "voiceNames"
-          resultHomographKey = extractJSONValue(rawTabConfigs, tabName, "resultHomographKey") ?? "homograph"
-          resultColorKey = extractJSONValue(rawTabConfigs, tabName, "resultColorKey") ?? "color"
-
-          // Update data attributes for persistence
-          _ = container.dataset["searchEndpoint"] = searchEndpoint
-          _ = container.dataset["searchField"] = searchField
-          _ = container.dataset["resultUrlBase"] = resultUrlBase
-          _ = container.dataset["resultTextKey"] = resultTextKey
-          _ = container.dataset["resultSubtextKey"] = resultSubtextKey
-          _ = container.dataset["resultVoiceNamesKey"] = resultVoiceNamesKey
-          _ = container.dataset["resultHomographKey"] = resultHomographKey
-          _ = container.dataset["resultColorKey"] = resultColorKey
+          self.searchSequence += 1
+          applyTabConfig(tabName, container)
 
           // Clear current results and re-search with current query
           if let typeahead = document.querySelector(".search-menu-typeahead"),
@@ -754,6 +749,23 @@
             if !stringIsEmpty(query) {
               self.performSearch(query: query, typeahead: typeahead)
             }
+          }
+        }
+      }
+
+      // Restore saved tab config after handlers are bound (TabsHydration restores
+      // the visual selection via localStorageKey).
+      if let savedTab = localStorage.getItem(lsKey), !stringIsEmpty(savedTab) {
+        for btn in tabButtons {
+          if stringEquals(btn.getAttribute(data("tab-name")) ?? "", savedTab) {
+            applyTabConfig(savedTab, container)
+            if let typeahead = document.querySelector(".search-menu-typeahead"),
+               let input = typeahead.querySelector("input") as? HTML.HTMLInputElement,
+               stringEquals(savedTab, "biblio-records") || stringEquals(savedTab, "lexico-records")
+            {
+              input.setAttribute("placeholder", "Search title")
+            }
+            break
           }
         }
       }
@@ -785,10 +797,10 @@
         return
       }
 
-      // Click on the form area re-shows the dropdown if it was dismissed
+      // Click on the form area re-shows the dropdown only if it currently holds results
       if let form = typeahead.querySelector(".typeahead-search-form") {
         _ = form.addEventListener(.click) { [self] _ in
-          if let menu = typeahead.querySelector(".typeahead-search-menu") {
+          if let menu = typeahead.querySelector(".typeahead-search-menu"), menu.firstElementChild != nil {
             self.setResultsMenuOpen(menu, true)
           }
         }
@@ -809,6 +821,7 @@
         let query = rawDetail
 
         guard !query.isEmpty else {
+          self.searchSequence += 1
           if let menu = typeahead.querySelector(".typeahead-search-menu") {
             menu.innerHTML = ""
             self.setResultsMenuOpen(menu, false)
@@ -879,8 +892,11 @@
       let encodedQuery = encodeURIComponent(cleanQuery)
 
       let url = "\(searchEndpoint)?\(searchField)=\(encodedQuery)"
+      searchSequence += 1
+      let sequence = searchSequence
 
       typeahead.fetch(url) { [self] (jsonString: String?) in
+        guard sequence == self.searchSequence && self.isMenuOpen else { return }
         guard let json = jsonString else { return }
 
         if let results = self.parseSearchResponse(json) {
@@ -1010,15 +1026,6 @@
         guard let textContent = holder.firstElementChild else { continue }
         item.appendChild(textContent)
 
-        _ = item.addEventListener(.click) { _ in
-          if let url = item.getAttribute(data("url")), !stringIsEmpty(url) {
-            window.location.href = url
-          }
-          let value = item.getAttribute(data("value")) ?? ""
-          let event = CustomEvent(type: "search-result-click", detail: value)
-          typeahead.dispatchEvent(event)
-        }
-
         menu.appendChild(item)
       }
 
@@ -1099,6 +1106,8 @@
       window.scrollTo(0, 0, behavior: .auto)
 
       isMenuOpen = true
+      menuTransitionGeneration += 1
+      let generation = menuTransitionGeneration
 
       if let menu = document.querySelector("[data-search-menu=\"true\"]") {
         menu.scrollTop = 0
@@ -1109,7 +1118,8 @@
         _ = menu.dataset["state"] = "opening"
 
         // Use requestAnimationFrame to ensure initial state is rendered before animating
-        window.requestAnimationFrame {
+        window.requestAnimationFrame { [self] in
+          guard generation == self.menuTransitionGeneration && self.isMenuOpen else { return }
           _ = menu.dataset["state"] = "open"
         }
 
@@ -1117,7 +1127,8 @@
         setBodySearchMenuOpen(true)
 
         // Focus the search input after animation starts
-        window.setTimeout(100) {
+        window.setTimeout(100) { [self] in
+          guard generation == self.menuTransitionGeneration && self.isMenuOpen else { return }
           if let input = menu.querySelector("input") {
             input.focus()
           }
@@ -1129,12 +1140,16 @@
       document.dispatchEvent(CustomEvent(type: "search-menu-closed", detail: "{}"))
 
       isMenuOpen = false
+      searchSequence += 1
+      menuTransitionGeneration += 1
+      let generation = menuTransitionGeneration
 
       if let menu = document.querySelector("[data-search-menu=\"true\"]") {
         _ = menu.dataset["state"] = "closing"
 
         // Hide menu after animation
-        window.setTimeout(250) {
+        window.setTimeout(250) { [self] in
+          guard generation == self.menuTransitionGeneration && !self.isMenuOpen else { return }
           _ = menu.dataset["state"] = "closed"
         }
 

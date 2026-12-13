@@ -482,6 +482,7 @@ public struct PaginationView: HTMLContent {
             input.value = intToString(next)
             return
           }
+          if event.metaKey || event.ctrlKey { return }
           let allowed =
             stringEquals(key, "Enter") || stringEquals(key, "Backspace")
             || stringEquals(key, "Delete") || stringEquals(key, "Tab")

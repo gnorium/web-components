@@ -613,6 +613,7 @@ public struct AccordionView: HTMLContent {
     private var actionButton: DOM.Element?
     private var chevronEl: DOM.Element?
     private var isOpen: Bool
+    private var motionGeneration: Int = 0
     /// What it holds watched while it opens: content that arrives mid-way
     /// (a reader fetched as it opens) grows the motion's end, never left
     /// clipped until it ends and then jumping into place.
@@ -778,6 +779,8 @@ public struct AccordionView: HTMLContent {
 
     private func beginClose(_ details: DOM.Element) {
       stopGrowWatch()
+      motionGeneration += 1
+      let generation = motionGeneration
       self.isOpen = false
       chevronEl?.setAttribute(data("expanded"), "false")
       if let actionButton = self.actionButton {
@@ -798,11 +801,12 @@ public struct AccordionView: HTMLContent {
       // Do not complete from a bubbling transitionend: nested controls and
       // the fading content emit those events before this clip reaches zero.
       window.setTimeout(400) { [self] in
-        self.completeClose(details)
+        self.completeClose(details, generation: generation)
       }
     }
 
-    private func completeClose(_ details: DOM.Element) {
+    private func completeClose(_ details: DOM.Element, generation: Int) {
+      guard motionGeneration == generation else { return }
       let motion = details.dataset["motion"] ?? ""
       guard stringEquals(motion, "closing") else { return }
       clearClipHeight()
@@ -811,6 +815,8 @@ public struct AccordionView: HTMLContent {
     }
 
     private func beginOpen(_ details: DOM.Element) {
+      motionGeneration += 1
+      let generation = motionGeneration
       self.isOpen = true
       details.setAttribute(.open, "open")
       details.setAttribute(data("expanded"), "true")
@@ -843,7 +849,7 @@ public struct AccordionView: HTMLContent {
       // See beginClose: child opacity transitions must not finish this height
       // motion early and release the clipping while it is still growing.
       window.setTimeout(400) { [self] in
-        self.completeOpen(details)
+        self.completeOpen(details, generation: generation)
       }
     }
 
@@ -852,7 +858,8 @@ public struct AccordionView: HTMLContent {
       growWatch = nil
     }
 
-    private func completeOpen(_ details: DOM.Element) {
+    private func completeOpen(_ details: DOM.Element, generation: Int) {
+      guard motionGeneration == generation else { return }
       stopGrowWatch()
       guard self.isOpen else { return }
       let motion = details.dataset["motion"] ?? ""
@@ -871,20 +878,36 @@ public struct AccordionView: HTMLContent {
     private let target: DOM.Element
     private var left = 24
     private var stopped = false
+    private var wheelListener: Int32 = -1
+    private var touchListener: Int32 = -1
+    private var keyListener: Int32 = -1
+    private var mouseListener: Int32 = -1
 
     init(_ target: DOM.Element) { self.target = target }
 
     func start() {
-      _ = window.addEventListener("wheel", { [self] _ in self.stopped = true }, capture: true, passive: true)
-      _ = window.addEventListener("touchstart", { [self] _ in self.stopped = true }, capture: true, passive: true)
-      _ = window.addEventListener("keydown", { [self] _ in self.stopped = true }, capture: true, passive: true)
-      _ = window.addEventListener("mousedown", { [self] _ in self.stopped = true }, capture: true, passive: true)
+      wheelListener = window.addEventListener("wheel", { [self] _ in self.stop() }, capture: true, passive: true)
+      touchListener = window.addEventListener("touchstart", { [self] _ in self.stop() }, capture: true, passive: true)
+      keyListener = window.addEventListener("keydown", { [self] _ in self.stop() }, capture: true, passive: true)
+      mouseListener = window.addEventListener("mousedown", { [self] _ in self.stop() }, capture: true, passive: true)
       // After a smooth landing has run its course.
       _ = window.setTimeout(700) { [self] in self.look() }
     }
 
+    private func stop() {
+      guard !stopped else { return }
+      stopped = true
+      if wheelListener >= 0 { window.removeEventListener("wheel", wheelListener); wheelListener = -1 }
+      if touchListener >= 0 { window.removeEventListener("touchstart", touchListener); touchListener = -1 }
+      if keyListener >= 0 { window.removeEventListener("keydown", keyListener); keyListener = -1 }
+      if mouseListener >= 0 { window.removeEventListener("mousedown", mouseListener); mouseListener = -1 }
+    }
+
     private func look() {
-      guard !stopped, left > 0 else { return }
+      guard !stopped, left > 0 else {
+        stop()
+        return
+      }
       left -= 1
       if let top = target.getBoundingClientRect()?.top, top > 24 || top < -4 {
         target.scrollIntoView(CSSOM.ScrollIntoViewOptions(behavior: .instant, block: .start))

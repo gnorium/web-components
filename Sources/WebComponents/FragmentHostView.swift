@@ -42,6 +42,7 @@
     /// The components a list is built of, bound once each.
     private static func hydrate(_ host: DOM.Element) {
       DropdownHydration.hydrate(in: host)
+      ComboboxHydration.hydrate(in: host)
       SelectHydration.hydrate(in: host)
       TextInputHydration.hydrate(in: host)
       DatePickerHydration.hydrateIfPresent()

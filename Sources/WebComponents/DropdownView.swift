@@ -1227,6 +1227,14 @@ public struct DropdownView: HTMLContent {
         bindList(list)
       }
 
+      // Close when keyboard focus leaves the dropdown container completely.
+      if let container {
+        _ = container.addEventListener("focusout") { [self] (event: Event) in
+          guard self.isOpen, let next = event.payload.relatedTarget else { return }
+          if !container.contains(next) { self.closeDropdown() }
+        }
+      }
+
       // The page's clicks and keys reach an open menu alone, through one
       // listener each for every dropdown (user, 2026-11-17: a form's
       // hundreds of dropdowns each heard every key, an arrow key held
@@ -1235,7 +1243,7 @@ public struct DropdownView: HTMLContent {
     }
 
     /// Dropdowns whose menu is open now; at most one in practice.
-    nonisolated(unsafe) private static var opened: [DropdownInstance] = []
+    fileprivate nonisolated(unsafe) static var opened: [DropdownInstance] = []
     nonisolated(unsafe) private static var listening = false
     nonisolated(unsafe) private static var made = 0
     /// This one's own number, which `opened` knows it by.
@@ -1243,6 +1251,8 @@ public struct DropdownView: HTMLContent {
       Self.made += 1
       return Self.made
     }()
+
+    fileprivate var isConnected: Bool { container?.isConnected ?? false }
 
     private static func listen() {
       guard !listening else { return }
@@ -1253,6 +1263,11 @@ public struct DropdownView: HTMLContent {
       _ = document.addEventListener(.keydown) { event in
         for dropdown in opened { dropdown.pressed(event) }
       }
+      let follow: @Sendable (Event) -> Void = { _ in
+        for dropdown in opened { dropdown.repositionIfPlaced() }
+      }
+      _ = document.addEventListener(Event.scroll, follow, capture: true, passive: true)
+      _ = window.addEventListener("resize", follow, capture: false, passive: true)
     }
 
     /// A click anywhere while its menu is open: outside it, it closes.
@@ -1262,28 +1277,31 @@ public struct DropdownView: HTMLContent {
     }
 
     /// A key while its menu is open: typing goes to its search, the arrows
-    /// move its highlight, Enter chooses, Escape closes.
+    /// move its highlight, Enter chooses, Escape closes, Tab closes and lets
+    /// focus move on.
     private func pressed(_ event: Event) {
-        guard self.isOpen, let searchInput = self.searchInput else { return }
-        if stringIsAlphanumeric(event.key) {
-          searchInput.focus()
-        } else if stringEquals(event.key, "ArrowDown") {
-          event.preventDefault()
-          self.moveHighlight(1)
-        } else if stringEquals(event.key, "ArrowUp") {
-          event.preventDefault()
-          self.moveHighlight(-1)
-        } else if stringEquals(event.key, "Enter") {
-          event.preventDefault()
-          self.selectHighlighted()
-        } else if stringEquals(event.key, "Escape") {
-          // Closed, as a native select's list is, the focus back on the
-          // field; a dialog it stands in stays open.
-          event.preventDefault()
-          event.stopPropagation()
-          self.closeDropdown()
-          (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
-        }
+      guard self.isOpen, let searchInput = self.searchInput else { return }
+      if !event.metaKey && !event.ctrlKey && !event.altKey && stringIsAlphanumeric(event.key) {
+        searchInput.focus()
+      } else if stringEquals(event.key, "Tab") {
+        self.closeDropdown()
+      } else if stringEquals(event.key, "ArrowDown") {
+        event.preventDefault()
+        self.moveHighlight(1)
+      } else if stringEquals(event.key, "ArrowUp") {
+        event.preventDefault()
+        self.moveHighlight(-1)
+      } else if stringEquals(event.key, "Enter") {
+        event.preventDefault()
+        self.selectHighlighted()
+      } else if stringEquals(event.key, "Escape") {
+        // Closed, as a native select's list is, the focus back on the
+        // field; a dialog it stands in stays open.
+        event.preventDefault()
+        event.stopPropagation()
+        self.closeDropdown()
+        (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
+      }
     }
 
     /// Delegated click, hover and leave on an option list (the dropdown's own
@@ -1364,10 +1382,6 @@ public struct DropdownView: HTMLContent {
 
     // MARK: - In a scrollport
 
-    /// Whether the scroll and resize listeners that keep a placed menu by
-    /// its field are bound.
-    private var placementBound = false
-
     /// A dropdown in a scrollport—a box that scrolls sideways, as a deep
     /// tree does (`OutlinerView`), marked `data-scrollport`—would have its
     /// menu cut off at the box's edge, or scrolled inside it. There the open
@@ -1375,7 +1389,7 @@ public struct DropdownView: HTMLContent {
     /// field's place on the screen, at least its width), and kept there as
     /// anything scrolls or the window resizes. Anywhere else it hangs from
     /// the field as its stylesheet says.
-    private func place() {
+    private func place(adjustScroll: Bool = true) {
       guard let menu, let container, let _ = container.closest("[data-scrollport='true']"),
         let rect = container.getBoundingClientRect()
       else { return }
@@ -1391,21 +1405,18 @@ public struct DropdownView: HTMLContent {
       // below the screen's foot is scrolled to; a placed one stays put, so
       // the page is scrolled up to bring its foot on screen, as far as the
       // field's top allows. The scroll listener places it again.
-      if let box = menu.getBoundingClientRect() {
+      if adjustScroll, let box = menu.getBoundingClientRect() {
         let overflow = box.bottom + 16 - window.innerHeight
         if overflow > 0 {
           let room = rect.top - 16
           window.scrollTo(window.scrollX, window.scrollY + (overflow < room ? overflow : max(room, 0)))
         }
       }
-      guard !placementBound else { return }
-      placementBound = true
-      let follow: @Sendable (Event) -> Void = { [self] _ in
-        guard self.isOpen else { return }
-        self.place()
-      }
-      _ = document.addEventListener(Event.scroll, follow, capture: true, passive: true)
-      _ = window.addEventListener("resize", follow, capture: false, passive: true)
+    }
+
+    private func repositionIfPlaced() {
+      guard isOpen else { return }
+      place(adjustScroll: false)
     }
 
     /// Back to hanging from its field.
@@ -1760,16 +1771,24 @@ public struct DropdownView: HTMLContent {
       if highlightIndex >= 0, highlightIndex < allOptions.count {
         allOptions[highlightIndex].setAttribute(data("highlighted"), false)
       }
+      var candidate = highlightIndex < 0 ? (delta > 0 ? -1 : allOptions.count) : highlightIndex
       var steps = 0
+      var found = false
       while steps < allOptions.count {
-        highlightIndex = ((highlightIndex + delta) % allOptions.count + allOptions.count) % allOptions.count
+        candidate = ((candidate + delta) % allOptions.count + allOptions.count) % allOptions.count
         steps += 1
-        if !stringEquals(allOptions[highlightIndex].getAttribute(data("hidden")) ?? "", "true")
-          && !stringEquals(allOptions[highlightIndex].getAttribute(data("excluded")) ?? "", "true")
+        if !stringEquals(allOptions[candidate].getAttribute(data("hidden")) ?? "", "true")
+          && !stringEquals(allOptions[candidate].getAttribute(data("excluded")) ?? "", "true")
         {
+          found = true
           break
         }
       }
+      guard found else {
+        highlightIndex = -1
+        return
+      }
+      highlightIndex = candidate
       allOptions[highlightIndex].setAttribute(data("highlighted"), true)
       if let list = allOptions[highlightIndex].parentElement {
         let optionTop = allOptions[highlightIndex].offsetTop - list.offsetTop
@@ -1888,6 +1907,9 @@ public struct DropdownView: HTMLContent {
     /// only those: every dropdown inside `root`, which must be new to the
     /// page.
     public static func hydrate(in root: DOM.Element) {
+      fragments.removeAll { !$0.isConnected }
+      searching.removeAll { !$0.isConnected }
+      DropdownInstance.opened.removeAll { !$0.isConnected }
       for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }

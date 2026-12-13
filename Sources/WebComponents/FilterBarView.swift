@@ -513,6 +513,7 @@
   }
 
   private class FilterBarInstance: @unchecked Sendable {
+    private static nonisolated(unsafe) var uniqueCounter = 0
     private let grid: DOM.Element
     private let dropdownHydration: DropdownHydration
     private let textInputHydration: TextInputHydration
@@ -520,6 +521,11 @@
     private let timeInputHydration: TimeInputHydration
     private let numberRangeInputHydration: NumberRangeInputHydration
     private var schema: [SchemaEntry] = []
+
+    private func nextUniqueID() -> Int {
+      Self.uniqueCounter += 1
+      return Self.uniqueCounter
+    }
 
     init(
       grid: DOM.Element, dropdownHydration: DropdownHydration, textInputHydration: TextInputHydration,
@@ -532,6 +538,8 @@
       self.datePickerHydration = datePickerHydration
       self.timeInputHydration = timeInputHydration
       self.numberRangeInputHydration = numberRangeInputHydration
+      let existingRows = grid.querySelectorAll(".filter-bar-row").count
+      if existingRows > Self.uniqueCounter { Self.uniqueCounter = existingRows }
       parseSchema()
       wireRows()
       wireAddButton()
@@ -610,6 +618,7 @@
     private func replaceValueInput(in row: DOM.Element, with entry: SchemaEntry, value: String) {
       let fieldName = entry.name
       let placeholder = entry.placeholder
+      let swapID = stringJoin(["filter-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
 
       // Remove existing value input(s)
       if let existing = row.querySelector(".filter-bar-value-input") {
@@ -625,7 +634,7 @@
 
       if entry.isDate || entry.isDateRange {
         let picker = DatePickerFactory.createElement(
-          id: "filter-\(fieldName)-swap",
+          id: swapID,
           name: fieldName,
           value: value,
           placeholder: entry.isDateRange ? entry.label : "Select a date",
@@ -637,7 +646,7 @@
         row.insertBefore(picker, addOrRemoveBtn)
       } else if entry.isTimeRange {
         let input = TimeInputFactory.createElement(
-          id: "filter-\(fieldName)-swap",
+          id: swapID,
           name: fieldName,
           value: value,
           placeholder: entry.label,
@@ -648,16 +657,16 @@
         )
         row.insertBefore(input, addOrRemoveBtn)
       } else if entry.isNumberRange {
-        let input = numberRangeInput(id: "filter-\(fieldName)-swap", entry: entry, value: value)
+        let input = numberRangeInput(id: swapID, entry: entry, value: value)
         row.insertBefore(input, addOrRemoveBtn)
       } else if entry.isCombobox {
         let input = ComboboxFactory.createElement(
-          id: "filter-\(fieldName)-swap", name: fieldName, label: entry.label, options: optionsForField(entry.key),
+          id: swapID, name: fieldName, label: entry.label, options: optionsForField(entry.key),
           value: value, searchURL: entry.searchURL, class: "filter-bar-value-input")
         row.insertBefore(input, addOrRemoveBtn)
       } else if entry.isText {
         let input = TextInputFactory.createElement(
-          id: "filter-\(fieldName)-swap",
+          id: swapID,
           name: fieldName,
           placeholder: placeholder,
           value: value,
@@ -669,7 +678,7 @@
       } else {
         let options = optionsForField(entry.key)
         let dropdown = DropdownFactory.createElement(
-          id: "filter-\(fieldName)-swap",
+          id: swapID,
           name: fieldName,
           options: options,
           placeholder: entry.label,
@@ -850,7 +859,7 @@
     }
 
     private func nextRowIndex() -> Int {
-      grid.querySelectorAll(".filter-bar-row").count
+      nextUniqueID()
     }
 
     // Splits "{...},{...}" into individual object strings. UTF-8 byte-safe.

@@ -93,6 +93,7 @@ public struct NumberRangeInputView: HTMLContent {
         placement: .bottomStart,
         showsArrow: false,
         ariaLabel: named,
+        managed: true,
         class: "number-range-input-popover",
         body: {
           // Start over end, one field a row, as a date range's ends.
@@ -229,16 +230,41 @@ public struct NumberRangeInputView: HTMLContent {
         }
       }
       // A press anywhere else closes it, as every menu on the page.
-      _ = document.addEventListener(.mousedown) { [self] event in
-        guard self.isOpen, let target = event.target else { return }
-        if !self.root.contains(target) { self.close(returnFocus: false) }
+      Self.listen()
+    }
+
+    private nonisolated(unsafe) static var opened: [NumberRangeInputInstance] = []
+    private nonisolated(unsafe) static var listening = false
+    private nonisolated(unsafe) static var made = 0
+    private lazy var number: Int = {
+      Self.made += 1
+      return Self.made
+    }()
+
+    fileprivate var isConnected: Bool { root.isConnected }
+
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.mousedown) { event in
+        guard let target = event.target else { return }
+        for input in opened where input.isOpen {
+          if !input.root.contains(target) {
+            input.close(returnFocus: false)
+          }
+        }
       }
+    }
+
+    fileprivate static func pruneDisconnected() {
+      opened.removeAll { !$0.isConnected }
     }
 
     private func open() {
       guard !isOpen, let popover else { return }
       if stringEquals(root.getAttribute(data("disabled")) ?? "", "true") { return }
       isOpen = true
+      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       popover.setAttribute(data("open"), true)
       popover.setAttribute(data("placement"), "bottom-start")
       root.setAttribute(data("open"), true)
@@ -250,6 +276,7 @@ public struct NumberRangeInputView: HTMLContent {
     private func close(returnFocus: Bool) {
       guard isOpen else { return }
       isOpen = false
+      Self.opened.removeAll { $0.number == number }
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
@@ -281,6 +308,8 @@ public struct NumberRangeInputView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".number-range-input-view") != nil else { return }
       if let instance {
+        instance.instances.removeAll { !$0.isConnected }
+        NumberRangeInputInstance.pruneDisconnected()
         for root in document.querySelectorAll(".number-range-input-view") {
           instance.hydrate(element: root)
         }

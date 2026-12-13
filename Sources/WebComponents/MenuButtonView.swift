@@ -320,9 +320,7 @@
       }
 
       // Click outside to close
-      _ = document.addEventListener(.click) { [self] (event: Event) in
-        self.handleClickOutside(event)
-      }
+      Self.listen()
 
       // Keyboard navigation on trigger
       _ = trigger.addEventListener(.keydown) { [self] (event: Event) in
@@ -330,9 +328,27 @@
       }
     }
 
+    private nonisolated(unsafe) static var opened: [MenuButtonInstance] = []
+    private nonisolated(unsafe) static var listening = false
+    private nonisolated(unsafe) static var made = 0
+    private lazy var number: Int = {
+      Self.made += 1
+      return Self.made
+    }()
+
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.click) { (event: Event) in
+        for menu in opened {
+          menu.handleClickOutside(event)
+        }
+      }
+    }
+
     private func toggleMenu() {
       if isOpen {
-        closeMenu()
+        closeMenu(returnFocus: true)
       } else {
         openMenu()
       }
@@ -343,6 +359,7 @@
       trigger?.setAttribute(.ariaExpanded, "true")
       chevron?.setState(expanded: true)
       isOpen = true
+      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
 
       // Focus first menu item
       if !menuItems.isEmpty {
@@ -351,13 +368,16 @@
       }
     }
 
-    private func closeMenu() {
+    private func closeMenu(returnFocus: Bool = true) {
       menu?.dataset["open"] = "false"
       trigger?.setAttribute(.ariaExpanded, "false")
       chevron?.setState(expanded: false)
       isOpen = false
+      Self.opened.removeAll { $0.number == number }
       currentFocusIndex = -1
-      trigger?.focus()
+      if returnFocus {
+        trigger?.focus()
+      }
     }
 
     private func selectMenuItem(_ item: DOM.Element) {
@@ -371,23 +391,26 @@
       let event = CustomEvent(type: "menu-button-select", detail: value)
       menuButton.dispatchEvent(event)
 
-      closeMenu()
+      closeMenu(returnFocus: true)
     }
 
     private func handleTriggerKeydown(_ event: Event) {
       let key = event.key
 
       if stringEquals(key, "ArrowDown") {
+        event.preventDefault()
         if !isOpen {
           openMenu()
         }
       } else if stringEquals(key, "ArrowUp") {
+        event.preventDefault()
         if !isOpen {
           openMenu()
         }
       } else if stringEquals(key, "Escape") {
         if isOpen {
-          closeMenu()
+          event.preventDefault()
+          closeMenu(returnFocus: true)
         }
       }
     }
@@ -396,16 +419,22 @@
       let key = event.key
 
       if stringEquals(key, "ArrowDown") {
+        event.preventDefault()
         focusNextItem()
       } else if stringEquals(key, "ArrowUp") {
+        event.preventDefault()
         focusPreviousItem()
       } else if stringEquals(key, "Home") {
+        event.preventDefault()
         focusFirstItem()
       } else if stringEquals(key, "End") {
+        event.preventDefault()
         focusLastItem()
       } else if stringEquals(key, "Escape") {
-        closeMenu()
+        event.preventDefault()
+        closeMenu(returnFocus: true)
       } else if stringEquals(key, "Enter") || stringEquals(key, " ") {
+        event.preventDefault()
         selectMenuItem(menuItems[index])
       }
     }
@@ -441,7 +470,7 @@
       guard isOpen, let target = event.target else { return }
 
       if !menuButton.contains(target) {
-        closeMenu()
+        closeMenu(returnFocus: false)
       }
     }
   }

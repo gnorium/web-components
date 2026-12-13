@@ -193,7 +193,11 @@
         }
       }, capture: true)
       _ = window.addEventListener(.resize) { [self] _ in
-        if self.isPopover { self.place() }
+        guard self.isPopover else { return }
+        if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
+          self.anchor = box
+        }
+        self.place()
       }
     }
 
@@ -303,7 +307,9 @@
       let width = window.innerWidth
       let height = window.innerHeight
       let rightToLeft: Bool = {
-        if let opener, let _ = opener.closest("[dir='rtl']") { return true }
+        if let opener, let dir = opener.closest("[dir]")?.getAttribute("dir") {
+          return stringEquals(dir, "rtl")
+        }
         return false
       }()
       var left = rightToLeft ? box.right - size.width : box.left
@@ -379,7 +385,8 @@
     private func trapTab(_ event: Event) {
       guard let content else { return }
       let focusable = content.querySelectorAll(
-        "button:not([disabled]), a[href], area[href], summary, [tabindex]:not([tabindex=\"-1\"])")
+        "button:not([disabled]), a[href], area[href], summary, input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable=\"false\"]), [tabindex]:not([tabindex=\"-1\"])"
+      )
       guard !focusable.isEmpty, let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]

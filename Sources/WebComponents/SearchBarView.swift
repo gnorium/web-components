@@ -348,11 +348,14 @@
 
   public class SearchBarHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: SearchBarHydration?
+    private static nonisolated(unsafe) var instances: [SearchBarHydration] = []
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".search-bar-view") != nil else { return }
+      instances.removeAll { !($0.container?.isConnected ?? false) }
       let containers = document.querySelectorAll("[data-search-container=\"true\"]")
       for container in containers {
+        if stringEquals(container.getAttribute(data("search-bar-hydrated")) ?? "", "true") { continue }
         // A bar without suggestions is its form's field alone.
         if stringEquals(container.getAttribute(data("suggestions")) ?? "", "false") { continue }
         // Local filter bars (e.g. Sessions list) skip remote typeahead.
@@ -366,7 +369,11 @@
           ancestor = node.parentElement
         }
         if skipRemote { continue }
-        instance = SearchBarHydration(container: container)
+        if let hydrated = SearchBarHydration(container: container) {
+          container.setAttribute(data("search-bar-hydrated"), "true")
+          instances.append(hydrated)
+          instance = hydrated
+        }
       }
     }
 
@@ -381,6 +388,7 @@
     private var isOpen = false
     private var activeIndex = -1
     private var debounceTimer: Int32?
+    private var fetchSequence = 0
     private var searchField: String = ""
     private var searchEndpoint: String = ""
     private var resultUrlBase: String = ""
@@ -446,8 +454,12 @@
           self.onSearch()
         }
 
-        document.addEventListener(.click) { [self] (event: Event) in
-          self.isOpen = false
+        _ = document.addEventListener(.click) { [self] (event: Event) in
+          guard self.isOpen, let target = event.target, let container = self.container else { return }
+          if !container.contains(target) {
+            self.isOpen = false
+            self.render()
+          }
         }
       }
     }
@@ -479,23 +491,29 @@
 
       // Compare keys using event.key
       if stringEquals(event.key, "ArrowDown") {
+        guard !results.isEmpty else { return }
+        event.preventDefault()
         activeIndex = (activeIndex + 1) % results.count
         render()
         return
       }
 
       if stringEquals(event.key, "ArrowUp") {
+        guard !results.isEmpty else { return }
+        event.preventDefault()
         activeIndex = (activeIndex - 1 + results.count) % results.count
         render()
         return
       }
 
       if stringEquals(event.key, "Enter") {
+        event.preventDefault()
         onSearch()
         return
       }
 
       if stringEquals(event.key, "Escape") {
+        event.preventDefault()
         isOpen = false
         render()
         return
@@ -526,10 +544,13 @@
 
     private func fetchResults() {
       guard let input else { return }
+      fetchSequence += 1
+      let asked = fetchSequence
       let query = (input as? HTML.HTMLInputElement)?.value ?? ""
       guard !query.isEmpty else {
         results = []
         isOpen = false
+        activeIndex = -1
         render()
         return
       }
@@ -538,10 +559,13 @@
       let url = stringJoin([searchEndpoint, "?", searchField, "=", encodeURIComponent(query)], separator: "")
 
       input.fetch(url) { [self] (jsonString: String?) in
+        guard asked == self.fetchSequence else { return }
         guard let json = jsonString else {
           console.error("SearchBar fetch failed")
           self.results = []
           self.isOpen = false
+          self.activeIndex = -1
+          self.render()
           return
         }
 
@@ -558,6 +582,8 @@
           console.error("SearchBar: Failed to parse JSONFormattable")
           self.results = []
           self.isOpen = false
+          self.activeIndex = -1
+          self.render()
         }
       }
     }

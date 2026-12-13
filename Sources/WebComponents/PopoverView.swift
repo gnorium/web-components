@@ -26,6 +26,7 @@ public struct PopoverView: HTMLContent {
   let placement: Placement
   let showsArrow: Bool
   let ariaLabel: String
+  let managed: Bool
   let headerContent: [DOM.Node]
   let bodyContent: [DOM.Node]
   let footerContent: [DOM.Node]
@@ -94,6 +95,7 @@ public struct PopoverView: HTMLContent {
     placement: Placement = .bottom,
     showsArrow: Bool = true,
     ariaLabel: String = "",
+    managed: Bool = false,
     class: String = "",
     @HTMLBuilder header: () -> [DOM.Node] = { [] },
     @HTMLBuilder body: () -> [DOM.Node] = { [] },
@@ -112,6 +114,7 @@ public struct PopoverView: HTMLContent {
     self.placement = placement
     self.showsArrow = showsArrow
     self.ariaLabel = ariaLabel
+    self.managed = managed
     self.`class` = `class`
     self.headerContent = header()
     self.bodyContent = body()
@@ -211,6 +214,7 @@ public struct PopoverView: HTMLContent {
     .data("placement", placement.rawValue)
     .data("render-in-place", renderInPlace)
     .data("stacked-actions", stackedActions)
+    .data("popover-managed", managed)
     .role(.dialog)
     .ariaModal(false)
 
@@ -480,14 +484,20 @@ public struct PopoverView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".popover-view") != nil else { return }
-      instance = PopoverHydration()
+      guard document.querySelector(".popover-view:not([data-popover-managed='true'])") != nil else { return }
+      if let instance {
+        instance.hydrateAllPopovers()
+      } else {
+        instance = PopoverHydration()
+      }
     }
 
     private func hydrateAllPopovers() {
-      let allPopovers = document.querySelectorAll(".popover-view")
+      let allPopovers = document.querySelectorAll(".popover-view:not([data-popover-managed='true'])")
 
       for popover in allPopovers {
+        if stringEquals(popover.getAttribute(data("popover-hydrated")) ?? "", "true") { continue }
+        popover.setAttribute(data("popover-hydrated"), "true")
         let instance = PopoverInstance(popover: popover)
         instances.append(instance)
       }

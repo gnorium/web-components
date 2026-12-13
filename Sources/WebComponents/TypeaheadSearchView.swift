@@ -277,6 +277,10 @@
         _ = view.addEventListener("arrow-up") { [self] (_: Event) in
           self.handleKeydown(key: "ArrowUp")
         }
+
+        _ = view.addEventListener("escape-key") { [self] (_: Event) in
+          self.handleKeydown(key: "Escape")
+        }
       }
 
       // Only the arrow keys make a row the active one: a hovered row is a
@@ -331,22 +335,24 @@
     private func handleInput() {
       guard let input = inputElement else { return }
       let newValue = (input as? HTML.HTMLInputElement)?.value ?? ""
-      
-      // Clear immediately only when input is emptied (backspace to empty)
-      if newValue.isEmpty && !currentQuery.isEmpty {
-        currentQuery = ""
-        emitInputEvent()
-        return
-      }
-      
-      currentQuery = newValue
 
-      // Debounce input
       if let timer = debounceTimer {
         clearTimeout(timer)
+        debounceTimer = nil
       }
 
+      // Clear immediately when input is emptied (backspace or Clear button)
+      if newValue.isEmpty {
+        let hadQuery = !currentQuery.isEmpty
+        currentQuery = ""
+        if hadQuery { emitInputEvent() } else { hideMenu() }
+        return
+      }
+
+      currentQuery = newValue
+
       debounceTimer = setTimeout(250) { [self] in
+        self.debounceTimer = nil
         self.emitInputEvent()
       }
     }

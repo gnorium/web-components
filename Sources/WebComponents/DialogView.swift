@@ -465,12 +465,13 @@
       for trigger in triggers {
         if stringEquals(trigger.dataset["dialogTriggerHydrated"] ?? "", "true") { continue }
         trigger.dataset["dialogTriggerHydrated"] = "true"
-        _ = trigger.addEventListener(.click) { event in
+        _ = trigger.addEventListener(.click) { [self] event in
           // Find the closest element with the data attribute (in case click target is a child span/icon)
           guard let targetElement = event.target?.closest("[data-dialog-trigger]"),
             let dialogIDStr = targetElement.dataset["dialogTrigger"],
-            let dialogID = parseInt(dialogIDStr),
-            let instance = self.instances[Int32(dialogID)]
+            !stringIsEmpty(dialogIDStr),
+            let dialog = document.getElementById(dialogIDStr),
+            let instance = self.instance(of: dialog)
           else {
             return
           }

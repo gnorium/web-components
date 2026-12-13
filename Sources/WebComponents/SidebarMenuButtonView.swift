@@ -31,12 +31,12 @@
           class: "navbar-sidebar-btn sidebar-menu-btn",
           data: [("sidebar-menu", "true")]
         )
+        .ariaExpanded(false)
+        .ariaControls("navbar-slide-menu")
       }
       .class(`class`.isEmpty ? "sidebar-menu-button-view" : "sidebar-menu-button-view \(`class`)")
       .data("sidebar-menu", true)
       .data("visible", show)
-      .ariaExpanded(false)
-      .ariaControls("navbar-slide-menu")
       .style {
         selector("&") { display(.none) }
         selector("&[data-visible='true']") { display(.flex) }
@@ -97,6 +97,9 @@
       guard let slideWrapper = document.querySelector(".navbar-slide-wrapper") else { return }
       let isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
       let slideMenu = document.querySelector("#navbar-slide-menu")
+      if !isOpen {
+        document.dispatchEvent(CustomEvent(type: "slide-menu-opened", detail: "{}"))
+      }
       button.setAttribute(.ariaExpanded, !isOpen)
       slideMenu?.setAttribute(.ariaHidden, isOpen)
       _ = slideWrapper.dataset["state"] = isOpen ? "closed" : "open"

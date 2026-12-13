@@ -496,6 +496,7 @@ public struct TableView: HTMLContent {
               previousUrl: computedCurrentPage > 1 ? previousURL : nil,
               nextUrl: computedCurrentPage < computedTotalPages ? nextURL : nil,
               size: paginationControlSize,
+              kind: serverQuery == nil ? "table-client" : "",
               class: "table-pagination-controls"
             ) : nil,
           class: "table-pagination-top"
@@ -643,8 +644,6 @@ public struct TableView: HTMLContent {
                         minWidth(minW)
                       } else if column.fitsHeader {
                         minWidth(.maxContent)
-                      } else {
-                        minWidth(px(150))
                       }
                     }
                   }
@@ -860,6 +859,7 @@ public struct TableView: HTMLContent {
               previousUrl: computedCurrentPage > 1 ? previousURL : nil,
               nextUrl: computedCurrentPage < computedTotalPages ? nextURL : nil,
               size: paginationControlSize,
+              kind: serverQuery == nil ? "table-client" : "",
               class: "table-pagination-controls"
             ) : nil,
           class: "table-pagination-bottom"
@@ -1082,6 +1082,10 @@ public struct TableView: HTMLContent {
         minHeight(px(160))
         flexShrink(0)
       }
+      selector("&.table-empty .table-scroll") {
+        alignItems(.flexStart)
+        CSS.Property("container-type", "inline-size")
+      }
       selector("& .table-scroll::-webkit-scrollbar-track", "& .table-scroll::-webkit-scrollbar-track-piece", "& .table-scroll::-webkit-scrollbar-corner") {
         backgroundColor(.transparent).important()
       }
@@ -1093,19 +1097,6 @@ public struct TableView: HTMLContent {
         fontSize(fontSizeMedium16)
         color(colorBase)
         width(perc(100))
-      }
-      selector("&.table-empty .table-table") {
-        display(.flex)
-        flexDirection(.column)
-        flex(1)
-      }
-      // An empty table is a flex column, its header a block the width of
-      // the box, and the header row inside it as wide as its columns: wider
-      // than the box, the row ran past the header's bottom border, which
-      // stopped short under the last column. The header is never narrower
-      // than its row (user, 2026-10-10).
-      selector("&.table-empty .table-thead") {
-        minWidth(.minContent)
       }
       selector("& .table-row:nth-child(even)", "& .table-row-view:nth-child(even)", "& .table-tbody tr:nth-child(even)") { backgroundColor(backgroundColorStripe) }
       selector("& .table-row:nth-child(odd)", "& .table-row-view:nth-child(odd)", "& .table-tbody tr:nth-child(odd)") { backgroundColor(backgroundColorBase) }
@@ -1130,7 +1121,7 @@ public struct TableView: HTMLContent {
         backgroundColor(.transparent).important()
       }
       selector("& .table-table-borders-vertical td:last-child", "& .table-table-borders-vertical th:last-child") { borderInlineEnd(.none) }
-      selector("& .table-table td > div:not(.table-resizer)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button", "& .table-table td > span", "& .table-table th > span") {
+      selector("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button", "& .table-table td > span", "& .table-table th > span") {
         whiteSpace(.nowrap).important()
         textOverflow(.clip).important()
         display(.block)
@@ -1139,7 +1130,7 @@ public struct TableView: HTMLContent {
       // A value too long for its column fades out at each edge that hides
       // some of it and scrolls sideways, and on a phone a tap on it shows the
       // whole of it (EdgeFadeView.swift).
-      edgeFadeView("& .table-table td > div:not(.table-resizer)", "& .table-table td > span")
+      edgeFadeView("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table td > span")
       // A column that fits its heading: its values ask for no width of their
       // own (a table laid out by its content sizes the column by the heading
       // alone) and fill whatever the column has.
@@ -1342,51 +1333,42 @@ public struct TableView: HTMLContent {
         borderInlineEndWidth(px(0))
         padding(px(0))
       }
-      selector("&.table-empty .table-tbody") {
-        display(.flex)
-        flexDirection(.column)
-        flex(1)
-      }
-      // `margin: auto` rather than `flex: 1`: the message should sit in the
-      // middle of the empty body, not stretch to fill it—stretched, the line
-      // collapsed to nothing between the cell's own padding.
+      // Keep native table/colgroup geometry on empty tables so default column
+      // widths and drag resizing work identically when empty; stick the empty
+      // content to the visible scrollport width (`100cqi`) so it stays centered
+      // even when columns scroll horizontally.
       selector("& .table-tbody td.table-empty-state > .table-empty-state-content") {
+        position(.sticky)
+        insetInlineStart(0)
+        CSS.Property("width", "100cqi")
+        maxWidth(perc(100))
+        boxSizing(.borderBox)
+        padding(spacing24)
         display(.flex)
         flexDirection(.column)
         gap(spacing8)
         alignItems(.center)
         justifyContent(.center)
         textAlign(.center)
-        width(perc(100))
-        margin(.auto)
+        marginInline(.auto)
       }
-      // The cell is the whole empty body, so it stretches to the row it sits in
-      // and centers its line both ways. Without the stretch it kept its own 44px
-      // and the message sat in the top-left corner of a tall white box.
-      // Spelled through `.table-tbody td` so it outranks the cell rule that
-      // sets `text-align: start` for every td: same specificity loses to
-      // source order, and that rule comes later.
+      // Override the standard 44px body cell cap (`max-height: 44px`) so the
+      // native table cell fills the empty table body cleanly.
       selector("& .table-tbody td.table-empty-state") {
-        padding(spacing24)
+        padding(0)
         textAlign(.center)
+        verticalAlign(.middle)
+        whiteSpace(.normal)
+        overflow(.visible)
         color(colorSubtle)
         fontFamily(typographyFontSans)
         fontSize(fontSizeMedium16)
-        display(.flex)
-        flexDirection(.column)
-        alignItems(.center)
-        justifyContent(.center)
-        alignSelf(.stretch)
-        width(perc(100))
         height(px(128))
         minHeight(px(128))
-        flex("0 0 128px")
+        maxHeight(.none)
       }
       descendant(".table-empty-row") {
         backgroundColor(backgroundColorBase).important()
-        display(.flex)
-        flexDirection(.column)
-        flex(1)
       }
       descendant(".table-group-indent") {
         display(.inlineBlock)
@@ -1688,7 +1670,7 @@ public struct TableView: HTMLContent {
       // on a tap on a phone. The table's own cells are marked as it draws
       // them; a cell a page built itself (a `td` of its own) is marked here.
       let pageCells = table.querySelectorAll(
-        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not([data-edge-fade-view]), "
+        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), "
           + ".table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
       for box in pageCells {
         _ = box.setAttribute(data("edge-fade-view"), "expand")
@@ -1908,7 +1890,8 @@ public struct TableView: HTMLContent {
       
       resizer.classList.add("resizing")
       document.body.setAttribute(data("table-resizing"), true)
-      
+
+      clearResizeListeners()
       moveListenerID = window.addEventListener(.mousemove, onResize)
       upListenerID = window.addEventListener(.mouseup, stopResize)
       
@@ -1999,10 +1982,7 @@ public struct TableView: HTMLContent {
       setTableWidth(total)
     }
 
-    private func stopResize(_ event: Event) {
-      activeResizer?.classList.remove("resizing")
-      document.body.setAttribute(data("table-resizing"), false)
-      
+    private func clearResizeListeners() {
       if moveListenerID >= 0 {
         window.removeEventListener(.mousemove, moveListenerID)
         moveListenerID = -1
@@ -2011,7 +1991,12 @@ public struct TableView: HTMLContent {
         window.removeEventListener(.mouseup, upListenerID)
         upListenerID = -1
       }
-      
+    }
+
+    private func stopResize(_ event: Event) {
+      activeResizer?.classList.remove("resizing")
+      document.body.setAttribute(data("table-resizing"), false)
+      clearResizeListeners()
       activeResizer = nil
       targetTh = nil
     }

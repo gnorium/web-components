@@ -410,6 +410,7 @@ public struct SearchInputView: HTMLContent {
     private func handleKeydown(key: String, event: Event) {
       if stringEquals(key, "Escape") || stringEquals(key, "Esc") {
         clearInput()
+        searchInputElement.dispatchEvent(CustomEvent(type: "escape-key", detail: ""))
       } else if stringEquals(key, "Enter") {
         event.preventDefault()
         event.stopPropagation()
@@ -434,6 +435,7 @@ public struct SearchInputView: HTMLContent {
       (input as? HTML.HTMLInputElement)?.value = ""
       input.focus()
       handleInput()
+      input.dispatchEvent(CustomEvent(type: "input", detail: ""))
     }
 
     private func handleSubmit() {
