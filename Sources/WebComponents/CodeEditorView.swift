@@ -477,6 +477,7 @@
         editor.frame = window.requestAnimationFrame(timed: { time in
           frameTime = time
           editor.frame = 0
+          guard editor.code.isConnected else { return }
           paintNear(editor)
         })
         return
@@ -484,6 +485,7 @@
       guard editor.idle == 0 else { return }
       editor.idle = window.requestIdleCallback { deadline in
         editor.idle = 0
+        guard editor.code.isConnected else { return }
         if editor.grown { takeGrowth(editor) }
         followUp(editor, work(editor, until: window.performance.now() + deadline.timeRemaining()))
       }
@@ -889,17 +891,20 @@
         let codeRect = code.getBoundingClientRect(), codeRect.height > 0,
         let parentRect = code.parentElement?.getBoundingClientRect()
       else { return }
-      var starts: [(DOM.Text, Int)] = []
+      var starts: [(DOM.Text, Int, Int)] = []
       var offsets: [Int] = []
       var atStart = true
       var total = 0
       let walker = document.createTreeWalker(code, DOM.NodeFilter.SHOW_TEXT)
       while let next = walker.nextNode() {
         guard let node = next as? DOM.Text else { continue }
+        let utf16 = node.data.utf16
+        let count = utf16.count
         var index = 0
-        for unit in node.data.utf16 {
+        for unit in utf16 {
           if atStart {
-            starts.append((node, index))
+            let step = (unit >= 0xD800 && unit <= 0xDBFF && index + 1 < count) ? 2 : 1
+            starts.append((node, index, step))
             offsets.append(total)
           }
           atStart = unit == 0x0A
@@ -921,14 +926,19 @@
       for (line, start) in starts.enumerated() {
         let range = document.createRange()
         range.setStart(start.0, start.1)
-        range.setEnd(start.0, start.1 + 1)
-        guard let rect = range.getBoundingClientRect() else { continue }
-        lastLineHeight = rect.height
-        tops.append(rect.top - parentRect.top)
+        range.setEnd(start.0, start.1 + start.2)
+        let top: Double
+        if let rect = range.getBoundingClientRect(), rect.height > 0 || rect.width > 0 {
+          lastLineHeight = rect.height
+          top = rect.top - parentRect.top
+        } else {
+          top = (tops.last ?? (codeRect.top - parentRect.top)) + lastLineHeight
+        }
+        tops.append(top)
         let number = document.createElement(.span)
         number.textContent = intToString(line + 1)
-        number.setAttribute(.style, "top: " + intToString(Int(rect.top - parentRect.top)) + "px")
-        number.setAttribute(data("top"), doubleToString(rect.top - parentRect.top))
+        number.setAttribute(.style, "top: " + intToString(Int(top)) + "px")
+        number.setAttribute(data("top"), doubleToString(top))
         numbers.append(number)
       }
       // A trailing newline creates an empty final line: emit its gutter number

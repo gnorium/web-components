@@ -1469,6 +1469,20 @@ public struct TableView: HTMLContent {
     private var selectedRows: [String] = []
     private var collapsedGroups: [String] = []
     private var expandedSubrowGroups: [String] = []
+    private var groupTimers: [(key: String, timer: Int32)] = []
+    private var subrowTimers: [(key: String, timer: Int32)] = []
+
+    private func cancelTimer(for key: String, in list: inout [(key: String, timer: Int32)]) {
+      for entry in list where stringEquals(entry.key, key) {
+        window.clearTimeout(entry.timer)
+      }
+      list.removeAll { stringEquals($0.key, key) }
+    }
+
+    private func setTimer(_ timer: Int32, for key: String, in list: inout [(key: String, timer: Int32)]) {
+      cancelTimer(for: key, in: &list)
+      list.append((key: key, timer: timer))
+    }
     private var currentSort: (columnID: String, direction: String)?
     private var currentPage: Int = 1
     private var selectionMode: String = ""
@@ -2047,6 +2061,7 @@ public struct TableView: HTMLContent {
       }
       let childRows = matchedChildRows
       
+      cancelTimer(for: groupID, in: &groupTimers)
       if isCollapsed {
         // Expand: show rows first, then let class removal animate slide-in
         for child in childRows {
@@ -2055,24 +2070,32 @@ public struct TableView: HTMLContent {
           _ = child.getBoundingClientRect() // Force layout reflow
         }
         TableInstance.updateZebraStriping(for: self.table)
-        window.setTimeout(20) {
+        let timer = window.setTimeout(20) { [self] in
+          self.groupTimers.removeAll { stringEquals($0.key, groupID) }
+          guard !self.collapsedGroups.contains(where: { stringEquals($0, groupID) }) else { return }
           for child in childRows {
             child.classList.remove("table-row-collapsed")
           }
         }
+        setTimer(timer, for: groupID, in: &groupTimers)
       } else {
         // Collapse: add class to trigger hardware-accelerated fade & slide
         for child in childRows {
           child.classList.add("table-row-collapsed")
           
           // Recursively collapse and hide any nested sub-rows belonging to this child row
-          if let childRunID = child.getAttribute("data-run-id") {
-            for subRow in self.table.querySelectorAll("[data-parent-child-run-id], [data-parent-row-id]") {
+          let nestedParentID = child.getAttribute("data-run-id") ?? child.getAttribute("data-row-id")
+          if let childRunID = nestedParentID, !stringIsEmpty(childRunID) {
+            cancelTimer(for: childRunID, in: &subrowTimers)
+            expandedSubrowGroups = expandedSubrowGroups.filter { !stringEquals($0, childRunID) }
+            for subRow in self.table.querySelectorAll("[data-parent-child-run-id], [data-parent-row-id], [data-subrow-parent-id]") {
               let matchesChildRun =
                 subRow.getAttribute("data-parent-child-run-id").map { stringEquals($0, childRunID) } ?? false
               let matchesParentRow =
                 subRow.getAttribute("data-parent-row-id").map { stringEquals($0, childRunID) } ?? false
-              if matchesChildRun || matchesParentRow {
+              let matchesSubrowParent =
+                subRow.getAttribute("data-subrow-parent-id").map { stringEquals($0, childRunID) } ?? false
+              if matchesChildRun || matchesParentRow || matchesSubrowParent {
                 subRow.classList.add("table-row-collapsed")
                 subRow.classList.add("table-row-hidden")
               }
@@ -2087,7 +2110,9 @@ public struct TableView: HTMLContent {
         }
         
         // After transition completes, hide from layout
-        window.setTimeout(250) { [self] in
+        let timer = window.setTimeout(250) { [self] in
+          self.groupTimers.removeAll { stringEquals($0.key, groupID) }
+          guard self.collapsedGroups.contains(where: { stringEquals($0, groupID) }) else { return }
           for child in childRows {
             if child.classList.contains("table-row-collapsed") {
               child.classList.add("table-row-hidden")
@@ -2095,6 +2120,7 @@ public struct TableView: HTMLContent {
           }
           TableInstance.updateZebraStriping(for: self.table)
         }
+        setTimer(timer, for: groupID, in: &groupTimers)
       }
 
       // Morph / rotate chevrons on header generically (supports both SMIL morph up/down and CSS rotate right/down chevrons)
@@ -2137,12 +2163,15 @@ public struct TableView: HTMLContent {
       }
       let subRows = matchedSubRows
       
+      cancelTimer(for: parentID, in: &subrowTimers)
       if isExpanded {
         // Was expanded, now collapsing → trigger slide up and fade via class
         for subRow in subRows {
           subRow.classList.add("table-row-collapsed")
         }
-        window.setTimeout(250) { [self] in
+        let timer = window.setTimeout(250) { [self] in
+          self.subrowTimers.removeAll { stringEquals($0.key, parentID) }
+          guard !self.expandedSubrowGroups.contains(where: { stringEquals($0, parentID) }) else { return }
           for subRow in subRows {
             if subRow.classList.contains("table-row-collapsed") {
               subRow.classList.add("table-row-hidden")
@@ -2150,6 +2179,7 @@ public struct TableView: HTMLContent {
           }
           TableInstance.updateZebraStriping(for: self.table)
         }
+        setTimer(timer, for: parentID, in: &subrowTimers)
       } else {
         // Expanding → show first (starting from collapsed opacity/transform), then transition in
         for subRow in subRows {
@@ -2171,11 +2201,14 @@ public struct TableView: HTMLContent {
           radio.checked = true
         }
 
-        window.setTimeout(20) {
+        let timer = window.setTimeout(20) { [self] in
+          self.subrowTimers.removeAll { stringEquals($0.key, parentID) }
+          guard self.expandedSubrowGroups.contains(where: { stringEquals($0, parentID) }) else { return }
           for subRow in subRows {
             subRow.classList.remove("table-row-collapsed")
           }
         }
+        setTimer(timer, for: parentID, in: &subrowTimers)
       }
 
       // Rotate chevron generically without CSS selector interpolation
@@ -2321,30 +2354,37 @@ public struct TableView: HTMLContent {
       guard sortableRows.count > 1 else { return }
 
       // Build row groups hierarchically:
-      // - A top-level batch group (headerRow: DOM.Element, lemmaGroups: [(parentRow: DOM.Element, historyRows: [DOM.Element])])
-      var batchGroups: [(headerRow: DOM.Element, lemmaGroups: [(parentRow: DOM.Element, historyRows: [DOM.Element])])] = []
+      // - A top-level batch group (headerRow, directSubRows, lemmaGroups: [(parentRow, historyRows)])
+      var batchGroups: [(
+        headerRow: DOM.Element, directSubRows: [DOM.Element],
+        lemmaGroups: [(parentRow: DOM.Element, historyRows: [DOM.Element])]
+      )] = []
       
       for row in sortableRows {
         let classList = row.getAttribute(.class) ?? ""
         let isBatchHeader = stringContains(classList, "table-group-header")
-        let isLemmaHistory = stringContains(classList, "lemma-history-sub-row")
-        let isBatchChild = stringContains(classList, "batch-group-child")
+        let isSubRow = stringContains(classList, "lemma-history-sub-row") || stringContains(classList, "table-sub-row")
+        let isGroupChild = stringContains(classList, "batch-group-child") || stringContains(classList, "table-group-child")
         
         if isBatchHeader {
-          batchGroups.append((headerRow: row, lemmaGroups: []))
-        } else if isLemmaHistory {
-          if !batchGroups.isEmpty && !batchGroups[batchGroups.count - 1].lemmaGroups.isEmpty {
+          batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
+        } else if isSubRow {
+          if !batchGroups.isEmpty {
             let lastBatchIdx = batchGroups.count - 1
-            let lastLemmaIdx = batchGroups[lastBatchIdx].lemmaGroups.count - 1
-            batchGroups[lastBatchIdx].lemmaGroups[lastLemmaIdx].historyRows.append(row)
+            if !batchGroups[lastBatchIdx].lemmaGroups.isEmpty {
+              let lastLemmaIdx = batchGroups[lastBatchIdx].lemmaGroups.count - 1
+              batchGroups[lastBatchIdx].lemmaGroups[lastLemmaIdx].historyRows.append(row)
+            } else {
+              batchGroups[lastBatchIdx].directSubRows.append(row)
+            }
           }
-        } else if isBatchChild {
+        } else if isGroupChild {
           if !batchGroups.isEmpty {
             batchGroups[batchGroups.count - 1].lemmaGroups.append((parentRow: row, historyRows: []))
           }
         } else {
           // Flat row
-          batchGroups.append((headerRow: row, lemmaGroups: []))
+          batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
         }
       }
 
@@ -2363,6 +2403,9 @@ public struct TableView: HTMLContent {
       // Reorder DOM hierarchically
       for bg in batchGroups {
         tbodyEl.appendChild(bg.headerRow)
+        for sr in bg.directSubRows {
+          tbodyEl.appendChild(sr)
+        }
         for lg in bg.lemmaGroups {
           tbodyEl.appendChild(lg.parentRow)
           for hr in lg.historyRows {

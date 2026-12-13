@@ -397,7 +397,11 @@
       guard let content else { return }
       let focusable = content.querySelectorAll(
         "button:not([disabled]), a[href], area[href], summary, input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable=\"false\"]), [tabindex]:not([tabindex=\"-1\"])"
-      )
+      ).filter { el in
+        if el.closest("[hidden], [inert]") != nil { return false }
+        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
+        return true
+      }
       guard !focusable.isEmpty, let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]

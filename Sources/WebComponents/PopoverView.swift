@@ -384,7 +384,7 @@ public struct PopoverView: HTMLContent {
       // Close button
       if let closeBtn = closeButton {
         _ = closeBtn.addEventListener(.click) { [self] _ in
-          self.closePopover()
+          self.closePopover(restoreFocus: true)
         }
       }
 
@@ -415,8 +415,26 @@ public struct PopoverView: HTMLContent {
 
     func handleOutsideClick(_ target: DOM.Element) {
       if isOpen && !popover.contains(target) {
-        closePopover()
+        closePopover(restoreFocus: false)
       }
+    }
+
+    func handleDocumentEscape(_ event: Event) {
+      if isOpen && stringEquals(event.key, "Escape") {
+        event.preventDefault()
+        closePopover(restoreFocus: true)
+      }
+    }
+
+    private func openerElement() -> DOM.Element? {
+      let id = popover.getAttribute("id") ?? ""
+      guard !stringIsEmpty(id) else { return nil }
+      for candidate in document.querySelectorAll("[aria-controls]") {
+        if let controls = candidate.getAttribute("aria-controls"), stringEquals(controls, id) {
+          return candidate
+        }
+      }
+      return nil
     }
 
     private func positionPopover() {
@@ -425,17 +443,25 @@ public struct PopoverView: HTMLContent {
       // For now, CSSContent handles basic positioning
     }
 
-    private func closePopover() {
+    private func closePopover(restoreFocus: Bool = false) {
+      let hadFocusInside = document.activeElement.map { popover.contains($0) } ?? false
       popover.dataset["open"] = "false"
 
       // Dispatch close event
       let event = CustomEvent(type: "popover-close", detail: "")
       popover.dispatchEvent(event)
+
+      if restoreFocus, let opener = openerElement(), opener.isConnected {
+        if hadFocusInside || (document.activeElement.map { $0.id != opener.id } ?? true) {
+          opener.focus()
+        }
+      }
     }
 
     private func handleKeydown(_ event: Event) {
       if isOpen && stringEquals(event.key, "Escape") {
-        closePopover()
+        event.preventDefault()
+        closePopover(restoreFocus: true)
       }
     }
 
@@ -498,6 +524,13 @@ public struct PopoverView: HTMLContent {
         hydration.instances.removeAll { !$0.popover.isConnected }
         for popoverInstance in hydration.instances {
           popoverInstance.handleOutsideClick(target)
+        }
+      }
+      _ = document.addEventListener(.keydown) { (event: Event) in
+        guard stringEquals(event.key, "Escape"), let hydration = PopoverHydration.instance else { return }
+        hydration.instances.removeAll { !$0.popover.isConnected }
+        for popoverInstance in hydration.instances {
+          popoverInstance.handleDocumentEscape(event)
         }
       }
     }

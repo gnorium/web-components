@@ -186,19 +186,23 @@
 
             // Primary action button (comes first visually, but second in DOM for stacked)
             if let primAction = primaryAction {
+              let buttonColor: ButtonView.ButtonColor = switch primAction.color {
+              case .blue: .blue
+              case .red: .red
+              }
               div {
                 if let icon = primAction.icon {
                   ButtonView(
                     label: primAction.label,
                     icon: icon,
-                    buttonColor: primAction.color == .blue ? .blue : .red,
+                    buttonColor: buttonColor,
                     weight: .solid, size: .large,
                     disabled: primAction.disabled
                   )
                 } else {
                   ButtonView(
                     label: primAction.label,
-                    buttonColor: primAction.color == .blue ? .blue : .red,
+                    buttonColor: buttonColor,
                     weight: .solid, size: .large,
                     disabled: primAction.disabled
                   )

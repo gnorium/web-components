@@ -607,6 +607,7 @@
     private func onFieldChange(fieldKey: String, row: DOM.Element) {
       guard let entry = schema.first(where: { stringEquals($0.key, fieldKey) }) else { return }
       replaceValueInput(in: row, with: entry, value: "")
+      updateAddButton()
     }
 
     // MARK: - Value input swap
@@ -644,6 +645,7 @@
           hydrator: datePickerHydration
         )
         row.insertBefore(picker, addOrRemoveBtn)
+        TooltipHydration.hydrate(in: picker)
       } else if entry.isTimeRange {
         let input = TimeInputFactory.createElement(
           id: swapID,
@@ -656,6 +658,7 @@
           hydrator: timeInputHydration
         )
         row.insertBefore(input, addOrRemoveBtn)
+        TooltipHydration.hydrate(in: input)
       } else if entry.isNumberRange {
         let input = numberRangeInput(id: swapID, entry: entry, value: value)
         row.insertBefore(input, addOrRemoveBtn)
@@ -665,6 +668,7 @@
           id: swapID, name: fieldName, label: entry.label, options: optionsForField(entry.key),
           value: value, searchURL: entry.searchURL, class: "filter-bar-value-input")
         row.insertBefore(input, addOrRemoveBtn)
+        TooltipHydration.hydrate(in: input)
       } else if entry.isText {
         let input = TextInputFactory.createElement(
           id: swapID,

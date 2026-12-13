@@ -1890,7 +1890,10 @@ public enum OutlineNumberAdvance {
       }
       bindToolbar()
       // A removal, or its undoing, marked by the page.
-      _ = root.addEventListener("outliner-removal") { [self] _ in self.changed() }
+      _ = root.addEventListener("outliner-removal") { [self] _ in
+        if let item = self.held, self.isInactive(item) { self.drop() }
+        self.changed()
+      }
       // An item its page put in (`Item(_:arrangedIn:)`): its handle joins
       // the outline's.
       _ = root.addEventListener("outliner-insertion") { [self] _ in
@@ -1904,6 +1907,14 @@ public enum OutlineNumberAdvance {
 
     private func items(in list: DOM.Element) -> [DOM.Element] {
       list.querySelectorAll(":scope > .outliner-item")
+    }
+
+    private func isInactive(_ item: DOM.Element) -> Bool {
+      isRemoved(item) || item.hasAttribute("hidden")
+    }
+
+    private func activeItems(in list: DOM.Element) -> [DOM.Element] {
+      items(in: list).filter { !isInactive($0) }
     }
 
     /// The list of an item's children, after its row.
@@ -1962,7 +1973,7 @@ public enum OutlineNumberAdvance {
     private func height(of item: DOM.Element) -> Int {
       var tallest = 0
       if let list = childList(of: item) {
-        for child in items(in: list) where !isRemoved(child) {
+        for child in activeItems(in: list) {
           tallest = max(tallest, height(of: child))
         }
       }
@@ -2172,13 +2183,17 @@ public enum OutlineNumberAdvance {
       toolbar?.setAttribute(data("visible"), "false")
       held = nil
       paint(item)
-      announce(stringJoin([label(of: item), ", dropped at ", number(of: item), "."], separator: ""))
+      if isInactive(item) {
+        announce(stringJoin([label(of: item), ", released."], separator: ""))
+      } else {
+        announce(stringJoin([label(of: item), ", dropped at ", number(of: item), "."], separator: ""))
+      }
     }
 
     /// Which moves the held item can make, and whose they are.
     private func updateToolbar() {
       guard let toolbar, let item = held, let list = item.parentElement else { return }
-      let siblings = items(in: list)
+      let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
       let parent = parentItem(of: item)
       // Whether it may sit under a parent, asked without a String compare: an
@@ -2205,7 +2220,7 @@ public enum OutlineNumberAdvance {
 
     private func moveUp(_ item: DOM.Element) {
       guard let list = item.parentElement else { return }
-      let siblings = items(in: list)
+      let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
       guard at > 0 else {
         return refuse(item, stringJoin([label(of: item), " is already first."], separator: ""))
@@ -2216,7 +2231,7 @@ public enum OutlineNumberAdvance {
 
     private func moveDown(_ item: DOM.Element) {
       guard let list = item.parentElement else { return }
-      let siblings = items(in: list)
+      let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
       guard at >= 0, at + 1 < siblings.count else {
         return refuse(item, stringJoin([label(of: item), " is already last."], separator: ""))
@@ -2235,7 +2250,7 @@ public enum OutlineNumberAdvance {
         return refuse(item, stringJoin([label(of: item), " is already at the top level."], separator: ""))
       }
       guard place(item, under: owner(of: outer)) else { return }
-      let siblings = items(in: outer)
+      let siblings = activeItems(in: outer)
       let at = index(of: parent, in: siblings)
       if at >= 0 && at + 1 < siblings.count {
         outer.insertBefore(item, siblings[at + 1])
@@ -2248,7 +2263,7 @@ public enum OutlineNumberAdvance {
     /// Under the item above, as its last child.
     private func indent(_ item: DOM.Element) {
       guard let list = item.parentElement else { return }
-      let siblings = items(in: list)
+      let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
       guard at > 0, let target = childList(of: siblings[at - 1]) else {
         return refuse(item, stringJoin([label(of: item), " has nothing above it to go under."], separator: ""))
@@ -2611,7 +2626,7 @@ public enum OutlineNumberAdvance {
       var parts: [String] = []
       var cursor: DOM.Element? = item
       while let current = cursor, let list = current.parentElement {
-        parts.insert(intToString(index(of: current, in: items(in: list)) + 1), at: 0)
+        parts.insert(intToString(index(of: current, in: activeItems(in: list)) + 1), at: 0)
         cursor = owner(of: list)
       }
       return stringJoin(parts, separator: ".")
@@ -2661,7 +2676,7 @@ public enum OutlineNumberAdvance {
       _ list: DOM.Element, parent: String, prefix: String,
       entries: inout [OutlineMoves.Entry], walked: inout [DOM.Element], numbers: inout [String]
     ) {
-      for (position, item) in items(in: list).filter({ !isRemoved($0) }).enumerated() {
+      for (position, item) in activeItems(in: list).enumerated() {
         let number = stringIsEmpty(prefix)
           ? intToString(position + 1) : stringJoin([prefix, intToString(position + 1)], separator: ".")
         entries.append(
@@ -2692,9 +2707,7 @@ public enum OutlineNumberAdvance {
 
     private func collect(_ list: DOM.Element?, parent: String, into entries: inout [String]) {
       guard let list else { return }
-      for (position, item) in items(in: list).filter({ !stringEquals($0.dataset["outliner-removed"] ?? "false", "true") })
-        .enumerated()
-      {
+      for (position, item) in activeItems(in: list).enumerated() {
         entries.append(
           stringJoin(
             [
