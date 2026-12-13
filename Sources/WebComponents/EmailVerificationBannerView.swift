@@ -191,23 +191,7 @@
     /// The seconds a 429 answer's `"retryAfter":` names; nil for any other
     /// answer.
     static func retryAfter(in body: String) -> Int? {
-      let key = "\"retryAfter\":"
-      guard let start = stringIndexOf(body, key) else { return nil }
-      var value = 0
-      var digits = 0
-      var index = 0
-      for byte in body.utf8 {
-        if index >= start + key.utf8.count {
-          if byte >= 48 && byte <= 57 {
-            value = value * 10 + Int(byte - 48)
-            digits += 1
-          } else if digits > 0 || byte != 32 {
-            break
-          }
-        }
-        index += 1
-      }
-      return digits > 0 ? value : nil
+      extractJSONInt(body, key: "retryAfter")
     }
 
     private func setLabel(_ text: String) {

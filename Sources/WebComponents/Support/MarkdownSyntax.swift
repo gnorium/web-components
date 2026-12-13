@@ -91,6 +91,11 @@ public enum MarkdownSyntax {
 
     /// A line's inline text, `from` to `to`.
     func inline(_ from: Int, _ to: Int) -> Int {
+      // Memoize delimiter lengths already proven to have no closer later on
+      // this line so repeated unclosed runs stay O(n) instead of O(n^2).
+      var unmatchedTicks: [Int] = []
+      var unmatchedStars: [Int] = []
+      var unmatchedUnderscores: [Int] = []
       var index = from
       while index < to {
         let byte = text[index]
@@ -101,19 +106,22 @@ public enum MarkdownSyntax {
           // Code: to a closing run of as many backticks on the line.
           let open = run(of: 0x60, from: index, to: to)
           let length = open - index
-          var cursor = open
           var close = -1
-          while cursor < to {
-            if text[cursor] == 0x60 {
-              let end = run(of: 0x60, from: cursor, to: to)
-              if end - cursor == length {
-                close = end
-                break
+          if !unmatchedTicks.contains(length) {
+            var cursor = open
+            while cursor < to {
+              if text[cursor] == 0x60 {
+                let end = run(of: 0x60, from: cursor, to: to)
+                if end - cursor == length {
+                  close = end
+                  break
+                }
+                cursor = end
+              } else {
+                cursor += 1
               }
-              cursor = end
-            } else {
-              cursor += 1
             }
+            if close < 0 { unmatchedTicks.append(length) }
           }
           if close >= 0 {
             add(.cdata, index, close)
@@ -162,8 +170,10 @@ public enum MarkdownSyntax {
           let length = end - index
           let before: UInt8 = index > 0 ? text[index - 1] : 0x20
           let opens = end < to && !isSpace(text[end]) && (byte == 0x2A || !isWord(before))
+          let alreadyUnmatched =
+            byte == 0x2A ? unmatchedStars.contains(length) : unmatchedUnderscores.contains(length)
           var close = -1
-          if opens {
+          if opens && !alreadyUnmatched {
             var cursor = end + 1
             while cursor < to {
               if text[cursor] == byte {
@@ -176,6 +186,13 @@ public enum MarkdownSyntax {
                 cursor = closeEnd
               } else {
                 cursor += text[cursor] == 0x5C ? 2 : 1
+              }
+            }
+            if close < 0 {
+              if byte == 0x2A {
+                unmatchedStars.append(length)
+              } else {
+                unmatchedUnderscores.append(length)
               }
             }
           }

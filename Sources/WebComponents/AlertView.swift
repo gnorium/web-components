@@ -505,21 +505,7 @@
 
   // Helper for parsing Int from String safely
   private func localParseInt(_ str: String) -> Int? {
-    var result = 0
-    var isNegative = false
-    var hasDigits = false
-    for byte in str.utf8 {
-      if byte == 45 {  // '-'
-        if hasDigits { return nil }
-        isNegative = true
-      } else if byte >= 48 && byte <= 57 {  // 0-9
-        result = result * 10 + Int(byte - 48)
-        hasDigits = true
-      } else {
-        return nil
-      }
-    }
-    return hasDigits ? (isNegative ? -result : result) : nil
+    parseInt(str)
   }
 
   /// Dynamic alert creation functions

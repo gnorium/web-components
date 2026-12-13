@@ -99,7 +99,9 @@
           class: "menu-button-trigger",
           labelFontWeight: labelFontWeight,
           trailingIcon: chevron
-            ? AnimatedUpDownChevronView(id: "menu-button-\(buttonLabel)", size: size.labelIconSize).build() : nil
+            ? AnimatedUpDownChevronView(
+              id: "menu-button-\(UUID().uuidString.prefix(8))", size: size.labelIconSize
+            ).build() : nil
         )
 
         // Menu
@@ -361,11 +363,12 @@
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
 
-      // Focus first menu item
-      if !menuItems.isEmpty {
-        menuItems[0].focus()
-        currentFocusIndex = 0
-      }
+      // Focus first enabled menu item
+      focusFirstItem()
+    }
+
+    private func isItemDisabled(_ item: DOM.Element) -> Bool {
+      stringEquals(item.getAttribute("aria-disabled") ?? "", "true")
     }
 
     private func closeMenu(returnFocus: Bool = true) {
@@ -381,15 +384,20 @@
     }
 
     private func selectMenuItem(_ item: DOM.Element) {
-      guard let ariaDisabled = item.getAttribute("aria-disabled"),
-        !stringEquals(ariaDisabled, "true")
-      else { return }
+      guard !isItemDisabled(item) else { return }
 
-      guard let value = item.getAttribute("data-value") else { return }
+      if let value = item.getAttribute("data-value") {
+        let event = CustomEvent(type: "menu-button-select", detail: value)
+        menuButton.dispatchEvent(event)
+      }
 
-      // Emit custom event
-      let event = CustomEvent(type: "menu-button-select", detail: value)
-      menuButton.dispatchEvent(event)
+      if stringEquals(item.tagName, "A"), let href = item.getAttribute("href"),
+        !stringIsEmpty(href), LinkView.isSafeURL(href)
+      {
+        closeMenu(returnFocus: false)
+        window.location.href = href
+        return
+      }
 
       closeMenu(returnFocus: true)
     }
@@ -440,30 +448,47 @@
     }
 
     private func focusNextItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = (currentFocusIndex + 1) % menuItems.count
-      menuItems[currentFocusIndex].focus()
+      let count = menuItems.count
+      guard count > 0 else { return }
+      let start = currentFocusIndex < 0 ? 0 : (currentFocusIndex + 1) % count
+      for step in 0..<count {
+        let idx = (start + step) % count
+        if !isItemDisabled(menuItems[idx]) {
+          currentFocusIndex = idx
+          menuItems[idx].focus()
+          return
+        }
+      }
     }
 
     private func focusPreviousItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = currentFocusIndex - 1
-      if currentFocusIndex < 0 {
-        currentFocusIndex = menuItems.count - 1
+      let count = menuItems.count
+      guard count > 0 else { return }
+      let start = currentFocusIndex <= 0 ? (count - 1) : (currentFocusIndex - 1)
+      for step in 0..<count {
+        let idx = (start - step + count) % count
+        if !isItemDisabled(menuItems[idx]) {
+          currentFocusIndex = idx
+          menuItems[idx].focus()
+          return
+        }
       }
-      menuItems[currentFocusIndex].focus()
     }
 
     private func focusFirstItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = 0
-      menuItems[currentFocusIndex].focus()
+      for (idx, item) in menuItems.enumerated() where !isItemDisabled(item) {
+        currentFocusIndex = idx
+        item.focus()
+        return
+      }
     }
 
     private func focusLastItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = menuItems.count - 1
-      menuItems[currentFocusIndex].focus()
+      for idx in stride(from: menuItems.count - 1, through: 0, by: -1) where !isItemDisabled(menuItems[idx]) {
+        currentFocusIndex = idx
+        menuItems[idx].focus()
+        return
+      }
     }
 
     private func handleClickOutside(_ event: Event) {

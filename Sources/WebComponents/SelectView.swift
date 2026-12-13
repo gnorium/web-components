@@ -294,8 +294,17 @@
         hiddenInput.value = value
       }
 
-      // Update label (find selected item from MenuView)
-      if let selectedItem = menu?.querySelector(".menu-item-view[data-value='\(value)']") {
+      // Update label (find selected item from MenuView without CSS selector interpolation)
+      var selectedItem: DOM.Element?
+      if let menu {
+        for item in menu.querySelectorAll(".menu-item-view") {
+          if let itemVal = item.getAttribute("data-value"), stringEquals(itemVal, value) {
+            selectedItem = item
+            break
+          }
+        }
+      }
+      if let selectedItem {
         if let label = select.querySelector(".select-label"),
           let itemLabel = selectedItem.querySelector(".menu-item-label")
         {

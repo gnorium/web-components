@@ -531,14 +531,18 @@
 
     private func onSearch() {
       if activeIndex >= 0 && activeIndex < results.count {
-        location.href = href(of: results[activeIndex])
+        let target = href(of: results[activeIndex])
+        if LinkView.isSafeURL(target) {
+          location.href = target
+        }
         return
       }
       let q = (input as? HTML.HTMLInputElement)?.value ?? ""
-      if q.isEmpty {
-        location.href = resultUrlBase
-      } else {
-        location.href = stringJoin([resultUrlBase, "?", searchField, "=", encodeURIComponent(q)], separator: "")
+      let target = q.isEmpty
+        ? resultUrlBase
+        : stringJoin([resultUrlBase, "?", searchField, "=", encodeURIComponent(q)], separator: "")
+      if LinkView.isSafeURL(target) {
+        location.href = target
       }
     }
 
@@ -624,7 +628,10 @@
           _ = a.classList.add("active")
         }
 
-        a.href = href(of: result)
+        let target = href(of: result)
+        if LinkView.isSafeURL(target) {
+          a.href = target
+        }
 
         a.appendChild(textSpan)
         a.appendChild(detailSpan)

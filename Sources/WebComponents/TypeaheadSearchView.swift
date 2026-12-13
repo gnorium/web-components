@@ -403,7 +403,7 @@
       guard index >= 0 && index < menuItems.count else { return }
       let item = menuItems[index]
 
-      if let url = item.getAttribute(data("url")), !url.isEmpty {
+      if let url = item.getAttribute(data("url")), !url.isEmpty, LinkView.isSafeURL(url) {
         window.location.href = url
       }
 

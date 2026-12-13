@@ -360,11 +360,14 @@ public struct PopoverView: HTMLContent {
   import WebTypes
 
   private class PopoverInstance: @unchecked Sendable {
-    private var popover: DOM.Element
+    let popover: DOM.Element
     private var closeButton: DOM.Element?
     private var primaryButton: DOM.Element?
     private var defaultButton: DOM.Element?
-    private var isOpen: Bool = false
+
+    var isOpen: Bool {
+      stringEquals(popover.getAttribute("data-open") ?? "", "true")
+    }
 
     init(popover: DOM.Element) {
       self.popover = popover
@@ -372,11 +375,6 @@ public struct PopoverView: HTMLContent {
       closeButton = popover.querySelector(".popover-close-button")
       primaryButton = popover.querySelector(".popover-primary-button")
       defaultButton = popover.querySelector(".popover-default-button")
-
-      // Get initial open state
-      if let openAttr = popover.getAttribute("data-open") {
-        isOpen = stringEquals(openAttr, "true")
-      }
 
       bindEvents()
       positionPopover()
@@ -406,26 +404,18 @@ public struct PopoverView: HTMLContent {
         }
       }
 
-      // Keyboard navigation
+      // Keyboard navigation & focus trap
       _ = popover.addEventListener(.keydown) { [self] (event: Event) in
         self.handleKeydown(event)
-      }
-
-      // Click outside to close
-      _ = document.addEventListener(.click) { [self] event in
-        guard let target = event.target else { return }
-
-        // Check if click is outside popover
-        if self.isOpen && !self.popover.contains(target) {
-          self.closePopover()
-        }
-      }
-
-      // Focus trap - Tab key handling
-      _ = popover.addEventListener(.keydown) { [self] (event: Event) in
         if stringEquals(event.key, "Tab") {
           self.handleTabKey(event)
         }
+      }
+    }
+
+    func handleOutsideClick(_ target: DOM.Element) {
+      if isOpen && !popover.contains(target) {
+        closePopover()
       }
     }
 
@@ -437,7 +427,6 @@ public struct PopoverView: HTMLContent {
 
     private func closePopover() {
       popover.dataset["open"] = "false"
-      isOpen = false
 
       // Dispatch close event
       let event = CustomEvent(type: "popover-close", detail: "")
@@ -445,7 +434,7 @@ public struct PopoverView: HTMLContent {
     }
 
     private func handleKeydown(_ event: Event) {
-      if stringEquals(event.key, "Escape") {
+      if isOpen && stringEquals(event.key, "Escape") {
         closePopover()
       }
     }
@@ -453,9 +442,16 @@ public struct PopoverView: HTMLContent {
     /// Tab stays inside while the popover is open: past the last control it
     /// comes round to the first, and Shift+Tab the other way.
     private func handleTabKey(_ event: Event) {
-      let focusableElements = popover.querySelectorAll(
+      guard isOpen else { return }
+      let candidates = popover.querySelectorAll(
         "button:not([disabled]), a[href], area[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])"
       )
+      var focusableElements: [DOM.Element] = []
+      for el in candidates {
+        if el.closest("[hidden], [inert]") != nil { continue }
+        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { continue }
+        focusableElements.append(el)
+      }
 
       guard !focusableElements.isEmpty else { return }
 
@@ -477,9 +473,11 @@ public struct PopoverView: HTMLContent {
 
   public class PopoverHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: PopoverHydration?
+    private static nonisolated(unsafe) var documentClickListening = false
     private var instances: [PopoverInstance] = []
 
     public init() {
+      installSharedDocumentListener()
       hydrateAllPopovers()
     }
 
@@ -492,7 +490,20 @@ public struct PopoverView: HTMLContent {
       }
     }
 
+    private func installSharedDocumentListener() {
+      guard !Self.documentClickListening else { return }
+      Self.documentClickListening = true
+      _ = document.addEventListener(.click) { (event: Event) in
+        guard let hydration = PopoverHydration.instance, let target = event.target else { return }
+        hydration.instances.removeAll { !$0.popover.isConnected }
+        for popoverInstance in hydration.instances {
+          popoverInstance.handleOutsideClick(target)
+        }
+      }
+    }
+
     private func hydrateAllPopovers() {
+      instances.removeAll { !$0.popover.isConnected }
       let allPopovers = document.querySelectorAll(".popover-view:not([data-popover-managed='true'])")
 
       for popover in allPopovers {

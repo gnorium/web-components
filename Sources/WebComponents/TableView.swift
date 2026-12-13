@@ -1516,7 +1516,14 @@ public struct TableView: HTMLContent {
 
     private func setColumnWidth(for header: DOM.Element, width: Double) {
       guard let columnID = header.getAttribute(data("table-column-id")) else { return }
-      guard let column = tableTable.querySelector("col[data-table-column-id='\(columnID)']") else { return }
+      var column: DOM.Element?
+      for candidate in tableTable.querySelectorAll("col[data-table-column-id]") {
+        if let candidateID = candidate.getAttribute(data("table-column-id")), stringEquals(candidateID, columnID) {
+          column = candidate
+          break
+        }
+      }
+      guard let column else { return }
       column.setAttribute("width", intToString(Int(ceil(width))))
     }
 
@@ -1536,27 +1543,31 @@ public struct TableView: HTMLContent {
       tempCell.className = "\(cell.className) table-measure-cell"
       tempCell.innerHTML = cell.innerHTML
 
-      // Strip name and id attributes from any input elements inside the tempCell.
-      // This is critical because radio buttons with the same name are mutually exclusive:
-      // when a cloned radio cell is temporarily appended to the DOM for measurement,
-      // the browser would deselect the live radio button in the table if they share the same group name.
+      // Strip all id attributes (and name from inputs) inside tempCell so cloned
+      // elements never collide with live DOM IDs or deselect live radio groups.
+      for el in tempCell.querySelectorAll("[id]") {
+        el.removeAttribute("id")
+      }
       let inputs = tempCell.querySelectorAll("input")
       for input in inputs {
         input.removeAttribute("name")
-        input.removeAttribute("id")
       }
-      
+
+      var replacedSortButton: DOM.Element?
+      var divReplacement: DOM.Element?
       // Convert the <button> element inside the cloned cell to a plain <div> during measurement.
       // This completely bypasses WebKit's ancient, restrictive layout constraints and user-agent stylesheets
       // applied to `<button>` controls (especially when positioned inside off-screen table cells).
       if let sortButton = tempCell.querySelector(".table-sort-button") {
-        let divReplacement = document.createElement(.div)
-        divReplacement.className = "\(sortButton.className) table-measure-sort-button"
-        divReplacement.innerHTML = sortButton.innerHTML
+        let replacement = document.createElement(.div)
+        replacement.className = "\(sortButton.className) table-measure-sort-button"
+        replacement.innerHTML = sortButton.innerHTML
 
         if let parent = sortButton.parentElement {
-          parent.insertBefore(divReplacement, sortButton)
+          parent.insertBefore(replacement, sortButton)
           sortButton.remove()
+          replacedSortButton = sortButton
+          divReplacement = replacement
         }
       }
 
@@ -1590,12 +1601,19 @@ public struct TableView: HTMLContent {
       tempSection.appendChild(tempTr)
       tempTable.appendChild(tempSection)
       measureDiv.appendChild(tempTable)
-      
+
       let parent = table.parentElement ?? document.body
       parent.appendChild(measureDiv)
       let width = tempCell.getBoundingClientRect()?.width ?? 0
       measureDiv.remove()
-      
+      replacedSortButton?.forgetIfDetached()
+      divReplacement?.forgetIfDetached()
+      tempCell.forgetIfDetached()
+      tempTr.forgetIfDetached()
+      tempSection.forgetIfDetached()
+      tempTable.forgetIfDetached()
+      measureDiv.forgetIfDetached()
+
       return width
     }
 
@@ -1748,6 +1766,7 @@ public struct TableView: HTMLContent {
           // A list counting the reader's days sorts with their zone.
           let sortURL = ViewerZone.zonedIfCounting(button.getAttribute(data("sort-url")) ?? "")
           if !stringIsEmpty(sortURL) {
+            guard LinkView.isSafeURL(sortURL) else { return }
             // In a fragment host (a dialog's table), into the host.
             if let host = button.closest("[data-fragment-host-view]") {
               FragmentHostView.load(host, url: sortURL)
@@ -1820,18 +1839,13 @@ public struct TableView: HTMLContent {
       let linkRows = table.querySelectorAll("tr[data-url]:not([data-url=''])")
       for row in linkRows {
         _ = row.addEventListener(.click) { (event: Event) in
-          // Skip if click originated on interactive elements
-          if let target = event.target {
-            let tag = target.tagName
-            let container = target.closest(".table-selection-container")
-            let isChevron = target.closest(".animated-right-down-chevron-view") != nil || target.closest(".animated-chevron-container") != nil
-            
-            if stringEquals(tag, "INPUT") || stringEquals(tag, "LABEL")
-              || stringEquals(tag, "BUTTON") || stringEquals(tag, "A")
-              || container != nil || isChevron
-            {
-              return
-            }
+          // Skip if click originated on or inside an interactive element
+          if let target = event.target,
+            target.closest(
+              "a, button, input, label, select, textarea, .table-selection-container, .animated-right-down-chevron-view, .animated-chevron-container"
+            ) != nil
+          {
+            return
           }
           guard let url = row.getAttribute(data("url")), LinkView.isSafeURL(url) else { return }
           location.href = url
@@ -2023,8 +2037,14 @@ public struct TableView: HTMLContent {
         collapsedGroups.append(groupID)
       }
 
-      // Animate child rows
-      let childRows = self.table.querySelectorAll(".table-group-child[data-group-id='\(groupID)'], .batch-group-child[data-group-id='\(groupID)']")
+      // Animate child rows (avoid CSS selector interpolation)
+      var matchedChildRows: [DOM.Element] = []
+      for candidate in self.table.querySelectorAll(".table-group-child[data-group-id], .batch-group-child[data-group-id]") {
+        if let gid = candidate.getAttribute("data-group-id"), stringEquals(gid, groupID) {
+          matchedChildRows.append(candidate)
+        }
+      }
+      let childRows = matchedChildRows
       
       if isCollapsed {
         // Expand: show rows first, then let class removal animate slide-in
@@ -2046,10 +2066,15 @@ public struct TableView: HTMLContent {
           
           // Recursively collapse and hide any nested sub-rows belonging to this child row
           if let childRunID = child.getAttribute("data-run-id") {
-            let subRows = self.table.querySelectorAll("[data-parent-child-run-id='\(childRunID)'], [data-parent-row-id='\(childRunID)']")
-            for subRow in subRows {
-              subRow.classList.add("table-row-collapsed")
-              subRow.classList.add("table-row-hidden")
+            for subRow in self.table.querySelectorAll("[data-parent-child-run-id], [data-parent-row-id]") {
+              let matchesChildRun =
+                subRow.getAttribute("data-parent-child-run-id").map { stringEquals($0, childRunID) } ?? false
+              let matchesParentRow =
+                subRow.getAttribute("data-parent-row-id").map { stringEquals($0, childRunID) } ?? false
+              if matchesChildRun || matchesParentRow {
+                subRow.classList.add("table-row-collapsed")
+                subRow.classList.add("table-row-hidden")
+              }
             }
             
             // Reset any rotated chevrons inside the child row
@@ -2098,8 +2123,18 @@ public struct TableView: HTMLContent {
         expandedSubrowGroups.append(parentID)
       }
 
-      // Query sub-rows generically (supports both Gnorium custom markup and generic subrow patterns)
-      let subRows = Array(table.querySelectorAll(".lemma-history-sub-row[data-parent-child-run-id='\(parentID)'], .table-sub-row[data-subrow-parent-id='\(parentID)']"))
+      // Query sub-rows generically without CSS selector interpolation
+      var matchedSubRows: [DOM.Element] = []
+      for candidate in table.querySelectorAll(".lemma-history-sub-row[data-parent-child-run-id], .table-sub-row[data-subrow-parent-id]") {
+        let matchesHistory =
+          candidate.getAttribute("data-parent-child-run-id").map { stringEquals($0, parentID) } ?? false
+        let matchesGeneric =
+          candidate.getAttribute("data-subrow-parent-id").map { stringEquals($0, parentID) } ?? false
+        if matchesHistory || matchesGeneric {
+          matchedSubRows.append(candidate)
+        }
+      }
+      let subRows = matchedSubRows
       
       if isExpanded {
         // Was expanded, now collapsing → trigger slide up and fade via class
@@ -2142,9 +2177,23 @@ public struct TableView: HTMLContent {
         }
       }
 
-      // Rotate chevron generically
-      let chevronSelector = "[id='lemma-history-\(parentID)-chevron'], [id='subrow-toggle-\(parentID)-chevron'], .lemma-history-toggle, .table-subrow-toggle"
-      if let svg = parentRow.querySelector(chevronSelector) {
+      // Rotate chevron generically without CSS selector interpolation
+      let historyChevronID = "lemma-history-\(parentID)-chevron"
+      let subrowChevronID = "subrow-toggle-\(parentID)-chevron"
+      var matchedChevron: DOM.Element? = nil
+      for candidate in parentRow.querySelectorAll("[id], .lemma-history-toggle, .table-subrow-toggle") {
+        if let cid = candidate.getAttribute("id"),
+          stringEquals(cid, historyChevronID) || stringEquals(cid, subrowChevronID)
+        {
+          matchedChevron = candidate
+          break
+        }
+        if candidate.classList.contains("lemma-history-toggle") || candidate.classList.contains("table-subrow-toggle") {
+          matchedChevron = candidate
+          break
+        }
+      }
+      if let svg = matchedChevron {
         if isExpanded {
           svg.setAttribute(data("expanded"), "false")
         } else {
@@ -2250,7 +2299,14 @@ public struct TableView: HTMLContent {
       let headerCells = Array(self.table.querySelectorAll("thead th"))
       var columnIndex = -1
       for i in 0..<headerCells.count {
-        if headerCells[i].querySelector("[data-column-id='\(columnID)']") != nil {
+        var matched = false
+        for sortEl in headerCells[i].querySelectorAll("[data-column-id]") {
+          if let cid = sortEl.getAttribute("data-column-id"), stringEquals(cid, columnID) {
+            matched = true
+            break
+          }
+        }
+        if matched {
           columnIndex = i
           break
         }

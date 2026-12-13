@@ -548,51 +548,14 @@
   }
 
   /// Extracts a top-level string/number/bool value for `key` from a single
-  /// search result JSON object, properly handling escaped quotes and slashes.
+  /// search result JSON object, properly decoding escapes including `\uXXXX`.
   func searchResultValue(in obj: String, key: String) -> String {
-    let searchKey = stringJoin(["\"", key, "\":"], separator: "")
-    guard let keyOffset = stringIndexOf(obj, searchKey) else { return "" }
-    let bytes = Array(obj.utf8)
-    var i = keyOffset + searchKey.utf8.count
-    while i < bytes.count && isWhitespace(CChar(bitPattern: bytes[i])) { i += 1 }
-    guard i < bytes.count else { return "" }
-    if bytes[i] == 34 {  // '"'
-      i += 1
-      var out: [UInt8] = []
-      var escaped = false
-      while i < bytes.count {
-        let c = bytes[i]
-        if escaped {
-          switch c {
-          case 34: out.append(34)   // \"
-          case 92: out.append(92)   // \\
-          case 47: out.append(47)   // \/
-          case 110: out.append(10)  // \n
-          case 114: out.append(13)  // \r
-          case 116: out.append(9)   // \t
-          default: out.append(c)
-          }
-          escaped = false
-        } else if c == 92 {  // '\\'
-          escaped = true
-        } else if c == 34 {  // '"'
-          break
-        } else {
-          out.append(c)
-        }
-        i += 1
+    for (memberKey, value) in jsonTopLevelFields(obj) {
+      if stringEquals(memberKey, key) {
+        return value
       }
-      return String(decoding: out, as: UTF8.self)
-    } else {
-      var out: [UInt8] = []
-      while i < bytes.count {
-        let c = bytes[i]
-        if c == 44 || c == 125 || isWhitespace(CChar(bitPattern: c)) { break }  // ',' or '}'
-        out.append(c)
-        i += 1
-      }
-      return String(decoding: out, as: UTF8.self)
     }
+    return ""
   }
 
   public class SearchMenuHydration: @unchecked Sendable {
@@ -853,12 +816,16 @@
         let query = rawDetail
 
         if stringIsEmpty(query) {
-          window.location.href = resultUrlBase
+          if LinkView.isSafeURL(resultUrlBase) {
+            window.location.href = resultUrlBase
+          }
           return
         }
         let encodedQuery = encodeURIComponent(query)
         let targetUrl = "\(resultUrlBase)?\(searchField)=\(encodedQuery)"
-        window.location.href = targetUrl
+        if LinkView.isSafeURL(targetUrl) {
+          window.location.href = targetUrl
+        }
       }
     }
 
@@ -907,24 +874,17 @@
 
     /// Extract a string value from a JSON object keyed by tab name.
     /// JSON format: {"tabName":{"key":"value",...}}
-    /// Uses manual parsing (no Foundation dependency).
+    /// Uses structural top-level JSON parsing (no cross-object theft, full escape decoding).
     private func extractJSONValue(_ json: String, _ tabName: String, _ key: String) -> String? {
-      // Find tabName key
-      let tabSearch = "\"\(tabName)\":"
-      guard let tabOffset = stringIndexOf(json, tabSearch) else { return nil }
-      let afterTab = stringSubstring(json, from: tabOffset + cStringLength(tabSearch))
-      // Find key in the tab's object
-      let keySearch = "\"\(key)\":\""
-      guard let keyOffset = stringIndexOf(afterTab, keySearch) else { return nil }
-      let afterKey = stringSubstring(afterTab, from: keyOffset + cStringLength(keySearch))
-      // Read until closing quote
-      var result: [UInt8] = []
-      for byte in Array(afterKey.utf8) {
-        if byte == 34 { break }  // "
-        if byte == 92 { continue }  // \ skip escape
-        result.append(byte)
+      for (memberKey, rawTab) in jsonObjectMembers(json) {
+        if stringEquals(memberKey, tabName) {
+          guard let value = extractJSONString(rawTab, key: key), !stringIsEmpty(value) else {
+            return nil
+          }
+          return value
+        }
       }
-      return result.isEmpty ? nil : String(decoding: result, as: UTF8.self)
+      return nil
     }
 
     private func encodeURIComponent(_ string: String) -> String {
@@ -1010,7 +970,9 @@
         // Its own path, as the answer gives it (JSON writes its slashes
         // "\/"): two records of one title differ only there.
         let href = stringReplace(result.url, "\\/", "/")
-        item.setAttribute(data("url"), href)
+        if LinkView.isSafeURL(href) {
+          item.setAttribute(data("url"), href)
+        }
 
         // Two rows, the same for both kinds, as every record is offered
         // (a gloss's title too): its language › what the result IS (its

@@ -3,6 +3,7 @@
   import CSSOMBuilder
   import DesignTokens
   import DOMBuilder
+  import EmbeddedSwiftUtilities
   import HTMLBuilder
   import WebTypes
 
@@ -399,47 +400,43 @@
     private func buildSchemaJSON() -> String {
       var parts: [String] = []
       for field in schema {
+        let key = jsonEscapeString(field.key)
         switch field {
         case .text(let name, let label, let placeholder, let repeatable):
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"text\",\"repeatable\":\"\(repeatable)\",\"placeholder\":\"\(placeholder)\"}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"text\",\"repeatable\":\"\(repeatable)\",\"placeholder\":\"\(jsonEscapeString(placeholder))\"}"
           )
         case .select(let name, let label, let options, let repeatable):
-          let opts = options.map { "{\"\($0.value)\":\"\($0.label)\"}" }.joined(separator: ",")
-          parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"select\",\"repeatable\":\"\(repeatable)\",\"options\":[\(opts)]}"
-          )
-        case .combobox(let name, let label, let options, let searchURL, let repeatable):
-          let opts = options.map { "{\"\(Self.escaped($0.value))\":\"\(Self.escaped($0.label))\"}" }
+          let opts = options.map { "{\"\(jsonEscapeString($0.value))\":\"\(jsonEscapeString($0.label))\"}" }
             .joined(separator: ",")
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"combobox\",\"repeatable\":\"\(repeatable)\",\"searchURL\":\"\(Self.escaped(searchURL))\",\"options\":[\(opts)]}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"select\",\"repeatable\":\"\(repeatable)\",\"options\":[\(opts)]}"
+          )
+        case .combobox(let name, let label, let options, let searchURL, let repeatable):
+          let opts = options.map { "{\"\(jsonEscapeString($0.value))\":\"\(jsonEscapeString($0.label))\"}" }
+            .joined(separator: ",")
+          parts.append(
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"combobox\",\"repeatable\":\"\(repeatable)\",\"searchURL\":\"\(jsonEscapeString(searchURL))\",\"options\":[\(opts)]}"
           )
         case .date(let name, let label):
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"date\"}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"date\"}"
           )
         case .dateRange(let name, let label):
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"daterange\"}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"daterange\"}"
           )
         case .timeRange(let name, let label):
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"timerange\"}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"timerange\"}"
           )
         case .numberRange(let name, let label):
           parts.append(
-            "{\"key\":\"\(field.key)\",\"name\":\"\(name)\",\"label\":\"\(label)\",\"type\":\"numberrange\"}"
+            "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"numberrange\"}"
           )
         }
       }
       return "[\(parts.joined(separator: ","))]"
-    }
-
-    /// A value as the schema's JSON carries it: its quotes and backslashes
-    /// escaped, which the client reads back (`unescaped`).
-    static func escaped(_ value: String) -> String {
-      value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
     }
   }
 #endif
@@ -549,8 +546,7 @@
 
     private func parseSchema() {
       guard let raw = grid.getAttribute(data("schema")), !stringIsEmpty(raw) else { return }
-      let objects = splitJSONObjects(raw)
-      for obj in objects {
+      for obj in jsonArrayElements(raw) {
         guard let key = extractJSONString(obj, key: "key"),
           let name = extractJSONString(obj, key: "name"),
           let typeStr = extractJSONString(obj, key: "type")
@@ -559,7 +555,7 @@
         let placeholder = extractJSONString(obj, key: "placeholder") ?? ""
         let isText = stringEquals(typeStr, "text")
         let isCombobox = stringEquals(typeStr, "combobox")
-        let searchURL = extractJSONString(obj, key: "searchURL").map(unescaped) ?? ""
+        let searchURL = extractJSONString(obj, key: "searchURL") ?? ""
         let isDate = stringEquals(typeStr, "date")
         let isDateRange = stringEquals(typeStr, "daterange")
         let isTimeRange = stringEquals(typeStr, "timerange")
@@ -693,21 +689,20 @@
 
     private func optionsForField(_ fieldKey: String) -> [DropdownView.DropdownOption] {
       guard let rawSchema = grid.getAttribute(data("schema")) else { return [] }
-      guard let fromField = findAndSkip("\"key\":\"\(fieldKey)\"", in: rawSchema) else { return [] }
-      guard let afterOptions = findAndSkip("\"options\":[", in: fromField) else { return [] }
-      guard let optionsStr = findUntil("]", in: afterOptions) else { return [] }
-      let objects = splitJSONObjects(optionsStr)
-      var result: [DropdownView.DropdownOption] = []
-      for obj in objects {
-        guard let colonIdx = stringIndexOf(obj, ":") else { continue }
-        let beforeColon = stringSubstring(obj, from: 0, to: colonIdx)
-        let afterColon = stringSubstring(obj, from: colonIdx + 1)
-        guard let optValue = extractFirstQuotedString(beforeColon),
-          let optLabel = extractFirstQuotedString(afterColon)
-        else { continue }
-        result.append(DropdownView.DropdownOption(value: unescaped(optValue), display: unescaped(optLabel)))
+      for fieldObj in jsonArrayElements(rawSchema) {
+        guard let key = extractJSONString(fieldObj, key: "key"), stringEquals(key, fieldKey) else { continue }
+        for (memberKey, rawOptions) in jsonObjectMembers(fieldObj) where stringEquals(memberKey, "options") {
+          var result: [DropdownView.DropdownOption] = []
+          for optObj in jsonArrayElements(rawOptions) {
+            for (optValue, optLabel) in jsonTopLevelFields(optObj) {
+              result.append(DropdownView.DropdownOption(value: optValue, display: optLabel))
+            }
+          }
+          return result
+        }
+        return []
       }
-      return result
+      return []
     }
 
     // MARK: - Add / Remove
@@ -860,74 +855,6 @@
 
     private func nextRowIndex() -> Int {
       nextUniqueID()
-    }
-
-    // Splits "{...},{...}" into individual object strings. UTF-8 byte-safe.
-    private func splitJSONObjects(_ str: String) -> [String] {
-      let bytes = Array(str.utf8)
-      let open = UInt8(ascii: "{")
-      let close = UInt8(ascii: "}")
-      var results: [String] = []
-      var depth = 0
-      var start = -1
-      for (i, b) in bytes.enumerated() {
-        if b == open {
-          if depth == 0 { start = i }
-          depth += 1
-        } else if b == close {
-          depth -= 1
-          if depth == 0 && start >= 0 {
-            results.append(stringSubstring(str, from: start, to: i + 1))
-            start = -1
-          }
-        }
-      }
-      return results
-    }
-
-    // Returns substring after first occurrence of needle. UTF-8 byte-safe via stringIndexOf.
-    private func findAndSkip(_ needle: String, in haystack: String) -> String? {
-      guard let idx = stringIndexOf(haystack, needle) else { return nil }
-      return stringSubstring(haystack, from: idx + needle.utf8.count)
-    }
-
-    // Returns substring before first occurrence of needle string. UTF-8 byte-safe.
-    private func findUntil(_ needle: String, in str: String) -> String? {
-      guard let idx = stringIndexOf(str, needle) else { return nil }
-      return stringSubstring(str, from: 0, to: idx)
-    }
-
-    private func extractJSONString(_ obj: String, key: String) -> String? {
-      let pattern = "\"\(key)\":"
-      guard let after = findAndSkip(pattern, in: obj) else { return nil }
-      return extractFirstQuotedString(after)
-    }
-
-    /// A schema string as written, its escaped quotes and backslashes read
-    /// back (`FilterBarView.escaped`).
-    private func unescaped(_ s: String) -> String {
-      guard stringContains(s, "\\") else { return s }
-      return stringReplace(stringReplace(s, "\\\"", "\""), "\\\\", "\\")
-    }
-
-    // Extracts first "..." string. UTF-8 byte-safe—handles ASCII JSON content.
-    private func extractFirstQuotedString(_ s: String) -> String? {
-      let bytes = Array(s.utf8)
-      let quote = UInt8(ascii: "\"")
-      let backslash = UInt8(ascii: "\\")
-      var inString = false
-      var escaped = false
-      var start = -1
-      for (i, b) in bytes.enumerated() {
-        if escaped { escaped = false; continue }
-        if b == backslash { escaped = true; continue }
-        if b == quote {
-          if inString { return stringSubstring(s, from: start, to: i) }
-          inString = true
-          start = i + 1
-        }
-      }
-      return nil
     }
   }
 #endif
