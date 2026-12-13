@@ -243,7 +243,7 @@ public struct ToggleButtonView: HTMLContent {
       button.setAttribute(.ariaPressed, modelValue ? true : false)
       button.querySelector("button")?.setAttribute(.ariaPressed, modelValue ? true : false)
 
-      let event = CustomEvent(type: "toggle-button-update", detail: modelValue ? "true" : "false")
+      let event = CustomEvent(type: "toggle-button-update", detail: modelValue ? "true" : "false", bubbles: true)
       button.dispatchEvent(event)
     }
   }
