@@ -878,6 +878,7 @@ public struct AccordionView: HTMLContent {
     private let target: DOM.Element
     private var left = 24
     private var stopped = false
+    private var timer: Int32 = 0
     private var wheelListener: Int32 = -1
     private var touchListener: Int32 = -1
     private var keyListener: Int32 = -1
@@ -891,12 +892,16 @@ public struct AccordionView: HTMLContent {
       keyListener = window.addEventListener("keydown", { [self] _ in self.stop() }, capture: true, passive: true)
       mouseListener = window.addEventListener("mousedown", { [self] _ in self.stop() }, capture: true, passive: true)
       // After a smooth landing has run its course.
-      _ = window.setTimeout(700) { [self] in self.look() }
+      timer = window.setTimeout(700) { [self] in
+        self.timer = 0
+        self.look()
+      }
     }
 
-    private func stop() {
+    func stop() {
       guard !stopped else { return }
       stopped = true
+      if timer != 0 { window.clearTimeout(timer); timer = 0 }
       if wheelListener >= 0 { window.removeEventListener("wheel", wheelListener); wheelListener = -1 }
       if touchListener >= 0 { window.removeEventListener("touchstart", touchListener); touchListener = -1 }
       if keyListener >= 0 { window.removeEventListener("keydown", keyListener); keyListener = -1 }
@@ -904,7 +909,7 @@ public struct AccordionView: HTMLContent {
     }
 
     private func look() {
-      guard !stopped, left > 0 else {
+      guard !stopped, left > 0, target.isConnected else {
         stop()
         return
       }
@@ -912,7 +917,10 @@ public struct AccordionView: HTMLContent {
       if let top = target.getBoundingClientRect()?.top, top > 24 || top < -4 {
         target.scrollIntoView(CSSOM.ScrollIntoViewOptions(behavior: .instant, block: .start))
       }
-      _ = window.setTimeout(250) { [self] in self.look() }
+      timer = window.setTimeout(250) { [self] in
+        self.timer = 0
+        self.look()
+      }
     }
   }
 
@@ -930,6 +938,7 @@ public struct AccordionView: HTMLContent {
 
     /// Whether the fragment is already followed on every change.
     private static nonisolated(unsafe) var followsFragment = false
+    private static nonisolated(unsafe) var activeHold: FragmentHold?
 
     /// The URL's fragment, on load and on every change of it, as a native
     /// `<details>` answers `:target` (user, 2026-10-09): a target inside a
@@ -968,14 +977,21 @@ public struct AccordionView: HTMLContent {
       let reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
       let smooth = closed && !reduced
       reveal(target) {
+        activeHold?.stop()
         target.scrollIntoView(CSSOM.ScrollIntoViewOptions(behavior: smooth ? .smooth : .instant, block: .start))
-        FragmentHold(target).start()
+        let hold = FragmentHold(target)
+        activeHold = hold
+        hold.start()
       }
     }
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".accordion-view") != nil else { return }
-      current = AccordionHydration()
+      if let existing = current {
+        existing.hydrateAllAccordions()
+      } else {
+        current = AccordionHydration()
+      }
     }
 
     private func hydrateAllAccordions() {

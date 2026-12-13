@@ -121,9 +121,9 @@
     private var chipInput: DOM.Element?
     private var input: DOM.Element?
     private var menu: DOM.Element?
-    private var chips: [DOM.Element] = []
     private var isOpen: Bool = false
     private var keepInputOnSelection: Bool = false
+    private var blurTimer: Int32 = 0
 
     init(lookup: DOM.Element) {
       self.lookup = lookup
@@ -131,10 +131,6 @@
       chipInput = lookup.querySelector(".chip-input-view")
       input = lookup.querySelector(".chip-input-input, .text-input-view input")
       menu = lookup.querySelector(".menu-view")
-
-      if let chipInput = chipInput {
-        chips = Array(chipInput.querySelectorAll(".chip"))
-      }
 
       // Get keep input on selection setting
       if let keepSetting = lookup.getAttribute("data-keep-input-on-selection") {
@@ -154,7 +150,12 @@
 
       // Input blur - close menu (delayed to allow item selection)
       _ = input.addEventListener(.blur) { [self] _ in
-        _ = setTimeout(100) {
+        if self.blurTimer != 0 {
+          clearTimeout(self.blurTimer)
+          self.blurTimer = 0
+        }
+        self.blurTimer = setTimeout(100) { [self] in
+          self.blurTimer = 0
           self.closeMenu()
         }
       }
@@ -181,22 +182,31 @@
         }
       }
 
-      // Chip removal
-      for chip in chips {
-        if let removeButton = chip.querySelector(".chip-button") {
-          _ = removeButton.addEventListener(.click) { [self] _ in
-            self.removeChip(chip)
-          }
+      // Chip removal (delegated so dynamically added chips work too)
+      if let chipInput = chipInput {
+        _ = chipInput.addEventListener(.click) { [self] (event: Event) in
+          guard let button = event.target?.closest(".chip-button"),
+            let chip = button.closest(".chip")
+          else { return }
+          self.removeChip(chip)
         }
       }
     }
 
     private func openMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.dataset["expanded"] = "true"
       isOpen = true
     }
 
     private func closeMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.dataset["expanded"] = "false"
       isOpen = false
     }
@@ -235,10 +245,13 @@
           closeMenu()
         }
       } else if stringEquals(key, "Backspace") {
-        // If input is empty, focus last chip
-        if let input = input, stringEquals((input as? HTML.HTMLInputElement)?.value ?? "", "") {
-          if !chips.isEmpty {
-            chips[chips.count - 1].focus()
+        // If input is empty, focus last live chip
+        if let input = input, stringEquals((input as? HTML.HTMLInputElement)?.value ?? "", ""),
+          let chipInput = chipInput
+        {
+          let liveChips = chipInput.querySelectorAll(".chip")
+          if !liveChips.isEmpty {
+            liveChips[liveChips.count - 1].focus()
           }
         }
       }
@@ -255,13 +268,19 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".multiselect-lookup-view") != nil else { return }
-      instance = MultiselectLookupHydration()
+      if let existing = instance {
+        existing.hydrateAllMultiselectLookups()
+      } else {
+        instance = MultiselectLookupHydration()
+      }
     }
 
     private func hydrateAllMultiselectLookups() {
       let allLookups = document.querySelectorAll(".multiselect-lookup-view")
 
       for lookup in allLookups {
+        guard !stringEquals(lookup.getAttribute("data-multiselect-hydrated") ?? "", "true") else { continue }
+        lookup.setAttribute("data-multiselect-hydrated", "true")
         let instance = MultiselectLookupInstance(lookup: lookup)
         instances.append(instance)
       }

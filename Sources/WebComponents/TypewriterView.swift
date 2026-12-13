@@ -202,7 +202,11 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".typewriter-view") != nil else { return }
-      instance = TypewriterHydration()
+      if let existing = instance {
+        existing.hydrateAll()
+      } else {
+        instance = TypewriterHydration()
+      }
     }
 
     private let charIntervalMs: Double
@@ -221,6 +225,10 @@
       self.pauseAfterTypeMs = pauseAfterTypeMs
       self.pauseAfterDeleteMs = pauseAfterDeleteMs
 
+      hydrateAll()
+    }
+
+    private func hydrateAll() {
       let found = document.querySelectorAll(".typewriter-view")
       guard found.count > 0 else { return }
       for element in found {
@@ -248,10 +256,12 @@
     }
 
     private func animateElement(_ element: DOM.Element) {
+      guard !stringEquals(element.getAttribute("data-typewriter-hydrated") ?? "", "true") else { return }
       let encoded = element.getAttribute("data-typewriter-phrases") ?? ""
       let phrases = splitPhrases(encoded)
       guard !phrases.isEmpty, !stringIsEmpty(phrases[0]) else { return }
 
+      element.setAttribute("data-typewriter-hydrated", "true")
       let persistRaw = element.getAttribute("data-typewriter-persist-caret") ?? ""
       let persistCaret = stringEquals(persistRaw, "true")
 
@@ -285,14 +295,22 @@
       charIndex: Int,
       persist: Bool
     ) {
+      guard typingSpan.isConnected else { return }
       let phrase = phrases[phraseIndex]
       let length = phrase.utf8.count
       guard charIndex < length else {
-        if phrases.count == 1 && !persist {
-          window.setTimeout(500.0) { caret.remove() }
+        if phrases.count == 1 {
+          if !persist {
+            _ = window.setTimeout(500.0) {
+              guard caret.isConnected else { return }
+              caret.remove()
+              caret.forgetIfDetached()
+            }
+          }
           return
         }
-        window.setTimeout(pauseAfterTypeMs) { [self] in
+        _ = window.setTimeout(pauseAfterTypeMs) { [self] in
+          guard typingSpan.isConnected else { return }
           self.deletePhrase(
             typingSpan: typingSpan,
             caret: caret,
@@ -305,7 +323,8 @@
         return
       }
 
-      window.setTimeout(charIntervalMs) { [self] in
+      _ = window.setTimeout(charIntervalMs) { [self] in
+        guard typingSpan.isConnected else { return }
         // Advance to next codepoint boundary—multi-byte chars (e.g. —, é, ñ) are
         // 2-4 UTF-8 bytes; slicing mid-codepoint produces invalid UTF-8 → "?" flash.
         let bytes = Array(phrase.utf8)
@@ -331,9 +350,11 @@
       charIndex: Int,
       persist: Bool
     ) {
+      guard typingSpan.isConnected else { return }
       guard charIndex > 0 else {
         let nextIndex = (phraseIndex + 1) % phrases.count
-        window.setTimeout(pauseAfterDeleteMs) { [self] in
+        _ = window.setTimeout(pauseAfterDeleteMs) { [self] in
+          guard typingSpan.isConnected else { return }
           self.typePhrase(
             typingSpan: typingSpan,
             caret: caret,
@@ -346,7 +367,8 @@
         return
       }
 
-      window.setTimeout(deleteIntervalMs) { [self] in
+      _ = window.setTimeout(deleteIntervalMs) { [self] in
+        guard typingSpan.isConnected else { return }
         let phrase = phrases[phraseIndex]
         // Retreat to previous codepoint start—skip back over continuation bytes.
         let bytes = Array(phrase.utf8)

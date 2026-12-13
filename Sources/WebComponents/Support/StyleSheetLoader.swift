@@ -26,11 +26,17 @@
     private nonisolated(unsafe) static var owners: [String] = []
     private nonisolated(unsafe) static var urls: [String] = []
     private nonisolated(unsafe) static var waiting: [String] = []
+    private nonisolated(unsafe) static var manifestJSON: String?
     private nonisolated(unsafe) static var isFetching = false
 
     private static func url(ofOwner owner: String) -> String? {
       for (index, known) in owners.enumerated() where stringEquals(known, owner) {
         return urls[index]
+      }
+      if let json = manifestJSON, let found = extractJSONString(json, key: owner) {
+        owners.append(owner)
+        urls.append(found)
+        return found
       }
       return nil
     }
@@ -50,7 +56,11 @@
         link(owner: owner, url: url, marker: marker)
         return
       }
-      waiting.append(owner)
+      // If manifest is already loaded and does not contain this owner, nothing to fetch.
+      if case .some = manifestJSON { return }
+      if !waiting.contains(where: { stringEquals($0, owner) }) {
+        waiting.append(owner)
+      }
       fetchManifest()
     }
 
@@ -59,13 +69,12 @@
       isFetching = true
       head.fetch("/style-sheets/manifest.json") { json in
         isFetching = false
-        guard let json else { return }
         let pending = waiting
         waiting = []
+        guard let json else { return }
+        manifestJSON = json
         for owner in pending {
-          guard let url = extractJSONString(json, key: owner) else { continue }
-          owners.append(owner)
-          urls.append(url)
+          guard let url = url(ofOwner: owner) else { continue }
           link(owner: owner, url: url, marker: "gnorium-style-sheet-\(owner)")
         }
       }

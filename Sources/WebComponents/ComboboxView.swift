@@ -476,7 +476,8 @@ public struct ComboboxView: HTMLContent {
 
   /// One combobox on the page: its field, its list, what it posts.
   private final class ComboboxInstance: @unchecked Sendable {
-    private let root: DOM.Element
+    fileprivate let root: DOM.Element
+    fileprivate var everConnected: Bool
     private let field: DOM.Element
     private let hidden: DOM.Element
     private let menu: DOM.Element
@@ -517,6 +518,7 @@ public struct ComboboxView: HTMLContent {
         let listbox = root.querySelector("[data-combobox-listbox='true']")
       else { return nil }
       self.root = root
+      self.everConnected = root.isConnected
       self.field = field
       self.hidden = hidden
       self.menu = menu
@@ -572,7 +574,7 @@ public struct ComboboxView: HTMLContent {
     }
 
     /// Comboboxes whose menu is open now; at most one in practice.
-    nonisolated(unsafe) private static var opened: [ComboboxInstance] = []
+    nonisolated(unsafe) fileprivate static var opened: [ComboboxInstance] = []
     nonisolated(unsafe) private static var listening = false
     nonisolated(unsafe) private static var made = 0
     private lazy var number: Int = {
@@ -1064,8 +1066,29 @@ public struct ComboboxView: HTMLContent {
       hydrate(in: document.body)
     }
 
+    private static func prune() {
+      for instance in instances where instance.root.isConnected {
+        instance.everConnected = true
+      }
+      var keptInstances: [ComboboxInstance] = []
+      var keptBound: [Int32] = []
+      keptInstances.reserveCapacity(instances.count)
+      keptBound.reserveCapacity(bound.count)
+      for instance in instances {
+        if instance.everConnected && !instance.root.isConnected {
+          continue
+        }
+        keptInstances.append(instance)
+        keptBound.append(instance.root.id)
+      }
+      instances = keptInstances
+      bound = keptBound
+      ComboboxInstance.opened.removeAll { $0.everConnected && !$0.root.isConnected }
+    }
+
     /// Every combobox inside `root` not bound yet (disabled and template rows skipped).
     public static func hydrate(in root: DOM.Element?) {
+      prune()
       guard let root else { return }
       for element in root.querySelectorAll(".combobox-view[data-combobox='true']:not([data-disabled='true'])") {
         if element.closest("[data-item-template]") != nil { continue }
@@ -1074,6 +1097,7 @@ public struct ComboboxView: HTMLContent {
     }
 
     public static func hydrate(element: DOM.Element) {
+      prune()
       if bound.contains(element.id) { return }
       guard let instance = ComboboxInstance(root: element) else { return }
       bound.append(element.id)

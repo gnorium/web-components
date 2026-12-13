@@ -1529,8 +1529,14 @@ public struct DropdownView: HTMLContent {
         bindList(results)
         resultsList = results
       }
-      for old in resultOptions { results.removeChild(old) }
-      if let resultNote { results.removeChild(resultNote) }
+      for old in resultOptions {
+        results.removeChild(old)
+        old.forgetIfDetached()
+      }
+      if let resultNote {
+        results.removeChild(resultNote)
+        resultNote.forgetIfDetached()
+      }
       resultNote = nil
       var options: [DOM.Element] = []
       for option in answer.querySelectorAll("[data-dropdown-option=\"true\"]") {

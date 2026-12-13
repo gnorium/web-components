@@ -489,6 +489,38 @@ public struct ButtonView: HTMLContent {
     return copy
   }
 
+  /// Allows strictly percent-encoded UTF-8 `text/plain` data URIs when paired
+  /// with a `download` attribute (e.g., MFA recovery code downloads).
+  /// Pure UTF-8 byte check so it is safe under Embedded Swift WASM.
+  private static func isSafePlainTextDownloadURL(_ url: String) -> Bool {
+    let prefix: [UInt8] = [
+      100, 97, 116, 97, 58, 116, 101, 120, 116, 47, 112, 108, 97, 105, 110, 59,
+      99, 104, 97, 114, 115, 101, 116, 61, 117, 116, 102, 45, 56, 44,
+    ]  // "data:text/plain;charset=utf-8,"
+    let bytes = Array(url.utf8)
+    guard bytes.count >= prefix.count else { return false }
+    for idx in 0..<prefix.count where bytes[idx] != prefix[idx] { return false }
+    var i = prefix.count
+    while i < bytes.count {
+      let b = bytes[i]
+      if b == 0x25 {  // '%'
+        guard i + 2 < bytes.count else { return false }
+        func isHex(_ c: UInt8) -> Bool {
+          (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x46) || (c >= 0x61 && c <= 0x66)
+        }
+        guard isHex(bytes[i + 1]), isHex(bytes[i + 2]) else { return false }
+        i += 3
+        continue
+      }
+      let unreserved =
+        (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39)
+        || b == 0x2D || b == 0x2E || b == 0x5F || b == 0x7E
+      guard unreserved else { return false }
+      i += 1
+    }
+    return true
+  }
+
   public func build() -> DOM.Node {
     let baseClasses = "button-view button-color-\(buttonColor.rawValue) button-weight-\(weight.rawValue) button-size-\(size.rawValue) \(buttonBorderRadius.className)\(iconOnly ? " button-icon-only" : "")"
     let fullClass = stringIsEmpty(`class`) ? baseClasses : "\(baseClasses) \(`class`)"
@@ -1356,7 +1388,9 @@ public struct ButtonView: HTMLContent {
           ButtonView.phoneStepDownCSS()
         }
 
-      if LinkView.isSafeURL(url) {
+      let hasDownload: Bool
+      if case .some = downloadFilename { hasDownload = true } else { hasDownload = false }
+      if LinkView.isSafeURL(url) || (hasDownload && Self.isSafePlainTextDownloadURL(url)) {
         aBtn = aBtn.href(url)
       }
 

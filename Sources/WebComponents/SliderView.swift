@@ -296,7 +296,10 @@
     /// Its ticks: a mark at each of `values` strictly between its ends.
     public static func setTicks(_ slider: DOM.Element, _ values: [Int]) {
       guard let layer = slider.querySelector(".slider-ticks") else { return }
-      for tick in layer.querySelectorAll(".slider-tick") { tick.remove() }
+      for tick in layer.querySelectorAll(".slider-tick") {
+        tick.remove()
+        tick.forgetIfDetached()
+      }
       let low = minimum(of: slider)
       let high = maximum(of: slider)
       guard high > low else { return }
