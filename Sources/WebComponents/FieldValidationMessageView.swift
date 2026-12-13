@@ -341,7 +341,7 @@ public struct ConstraintMessages: Sendable {
         return said(control, "data-pattern-mismatch", "Match the format asked for.")
       }
       if let otherID = control.getAttribute("data-matches"), !stringIsEmpty(value),
-        let other = document.querySelector("#\(otherID)") as? HTML.HTMLInputElement,
+        let other = document.getElementById(otherID) as? HTML.HTMLInputElement,
         !stringEquals(value, other.value)
       {
         return said(control, "data-mismatch", "The two entries don't match.")
@@ -379,7 +379,7 @@ public struct ConstraintMessages: Sendable {
     /// ties the two together.
     static func show(_ text: String, on control: DOM.Element) {
       let id = messageID(control)
-      if let existing = document.querySelector("#\(id)") {
+      if let existing = document.getElementById(id) {
         if let words = existing.querySelector(".field-validation-message-text") {
           words.innerHTML = LinkedSentenceView(text).render()
         }
@@ -396,7 +396,7 @@ public struct ConstraintMessages: Sendable {
           control.insertAdjacentHTML(.afterend, html)
         }
         // It grows in under the control, as an alert opens (user, 2026-10-09).
-        if let drawn = document.querySelector("#\(id)") { RevealMotionView.reveal(drawn) }
+        if let drawn = document.getElementById(id) { RevealMotionView.reveal(drawn) }
       }
 
       _ = control.setAttribute("aria-invalid", "true")
@@ -416,7 +416,7 @@ public struct ConstraintMessages: Sendable {
 
     static func clear(_ control: DOM.Element) {
       let id = messageID(control)
-      if let existing = document.querySelector("#\(id)") {
+      if let existing = document.getElementById(id) {
         // Nameless at once, so a message said again is a new one; it
         // shrinks away as an alert closes.
         existing.removeAttribute("id")

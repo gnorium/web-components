@@ -225,7 +225,7 @@
           backgroundColor(backgroundColorBase)
           border(borderWidthBase, .solid, borderColorSubtle)
           borderRadius(borderRadiusBase)
-          zIndex(100)
+          zIndex(zIndexDropdown)
           minWidth(minWidthMedium)
           maxWidth(maxWidthBase)
           boxSizing(.borderBox)
@@ -393,34 +393,59 @@
       }
     }
 
+    private func isItemDisabled(_ item: DOM.Element) -> Bool {
+      item.hasAttribute("disabled")
+        || stringEquals(item.getAttribute("aria-disabled") ?? "", "true")
+        || stringEquals(item.getAttribute(data("disabled")) ?? "", "true")
+    }
+
     public func handleKeydown(_ key: String) -> Bool {
       guard !menuItems.isEmpty else { return false }
 
       if stringEquals(key, "ArrowDown") {
-        highlightedIndex = min(highlightedIndex + 1, menuItems.count - 1)
-        updateHighlight()
-        scrollToHighlighted()
+        var next = highlightedIndex + 1
+        while next < menuItems.count && isItemDisabled(menuItems[next]) { next += 1 }
+        if next < menuItems.count {
+          highlightedIndex = next
+          updateHighlight()
+          scrollToHighlighted()
+        }
         return true
       } else if stringEquals(key, "ArrowUp") {
-        highlightedIndex = max(highlightedIndex - 1, 0)
-        updateHighlight()
-        scrollToHighlighted()
+        var prev = highlightedIndex < 0 ? menuItems.count - 1 : highlightedIndex - 1
+        while prev >= 0 && isItemDisabled(menuItems[prev]) { prev -= 1 }
+        if prev >= 0 {
+          highlightedIndex = prev
+          updateHighlight()
+          scrollToHighlighted()
+        }
         return true
       } else if stringEquals(key, "Home") {
-        highlightedIndex = 0
-        updateHighlight()
-        scrollToHighlighted()
+        for i in 0..<menuItems.count where !isItemDisabled(menuItems[i]) {
+          highlightedIndex = i
+          updateHighlight()
+          scrollToHighlighted()
+          break
+        }
         return true
       } else if stringEquals(key, "End") {
-        highlightedIndex = menuItems.count - 1
-        updateHighlight()
-        scrollToHighlighted()
+        var i = menuItems.count - 1
+        while i >= 0 {
+          if !isItemDisabled(menuItems[i]) {
+            highlightedIndex = i
+            updateHighlight()
+            scrollToHighlighted()
+            break
+          }
+          i -= 1
+        }
         return true
       } else if stringEquals(key, "Enter") {
         if highlightedIndex >= 0 && highlightedIndex < menuItems.count {
           let item = menuItems[highlightedIndex]
-          // Trigger click on MenuItemView
-          item.click()
+          if !isItemDisabled(item) {
+            item.click()
+          }
         }
         return true
       } else if stringEquals(key, "Escape") {
@@ -480,6 +505,7 @@
     /// The menus a fragment brought in after the page was hydrated, each
     /// bound once.
     public static func hydrate(in root: DOM.Element) {
+      fragments.removeAll { !$0.menu.isConnected }
       for menu in root.querySelectorAll(".menu-view") {
         guard !menu.hasAttribute("data-menu-hydrated") else { continue }
         menu.setAttribute(data("menu-hydrated"), "true")

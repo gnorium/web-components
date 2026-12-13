@@ -361,17 +361,19 @@
       let event = CustomEvent(type: "typeahead-input", detail: currentQuery)
       typeaheadSearchElement.dispatchEvent(event)
 
-      // Show/hide menu based on query
+      // Show/hide menu based on query and actual items present
       if currentQuery.isEmpty {
         let showEmptyAttr = typeaheadSearchElement.getAttribute(data("show-empty-query")) ?? "false"
         let showEmptyQuery = stringEquals(showEmptyAttr, "true")
-        if showEmptyQuery {
+        if showEmptyQuery && !menuItems.isEmpty {
           showMenu()
         } else {
           hideMenu()
         }
-      } else {
+      } else if !menuItems.isEmpty {
         showMenu()
+      } else {
+        hideMenu()
       }
     }
 

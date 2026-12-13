@@ -219,6 +219,9 @@
     private var menu: DOM.Element?
     private var chevron: AnimatedUpDownChevronInstance?
     private var isOpen: Bool = false
+    private var blurTimer: Int32 = 0
+
+    var isConnected: Bool { select.isConnected }
 
     init(select: DOM.Element) {
       self.select = select
@@ -255,7 +258,12 @@
 
       // Handle blur - close menu (delayed to allow item selection)
       _ = handle.addEventListener(.blur) { [self] _ in
-        _ = setTimeout(100) {
+        if self.blurTimer != 0 {
+          clearTimeout(self.blurTimer)
+          self.blurTimer = 0
+        }
+        self.blurTimer = setTimeout(100) { [self] in
+          self.blurTimer = 0
           self.closeMenu()
         }
       }
@@ -270,6 +278,10 @@
     }
 
     private func openMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.dataset["expanded"] = "true"
       handle?.setAttribute(.ariaExpanded, "true")
       chevron?.morph(toExpanded: true)
@@ -277,6 +289,10 @@
     }
 
     private func closeMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.dataset["expanded"] = "false"
       handle?.setAttribute(.ariaExpanded, "false")
       chevron?.morph(toExpanded: false)
@@ -312,11 +328,15 @@
           label.dataset["selected"] = "true"
         }
 
-        // Update icon if present
-        if let itemIcon = selectedItem.querySelector(".menu-item-icon") {
-          let iconContent = itemIcon.textContent
-          if let existingIcon = select.querySelector(".select-icon") {
-            existingIcon.textContent = iconContent
+        // Update icon if present, preserving nested SVG icons without wiping them via textContent.
+        if let itemIcon = selectedItem.querySelector(".menu-item-icon"),
+          let existingIcon = select.querySelector(".select-icon")
+        {
+          let clones = itemIcon.querySelectorAll(":scope > *").map { $0.cloneNode(deep: true) }
+          if !clones.isEmpty {
+            existingIcon.replaceChildren(clones)
+          } else {
+            existingIcon.textContent = itemIcon.textContent
           }
         }
       }
@@ -386,6 +406,7 @@
     /// The selects a fragment brought in after the page was hydrated, each
     /// bound once.
     public static func hydrate(in root: DOM.Element) {
+      fragments.removeAll { !$0.isConnected }
       for select in root.querySelectorAll(".select-view") {
         guard !select.hasAttribute("data-select-hydrated") else { continue }
         select.setAttribute(data("select-hydrated"), "true")

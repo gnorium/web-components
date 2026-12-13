@@ -1977,24 +1977,25 @@ public struct TableView: HTMLContent {
       
       // Snap to the measured content width, rounded up to avoid fractional
       // subpixel truncation in Safari. The colgroup owns the resulting width.
-      let finalWidth = ceil(maxWidth)
-      
+      let clampedWidth = min(max(ceil(maxWidth), 40.0), 2000.0)
+      tableTable.setAttribute(data("manually-resized"), "true")
+
       let headers = Array(self.table.querySelectorAll("thead th")).filter { !$0.classList.contains("table-th-spacer") }
-      
+
       var total: Double = 0
       let activeId = columnKey(th)
       for header in headers {
         let headerId = columnKey(header)
         if !stringIsEmpty(headerId) && stringEquals(headerId, activeId) {
-          setColumnWidth(for: header, width: min(finalWidth, 2000.0))
-          total += finalWidth
+          setColumnWidth(for: header, width: clampedWidth)
+          total += clampedWidth
         } else {
           let w = getStartWidth(for: headerId) ?? Double(header.getBoundingClientRect()?.width ?? 150.0)
           setColumnWidth(for: header, width: w)
           total += w
         }
       }
-      
+
       setTableWidth(total)
     }
 

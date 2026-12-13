@@ -917,11 +917,13 @@
         number.setAttribute(data("top"), doubleToString(codeRect.top - parentRect.top))
         numbers.append(number)
       }
+      var lastLineHeight: Double = 0
       for (line, start) in starts.enumerated() {
         let range = document.createRange()
         range.setStart(start.0, start.1)
         range.setEnd(start.0, start.1 + 1)
         guard let rect = range.getBoundingClientRect() else { continue }
+        lastLineHeight = rect.height
         tops.append(rect.top - parentRect.top)
         let number = document.createElement(.span)
         number.textContent = intToString(line + 1)
@@ -929,11 +931,23 @@
         number.setAttribute(data("top"), doubleToString(rect.top - parentRect.top))
         numbers.append(number)
       }
+      // A trailing newline creates an empty final line: emit its gutter number
+      // and top offset so active-line highlighting and line counts include it.
+      if atStart && !starts.isEmpty {
+        let trailingTop = (tops.last ?? (codeRect.top - parentRect.top)) + lastLineHeight
+        tops.append(trailingTop)
+        offsets.append(total)
+        let number = document.createElement(.span)
+        number.textContent = intToString(starts.count + 1)
+        number.setAttribute(.style, "top: " + intToString(Int(trailingTop)) + "px")
+        number.setAttribute(data("top"), doubleToString(trailingTop))
+        numbers.append(number)
+      }
       // The column as wide as the widest number, never narrower than one
       // digit; the code is set off by it (its own `--gutter`), so a line
       // the browser wrote outside a line's block—typed into an emptied
       // editor, pasted—is never under the numbers (user, 2026-10-15).
-      let width = CodeLines.gutter(lines: max(starts.count, 1))
+      let width = CodeLines.gutter(lines: max(numbers.count, 1))
       code.style.setProperty("--gutter", width)
       gutter.setAttribute(
         .style, "left: " + intToString(Int(codeRect.left - parentRect.left)) + "px; --gutter: " + width)
@@ -1051,10 +1065,17 @@
         units += length
       }
       let tokens = CodeSyntax.tokens(bytes, language: editor.language)
+      var sameNodes = nodes.count == editor.nodes.count
+      if sameNodes {
+        for i in 0..<nodes.count where nodes[i].0.id != editor.nodes[i].0.id {
+          sameNodes = false
+          break
+        }
+      }
       editor.nodes = nodes
 
       var carried = false
-      if editor.colored, nodes.count == editor.nodeCount, let edit = edited(old: editor.bytes, new: bytes) {
+      if editor.colored, sameNodes, let edit = edited(old: editor.bytes, new: bytes) {
         let start = unitCount(in: bytes, upTo: edit.prefix)
         let oldEnd = unitCount(in: editor.bytes, upTo: editor.bytes.count - edit.suffix)
         let newEnd = unitCount(in: bytes, upTo: bytes.count - edit.suffix)

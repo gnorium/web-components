@@ -925,6 +925,9 @@ public struct TooltipView: HTMLContent {
       host.setStyleProperty("top", px(y))
     }
 
+    private var triggerListeners: [(StaticString, Int32)] = []
+    private var contentListeners: [(StaticString, Int32)] = []
+
     private func bindEvents() {
       guard let content else { return }
 
@@ -933,13 +936,13 @@ public struct TooltipView: HTMLContent {
       // so a tap on an option that closes its menu "hovered" the info icon
       // under it and left its bubble over the next field. A tap on the
       // trigger itself shows it pinned (`togglePinned`).
-      _ = trigger.addEventListener("pointerenter") { [self] (event: Event) in
+      triggerListeners.append(("pointerenter", trigger.addEventListener("pointerenter") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
         Self.pointer = (event.clientX, event.clientY)
         self.openedByFocus = false
         self.stopAiming()
         self.showTooltip()
-      }
+      }))
 
       // Portaled to <body>, the bubble is no longer inside its trigger.
       // Leaving the trigger, the bubble stays while the pointer heads for
@@ -947,35 +950,35 @@ public struct TooltipView: HTMLContent {
       // corners, or across the strip that bridges their gap—and hides as
       // soon as it strays; over the bubble it stays, and leaving the
       // bubble hides it (WCAG 2.1 SC 1.4.13, hoverable).
-      _ = trigger.addEventListener("pointerleave") { [self] (event: Event) in
+      triggerListeners.append(("pointerleave", trigger.addEventListener("pointerleave") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
         if !self.pinned { self.aim(from: (event.clientX, event.clientY)) }
-      }
+      }))
       // Pointer events, as the trigger's: a move's mouse events follow all
       // its pointer events, so a bubble dismissed under the pointer
       // (Escape) sent its mouse leave after the trigger's pointer enter,
       // and hid the tooltip that enter had just shown again.
-      _ = content.addEventListener("pointerenter") { [self] (event: Event) in
+      contentListeners.append(("pointerenter", content.addEventListener("pointerenter") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
         Self.pointer = (event.clientX, event.clientY)
         self.stopAiming()
-      }
-      _ = content.addEventListener("pointerleave") { [self] (event: Event) in
+      }))
+      contentListeners.append(("pointerleave", content.addEventListener("pointerleave") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
         if !self.pinned { self.hideTooltip() }
-      }
+      }))
 
       // Focus for keyboard navigation: focusin and focusout bubble up from
       // the control inside the trigger, which is what takes the focus.
-      _ = trigger.addEventListener(.focusin) { [self] _ in
+      triggerListeners.append(("focusin", trigger.addEventListener(.focusin) { [self] _ in
         self.openedByFocus = true
         self.showTooltip()
-      }
+      }))
 
-      _ = trigger.addEventListener(.focusout) { [self] _ in
+      triggerListeners.append(("focusout", trigger.addEventListener(.focusout) { [self] _ in
         self.openedByFocus = false
         if !self.pinned { self.hideTooltip() }
-      }
+      }))
 
       // A click or tap opens it and pins it; the next one closes it (a
       // tap's focus may have shown it already: the click then only pins).
@@ -985,22 +988,22 @@ public struct TooltipView: HTMLContent {
       // controls' (`pins: false`) leaves them be. Read at each tap: a page
       // may change it while the tooltip stands (a stepper's button, its
       // own control until a hold disables it, `OutlinerStepper`).
-      _ = trigger.addEventListener(.touchend) { [self] (event: Event) in
+      triggerListeners.append(("touchend", trigger.addEventListener(.touchend) { [self] (event: Event) in
         guard self.pins else { return }
         event.preventDefault()
         self.togglePinned()
-      }
-      _ = trigger.addEventListener(.click) { [self] _ in
+      }))
+      triggerListeners.append(("click", trigger.addEventListener(.click) { [self] _ in
         guard self.pins else { return }
         self.togglePinned()
-      }
-      _ = trigger.addEventListener(.keydown) { [self] (event: Event) in
+      }))
+      triggerListeners.append(("keydown", trigger.addEventListener(.keydown) { [self] (event: Event) in
         guard self.pins, stringEquals(event.key, "Enter") || stringEquals(event.key, " ") else { return }
         guard let target = event.target, target.id == self.trigger.id else { return }
         event.preventDefault()
         event.stopPropagation()
         self.togglePinned()
-      }
+      }))
 
       // A pinned one closes on a click or tap anywhere else (iOS sends no
       // click to the document for a tap on something that isn't clickable,
@@ -1077,13 +1080,27 @@ public struct TooltipView: HTMLContent {
       stopAiming()
       pinned = false
       isVisible = false
+      for (event, id) in triggerListeners {
+        trigger.removeEventListener(event, id)
+      }
+      triggerListeners = []
+      if let content {
+        for (event, id) in contentListeners {
+          content.removeEventListener(event, id)
+        }
+      }
+      contentListeners = []
       trigger.removeAttribute("aria-describedby")
       Self.shown.removeAll { $0.number == number }
       if let host, host.hasAttribute("popover") {
         host.hidePopover()
         host.removeAttribute("popover")
       }
-      host?.remove()
+      if let host {
+        host.remove()
+        host.forgetIfDetached()
+      }
+      content?.forgetIfDetached()
       host = nil
     }
 

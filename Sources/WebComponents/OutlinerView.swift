@@ -2041,7 +2041,7 @@ public enum OutlineNumberAdvance {
         _ = handle.addEventListener(.dragstart) { [self] event in self.dragStart(event, item) }
         _ = handle.addEventListener(.dragend) { [self] _ in self.dragEnd() }
         _ = handle.addEventListener(.touchstart) { [self] event in self.pressStart(event, item) }
-        _ = handle.addEventListener(.touchmove) { [self] event in self.pressMove(event, item) }
+        _ = handle.addEventListener("touchmove", { [self] event in self.pressMove(event, item) }, capture: false, passive: false)
         _ = handle.addEventListener(.touchend) { [self] _ in self.pressEnd(item) }
         _ = handle.addEventListener(.touchcancel) { [self] _ in self.pressCancel(item) }
       }
@@ -2370,7 +2370,10 @@ public enum OutlineNumberAdvance {
     private var ghost: DOM.Element?
 
     private func removeGhost() {
-      if let ghost { ghost.parentElement?.removeChild(ghost) }
+      if let ghost {
+        ghost.parentElement?.removeChild(ghost)
+        ghost.forgetIfDetached()
+      }
       ghost = nil
     }
 
@@ -2536,6 +2539,7 @@ public enum OutlineNumberAdvance {
         }
         return
       }
+      event.preventDefault()
       follow(event.clientX, event.clientY)
       touchRow?.removeAttribute(data("outliner-drop"))
       refuseDrop(on: nil)
@@ -2582,6 +2586,9 @@ public enum OutlineNumberAdvance {
       touchRow = nil
       touchTarget = nil
       dragEnd()
+      if swallowClick {
+        _ = setTimeout(400) { [self] in self.swallowClick = false }
+      }
     }
 
     private func pressCancel(_ item: DOM.Element) {
@@ -2589,6 +2596,7 @@ public enum OutlineNumberAdvance {
         clearTimeout(pressTimer)
         pressTimer = 0
       }
+      swallowClick = false
       guard let dragging = dragged, dragging.id == item.id else { return }
       touchRow?.removeAttribute(data("outliner-drop"))
       touchRow = nil

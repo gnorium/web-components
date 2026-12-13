@@ -789,6 +789,7 @@
             menu.innerHTML = ""
             self.setResultsMenuOpen(menu, false)
           }
+          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: "{}"))
           return
         }
 
@@ -917,8 +918,10 @@
     private func updateTypeaheadMenu(typeahead: DOM.Element, results: [SearchResultItem]) {
       if results.isEmpty {
         if let existing = typeahead.querySelector(".typeahead-search-menu") {
+          existing.innerHTML = ""
           setResultsMenuOpen(existing, false)
         }
+        typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: "{}"))
         return
       }
 

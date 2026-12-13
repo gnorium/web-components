@@ -485,11 +485,25 @@
       document.dispatchEvent(event)
     }
 
+    private var resultsQuery: String = ""
+
     private func onInput() {
       if let timerID = debounceTimer {
         window.clearTimeout(timerID)
+        debounceTimer = nil
+      }
+      activeIndex = -1
+      let currentValue = (input as? HTML.HTMLInputElement)?.value ?? ""
+      if stringIsEmpty(currentValue) {
+        fetchSequence += 1
+        results = []
+        resultsQuery = ""
+        isOpen = false
+        render()
+        return
       }
       debounceTimer = window.setTimeout(Constants.debounceMs) { [self] in
+        self.debounceTimer = nil
         self.fetchResults()
       }
     }
@@ -545,14 +559,14 @@
     }
 
     private func onSearch() {
-      if activeIndex >= 0 && activeIndex < results.count {
+      let q = (input as? HTML.HTMLInputElement)?.value ?? ""
+      if activeIndex >= 0 && activeIndex < results.count && stringEquals(resultsQuery, q) {
         let target = href(of: results[activeIndex])
         if LinkView.isSafeURL(target) {
           location.href = target
         }
         return
       }
-      let q = (input as? HTML.HTMLInputElement)?.value ?? ""
       let target = q.isEmpty
         ? resultUrlBase
         : stringJoin([resultUrlBase, "?", searchField, "=", encodeURIComponent(q)], separator: "")
@@ -592,6 +606,7 @@
         if let parsed = self.parseSearchResponse(json) {
           if parsed.isEmpty { console.log("SearchBar 0 results for \(query)") }
           self.results = parsed
+          self.resultsQuery = query
           self.isOpen = !parsed.isEmpty
           self.activeIndex = -1
           // Drawn now: the answer was only kept, and shown at the next key
@@ -600,6 +615,7 @@
         } else {
           console.error("SearchBar: Failed to parse JSONFormattable")
           self.results = []
+          self.resultsQuery = ""
           self.isOpen = false
           self.activeIndex = -1
           self.render()

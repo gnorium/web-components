@@ -984,7 +984,13 @@ public struct ComboboxView: HTMLContent {
     private func show(_ answer: DOM.Element) {
       setActive(-1)
       for option in shown { option.remove() }
-      resultNote?.remove()
+      // Only forget dynamic search options and notes; `own` options and `ownNote`
+      // are kept detached in memory and re-attached by `showOwn()`.
+      for option in results { option.forgetIfDetached() }
+      if let oldNote = resultNote {
+        oldNote.remove()
+        oldNote.forgetIfDetached()
+      }
       ownNote?.remove()
       resultNote = nil
       let prefix = stringJoin([listbox.getAttribute("id") ?? "", "-result-"], separator: "")
@@ -1003,7 +1009,7 @@ public struct ComboboxView: HTMLContent {
       }
       results = found
       shown = found
-      if found.count > 0 {
+      if isTypedIn && (found.count > 0 || resultNote != nil) {
         open(all: true)
       } else {
         close()
@@ -1014,8 +1020,14 @@ public struct ComboboxView: HTMLContent {
     /// list left open or shut as it is.
     private func showOwn() {
       setActive(-1)
-      for option in results { option.remove() }
-      resultNote?.remove()
+      for option in results {
+        option.remove()
+        option.forgetIfDetached()
+      }
+      if let oldNote = resultNote {
+        oldNote.remove()
+        oldNote.forgetIfDetached()
+      }
       resultNote = nil
       results = []
       for option in own { listbox.appendChild(option) }

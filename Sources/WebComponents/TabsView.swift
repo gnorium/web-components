@@ -335,11 +335,18 @@
 
     init(tabs: DOM.Element) {
       self.tabsElement = tabs
-      self.tabButtons = Array(tabs.querySelectorAll(".tabs-list [role='tab']"))
-      self.tabPanels = Array(tabs.querySelectorAll(".tab-panel"))
-      self.scrollPrevButton = tabs.querySelector("[\(data("scroll"))='prev']")
-      self.scrollNextButton = tabs.querySelector("[\(data("scroll"))='next']")
-      self.tabsList = tabs.querySelector(".tabs-list")
+      // Scope queries to this TabsView so nested TabsViews do not hijack each
+      // other's tabs, panels, or scroll buttons.
+      self.tabsList = tabs.querySelectorAll(".tabs-list").first { $0.closest(".tabs-view")?.id == tabs.id }
+      self.tabButtons =
+        self.tabsList?.querySelectorAll("[role='tab']").filter { $0.closest(".tabs-view")?.id == tabs.id } ?? []
+      self.tabPanels = tabs.querySelectorAll(".tab-panel").filter { $0.closest(".tabs-view")?.id == tabs.id }
+      self.scrollPrevButton = tabs.querySelectorAll("[\(data("scroll"))='prev']").first {
+        $0.closest(".tabs-view")?.id == tabs.id
+      }
+      self.scrollNextButton = tabs.querySelectorAll("[\(data("scroll"))='next']").first {
+        $0.closest(".tabs-view")?.id == tabs.id
+      }
       self.activeTabName = tabs.getAttribute(data("active-tab")) ?? ""
 
       bindEvents()
@@ -491,6 +498,10 @@
       tabsElement.dispatchEvent(event)
     }
 
+    private func isTabDisabled(_ button: DOM.Element) -> Bool {
+      button.hasAttribute("disabled") || stringEquals(button.getAttribute("aria-disabled") ?? "", "true")
+    }
+
     private func handleKeydown(event: Event, currentButton: DOM.Element) {
       let key = event.key
       let currentID = currentButton.getAttribute(.id) ?? ""
@@ -505,14 +516,36 @@
 
       if stringEquals(key, "ArrowLeft") || stringEquals(key, "Left") {
         let delta = isRTL ? 1 : -1
-        targetIndex = (currentIndex + delta + tabButtons.count) % tabButtons.count
+        for step in 1...tabButtons.count {
+          let candidate = (currentIndex + delta * step + tabButtons.count * step) % tabButtons.count
+          if !isTabDisabled(tabButtons[candidate]) {
+            targetIndex = candidate
+            break
+          }
+        }
       } else if stringEquals(key, "ArrowRight") || stringEquals(key, "Right") {
         let delta = isRTL ? -1 : 1
-        targetIndex = (currentIndex + delta + tabButtons.count) % tabButtons.count
+        for step in 1...tabButtons.count {
+          let candidate = (currentIndex + delta * step + tabButtons.count * step) % tabButtons.count
+          if !isTabDisabled(tabButtons[candidate]) {
+            targetIndex = candidate
+            break
+          }
+        }
       } else if stringEquals(key, "Home") {
-        targetIndex = 0
+        for i in 0..<tabButtons.count where !isTabDisabled(tabButtons[i]) {
+          targetIndex = i
+          break
+        }
       } else if stringEquals(key, "End") {
-        targetIndex = tabButtons.count - 1
+        var i = tabButtons.count - 1
+        while i >= 0 {
+          if !isTabDisabled(tabButtons[i]) {
+            targetIndex = i
+            break
+          }
+          i -= 1
+        }
       }
 
       if let index = targetIndex {
@@ -549,14 +582,18 @@
         next.setAttribute(data("visible"), "true")
 
         if canScrollLeft {
+          prev.removeAttribute("disabled")
           prev.removeAttribute(data("disabled"))
         } else {
+          prev.setAttribute("disabled", "")
           prev.setAttribute(data("disabled"), "")
         }
 
         if canScrollRight {
+          next.removeAttribute("disabled")
           next.removeAttribute(data("disabled"))
         } else {
+          next.setAttribute("disabled", "")
           next.setAttribute(data("disabled"), "")
         }
       } else {
@@ -576,13 +613,19 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".tabs-view") != nil else { return }
-      instance = TabsHydration()
+      if let instance {
+        instance.hydrateAllTabs()
+      } else {
+        instance = TabsHydration()
+      }
     }
 
     private func hydrateAllTabs() {
       let allTabs = document.querySelectorAll(".tabs-view")
 
       for tabs in allTabs {
+        guard !tabs.hasAttribute("data-tabs-hydrated") else { continue }
+        tabs.setAttribute(data("tabs-hydrated"), "true")
         let instance = TabsInstance(tabs: tabs)
         instances.append(instance)
       }

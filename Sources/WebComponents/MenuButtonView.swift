@@ -150,7 +150,7 @@
             backgroundColor(backgroundColorBase)
             border(borderWidthBase, .solid, borderColorBase)
             borderRadius(borderRadiusBase)
-            zIndex(1000)
+            zIndex(zIndexDropdown)
             display(.none)
             maxHeight(px(400))
             overflowY(.auto)
