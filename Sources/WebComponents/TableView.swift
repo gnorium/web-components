@@ -1116,7 +1116,7 @@ public struct TableView: HTMLContent {
         backgroundColor(.inherit).important()
         width(px(16)).important()
         minWidth(px(16)).important()
-        borderRightWidth(0).important()
+        borderInlineEndWidth(0).important()
         padding(0).important()
       }
       descendant(".table-tbody tr") { cursor(.default) }
@@ -1230,13 +1230,13 @@ public struct TableView: HTMLContent {
       descendant(".table-resizer") {
         position(.absolute)
         top(spacing8)
-        right(0)
+        insetInlineEnd(0)
         bottom(spacing8)
         width(px(1))
         paddingTop(0)
         paddingBottom(0)
-        paddingLeft(spacing16)
-        paddingRight(0)
+        paddingInlineStart(spacing16)
+        paddingInlineEnd(0)
         boxSizing(.contentBox).important()
         cursor(.colResize)
         zIndex(10)
@@ -1339,7 +1339,7 @@ public struct TableView: HTMLContent {
         top(0)
         zIndex(zIndexSticky).important()
         backgroundColor(backgroundColorNeutralSubtle).important()
-        borderRightWidth(px(0))
+        borderInlineEndWidth(px(0))
         padding(px(0))
       }
       selector("&.table-empty .table-tbody") {

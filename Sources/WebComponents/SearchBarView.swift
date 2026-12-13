@@ -132,8 +132,9 @@
             pseudoClass(.focus) {
               backgroundColor(backgroundColorBase)
               color(colorBase)
-              borderColor(borderColorBase)
-              outline(.none)
+              borderColor(borderColorBlueFocus)
+              outline(borderWidthBase, .solid, borderColorBlueFocus)
+              outlineOffset(px(0))
             }
 
             pseudoElement(.placeholder) {
@@ -183,6 +184,12 @@
 
           pseudoClass(.focus) {
             outline(.none)
+          }
+
+          pseudoClass(.focusVisible) {
+            outline(borderWidthBase, .solid, borderColorBlueFocus)
+            outlineOffset(px(2))
+            borderRadius(borderRadiusBase)
           }
 
           media(maxWidth(maxWidthBreakpointPhoneNarrow)) {

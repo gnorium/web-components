@@ -182,13 +182,14 @@ import EmbeddedSwiftUtilities
         }
 
       } else {
-        return label {
+        return div {
           LabelView(
             icon: labelIcon,
             optional: optional,
             optionalFlag: optionalFlag,
             visuallyHidden: hideLabel,
             isLegend: false,
+            inputID: id.isEmpty ? nil : id,
             descriptionID: descriptionID,
             disabled: disabled,
             labelFontWeight: labelFontWeight,
@@ -247,33 +248,6 @@ import EmbeddedSwiftUtilities
           selector("& .field-help-text[data-disabled='true']") { color(colorDisabled) }
         }
 
-      }
-    }
-  }
-#endif
-
-#if CLIENT
-  import DOMBuilder
-  import WebAPIs
-  import WebTypes
-
-  public class FieldViewHydration: @unchecked Sendable {
-    public static nonisolated(unsafe) var instance: FieldViewHydration?
-
-    public static func hydrateIfPresent() {
-      guard document.querySelector("label.field-view") != nil else { return }
-      instance = FieldViewHydration()
-    }
-
-    public init() {
-      let labels = document.querySelectorAll("label.field-view")
-      for label in labels {
-        _ = label.addEventListener(.click) { event in
-          guard let target = event.target else { return }
-          if target.closest(".label-view") != nil {
-            event.preventDefault()
-          }
-        }
       }
     }
   }

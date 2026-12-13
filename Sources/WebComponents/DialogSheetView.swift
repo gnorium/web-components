@@ -227,14 +227,16 @@
       _ = sheet.style.removeProperty("right")
       content?.setAttribute("aria-modal", "true")
       if let host {
+        demoteFromTopLayer()
         if !host.contains(moving) { host.appendChild(moving) }
         host.setAttribute(data("sheet-covered"), "true")
         sheet.setAttribute(data("placement"), "pane")
         sheet.style.setProperty("top", "\(Int(host.scrollTop))px")
       } else {
-        if let _ = moving.closest("[data-sheet-host]") { document.body.appendChild(moving) }
+        if moving.parentElement?.id != document.body.id { document.body.appendChild(moving) }
         sheet.setAttribute(data("placement"), "viewport")
         sheet.style.setProperty("top", "0px")
+        promoteToTopLayer()
       }
       self.opener?.setAttribute("aria-expanded", "false")
       self.opener = opener
@@ -256,9 +258,10 @@
     public func pop(at box: DOM.Rect, opener: DOM.Element?, follows: Bool, fromKeyboard: Bool = false) {
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
-      if let _ = moving.closest("[data-sheet-host]") { document.body.appendChild(moving) }
+      if moving.parentElement?.id != document.body.id { document.body.appendChild(moving) }
       sheet.setAttribute(data("placement"), "popover")
       content?.setAttribute("aria-modal", "false")
+      promoteToTopLayer()
       anchor = box
       followsOpener = follows
       opening = true
@@ -270,6 +273,23 @@
       place()
       sheet.querySelector(".dialog-sheet-close")?.focus(
         DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
+    }
+
+    /// Promotes a viewport/popover sheet into the browser top layer so it
+    /// paints above fullscreen `ArtifactView` and modal `DialogView` layers.
+    private func promoteToTopLayer() {
+      sheet.setAttribute("popover", "manual")
+      sheet.hidePopover()
+      if !sheet.showPopover() {
+        sheet.removeAttribute("popover")
+      }
+    }
+
+    private func demoteFromTopLayer() {
+      if sheet.hasAttribute("popover") {
+        sheet.hidePopover()
+        sheet.removeAttribute("popover")
+      }
     }
 
     /// Places a popover again beside its box, as large as it now is (what

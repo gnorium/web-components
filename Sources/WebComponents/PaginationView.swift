@@ -192,7 +192,7 @@ public struct PaginationView: HTMLContent {
               .min(1)
               .max(safeTotal)
               .ariaLabel(inputAriaLabel)
-              .data("input-width", inputWidth.value)
+              .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
               .addingAttribute("size", "\(digitCount)")
           } else {
             input()
@@ -203,7 +203,7 @@ public struct PaginationView: HTMLContent {
               .min(1)
               .max(safeTotal)
               .ariaLabel(inputAriaLabel)
-              .data("input-width", inputWidth.value)
+              .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
               .addingAttribute("size", "\(digitCount)")
           }
 
@@ -314,7 +314,7 @@ public struct PaginationView: HTMLContent {
         borderColor(borderColorBase)
         transition(.none)
       }
-      descendant(".page-box[data-input-width='\(inputWidth.value)']") { width(inputWidth) }
+      descendant(".page-box") { CSS.Property("width", "var(--page-box-width)") }
       // In a part drawn disabled (`DisabledRegion`), its page box a
       // disabled field: the disabled ground and border, its number in the
       // base color; its chevrons disabled buttons (`ButtonView`).

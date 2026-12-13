@@ -89,6 +89,16 @@
           // panel is the scroller.
           overflow(.clip)
         }
+        selector("&[popover]") {
+          margin(0)
+          padding(0)
+          border(.none)
+          background(.transparent)
+          color(.inherit)
+          CSS.Property("inset", "auto")
+          maxWidth(.none)
+          maxHeight(.none)
+        }
         // Only a sheet below the navbar sets this rule: a pane or viewport
         // sheet's zero height would otherwise override it in the shared
         // style sheet and put the ellipsis menu flush with the screen's top.
@@ -106,7 +116,9 @@
         }
         selector("&[data-placement='viewport']") {
           position(.fixed)
+          insetInlineStart(0)
           top(0)
+          width(perc(100))
           height(dvh(100))
         }
         // A popover: where it stands is set on it (`DialogSheet.pop`); it
@@ -222,6 +234,10 @@
       window.setTimeout(duration) {
         if stringEquals(sheet.getAttribute(data("state")) ?? "", "closing") {
           sheet.setAttribute(data("state"), "closed")
+          if sheet.hasAttribute("popover") {
+            sheet.hidePopover()
+            sheet.removeAttribute("popover")
+          }
         }
       }
     }

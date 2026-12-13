@@ -179,8 +179,48 @@ public struct TooltipView: HTMLContent {
     self.`class` = `class`
   }
 
+  private static func hasInteractiveDescendant(_ nodes: [DOM.Node]) -> Bool {
+    for node in nodes {
+      if let el = node as? DOM.Element {
+        if stringEquals(el.tag, "button") || stringEquals(el.tag, "input")
+          || stringEquals(el.tag, "select") || stringEquals(el.tag, "textarea")
+          || stringEquals(el.tag, "summary")
+        {
+          return true
+        }
+        if stringEquals(el.tag, "a") && el.attributes.contains(where: { stringEquals($0.0, "href") }) {
+          return true
+        }
+        if el.attributes.contains(where: { stringEquals($0.0, "tabindex") }) {
+          return true
+        }
+        if hasInteractiveDescendant(el.children) { return true }
+      } else if let frag = node as? DOM.DocumentFragment {
+        if hasInteractiveDescendant(frag.children) { return true }
+      }
+    }
+    return false
+  }
+
+  private static func hasVisibleTextOrLabel(_ nodes: [DOM.Node]) -> Bool {
+    for node in nodes {
+      if let text = node as? DOM.Text {
+        if !stringIsEmpty(stringTrim(text.content)) { return true }
+      } else if let el = node as? DOM.Element {
+        if el.attributes.contains(where: { stringEquals($0.0, "aria-label") && !stringIsEmpty($0.1) }) {
+          return true
+        }
+        if hasVisibleTextOrLabel(el.children) { return true }
+      } else if let frag = node as? DOM.DocumentFragment {
+        if hasVisibleTextOrLabel(frag.children) { return true }
+      }
+    }
+    return false
+  }
+
   public func build() -> DOM.Node {
-    return span {
+    let needsKeyboardTrigger = !off && !Self.hasInteractiveDescendant(children)
+    var root = span {
       span {
         children
       }
@@ -193,6 +233,7 @@ public struct TooltipView: HTMLContent {
         bubble
       }
       .class("tooltip-content")
+      .role(.tooltip)
       .data("font", font.rawValue)
       .data("width", bubbleWidth.rawValue)
       .data("appearance", appearance.rawValue)
@@ -204,7 +245,14 @@ public struct TooltipView: HTMLContent {
     .data("pins", pins)
     .data("tooltip-off", off)
     .data("visible", false)
-    .style {
+    if needsKeyboardTrigger {
+      root = root.tabindex(0)
+      if pins { root = root.role(.button) }
+      if !Self.hasVisibleTextOrLabel(children) {
+        root = root.ariaLabel("More information")
+      }
+    }
+    return root.style {
       selector("&") {
         position(.relative)
         display(.inlineFlex)
@@ -250,6 +298,11 @@ public struct TooltipView: HTMLContent {
       ) {
         display(.block)
       }
+      selector("&.tooltip-trigger[tabindex='0']:focus-visible") {
+        outline(borderWidthBase, .solid, borderColorBlueFocus)
+        outlineOffset(px(2))
+        borderRadius(borderRadiusBase)
+      }
       // Portal host: on hydration the bubble moves into one of these at the
       // end of <body>, a fixed point set from the trigger's rect. Inside the
       // trigger it inherited every ancestor's stacking context and
@@ -266,6 +319,18 @@ public struct TooltipView: HTMLContent {
         // Inert on a box no wider than a point; the hydration reads the room
         // back from here, resolved to pixels.
         CSS.Property("max-width", "var(--tooltip-room)")
+      }
+      selector("&[data-portal='true'][popover]") {
+        position(.fixed)
+        CSS.Property("inset", "auto")
+        width(0)
+        height(0)
+        margin(0)
+        padding(0)
+        border(.none)
+        background(.transparent)
+        color(.inherit)
+        overflow(.visible)
       }
       selector("& .tooltip-content") {
         position(.absolute)
@@ -683,6 +748,15 @@ public struct TooltipView: HTMLContent {
       let raw = tooltip.dataset["placement"] ?? ""
       self.placement =
         TooltipView.Placement.allCases.first { stringEquals($0.rawValue, raw) } ?? .bottom
+      if let content {
+        let existingID = content.getAttribute("id") ?? ""
+        if stringIsEmpty(existingID) {
+          content.setAttribute("id", stringJoin(["tooltip-", intToString(number)], separator: ""))
+        }
+        if stringIsEmpty(content.getAttribute("role") ?? "") {
+          content.setAttribute("role", "tooltip")
+        }
+      }
       portal()
       bindEvents()
     }
@@ -920,6 +994,13 @@ public struct TooltipView: HTMLContent {
         guard self.pins else { return }
         self.togglePinned()
       }
+      _ = trigger.addEventListener(.keydown) { [self] (event: Event) in
+        guard self.pins, stringEquals(event.key, "Enter") || stringEquals(event.key, " ") else { return }
+        guard let target = event.target, target.id == self.trigger.id else { return }
+        event.preventDefault()
+        event.stopPropagation()
+        self.togglePinned()
+      }
 
       // A pinned one closes on a click or tap anywhere else (iOS sends no
       // click to the document for a tap on something that isn't clickable,
@@ -996,7 +1077,12 @@ public struct TooltipView: HTMLContent {
       stopAiming()
       pinned = false
       isVisible = false
+      trigger.removeAttribute("aria-describedby")
       Self.shown.removeAll { $0.number == number }
+      if let host, host.hasAttribute("popover") {
+        host.hidePopover()
+        host.removeAttribute("popover")
+      }
       host?.remove()
       host = nil
     }
@@ -1040,9 +1126,12 @@ public struct TooltipView: HTMLContent {
       // Its trigger moved out from under a still pointer (user, 2026-11-17:
       // a stream pushed it down, and no leave is heard till the pointer
       // moves): hidden, unless pinned, focused by keyboard, headed for, or
-      // the pointer is on the bubble.
+      // the pointer is on the bubble (including its `::before` bridge strip
+      // across the gap, which triggers `content`'s `pointerenter` and stops
+      // `aimFrom` before the pointer reaches `content`'s border box).
       if !pinned, !openedByFocus, aimFrom == nil, let box, let pointer = Self.pointer,
-        !Self.holds(box, pointer), !(content?.getBoundingClientRect().map { Self.holds($0, pointer) } ?? false)
+        !Self.holds(box, pointer),
+        !(content?.getBoundingClientRect().map { Self.holdsReach(trigger: box, bubble: $0, pointer) } ?? false)
       {
         hideTooltip()
         return
@@ -1066,6 +1155,23 @@ public struct TooltipView: HTMLContent {
     private static func holds(_ box: DOM.Rect, _ point: (x: Double, y: Double)) -> Bool {
       point.x >= box.left - 1 && point.x <= box.left + box.width + 1
         && point.y >= box.top - 1 && point.y <= box.top + box.height + 1
+    }
+
+    private static func holdsReach(trigger t: DOM.Rect, bubble b: DOM.Rect, _ point: (x: Double, y: Double)) -> Bool {
+      var left = b.left
+      var top = b.top
+      var right = b.left + b.width
+      var bottom = b.top + b.height
+      if bottom <= t.top {
+        bottom += Self.gap
+      } else if top >= t.top + t.height {
+        top -= Self.gap
+      } else if right <= t.left {
+        right += Self.gap
+      } else {
+        left -= Self.gap
+      }
+      return point.x >= left - 1 && point.x <= right + 1 && point.y >= top - 1 && point.y <= bottom + 1
     }
 
     /// Follows the pointer from where it left the trigger, keeping the
@@ -1129,9 +1235,19 @@ public struct TooltipView: HTMLContent {
       // as it will stand (user, 2026-11-15: resized after, the bubble stood
       // off its trigger).
       trigger.dispatchEvent(CustomEvent(type: "tooltip-will-show", detail: ""))
+      if let host, !isVisible || !host.hasAttribute("popover") {
+        host.setAttribute("popover", "manual")
+        host.hidePopover()
+        if !host.showPopover() {
+          host.removeAttribute("popover")
+        }
+      }
       place()
       host?.setAttribute(data("visible"), true)
       trigger.setAttribute(data("visible"), true)
+      if let bubbleID = content.getAttribute("id"), !stringIsEmpty(bubbleID) {
+        trigger.setAttribute("aria-describedby", bubbleID)
+      }
       isVisible = true
       if !Self.shown.contains(where: { $0.number == number }) { Self.shown.append(self) }
       scheduleWatchTrigger()
@@ -1146,6 +1262,11 @@ public struct TooltipView: HTMLContent {
       stopAiming()
       host?.setAttribute(data("visible"), false)
       trigger.setAttribute(data("visible"), false)
+      trigger.removeAttribute("aria-describedby")
+      if let host, host.hasAttribute("popover") {
+        host.hidePopover()
+        host.removeAttribute("popover")
+      }
       isVisible = false
       Self.shown.removeAll { $0.number == number }
 

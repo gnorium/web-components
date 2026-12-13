@@ -344,11 +344,16 @@ public struct AccordionView: HTMLContent {
         }
         pseudoElement(.marker) { display(.none).important() }
         pseudoElement(.webkitDetailsMarker) { display(.none).important() }
-        pseudoClass(.focusVisible) {
+        selector("&:not([data-separation='grouped']):focus-visible") {
+          outline(borderWidthThick, .solid, borderColorBlueFocus).important()
+          outlineOffset(px(-2)).important()
+          boxShadow(.none).important()
+        }
+        selector("&[data-separation='grouped']:focus-visible") {
           outline(.none).important()
           boxShadow(.none).important()
         }
-        pseudoClass(.focus) {
+        selector("&:focus:not(:focus-visible)") {
           outline(.none).important()
           boxShadow(.none).important()
         }

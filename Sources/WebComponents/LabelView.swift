@@ -106,19 +106,23 @@ public struct LabelView: HTMLContent {
     } else {
       root = div {
         if let forID = inputID {
-          label {
-            if let iconValue = icon {
-              span { iconValue }
-                .class("label-icon")
-                .ariaHidden(true)
-            }
+          span {
+            label {
+              if let iconValue = icon {
+                span { iconValue }
+                  .class("label-icon")
+                  .ariaHidden(true)
+              }
 
-            labelContent
+              labelContent
 
-            if optional {
-              span { " \(optionalFlag)" }
-                .class("label-optional-flag")
+              if optional {
+                span { " \(optionalFlag)" }
+                  .class("label-optional-flag")
+              }
             }
+            .for(forID)
+            .class("label-control")
 
             labelMarks
 
@@ -126,7 +130,6 @@ public struct LabelView: HTMLContent {
               TooltipView(tooltip: tooltip) { IconView(icon: { size in InfoIconView(size: size) }, size: infoIconSize) }
             }
           }
-          .for(forID)
           .class("label-text")
         } else {
           span {
@@ -195,6 +198,11 @@ public struct LabelView: HTMLContent {
           lineHeight(lineHeightMedium26)
           color(colorBase)
         }
+        descendant(".label-control") {
+          display(.inlineFlex)
+          alignItems(.center)
+          gap(spacing8)
+        }
         // Its own text only, not a label nested inside it.
         selector("&[data-label-size='\(labelFontSize.value)'] > .label-text") {
           fontSize(labelFontSize)
@@ -225,8 +233,8 @@ public struct LabelView: HTMLContent {
         }
         selector(
           "&[data-disabled='true'] > .label-text",
-          "&[data-disabled='true'] > .label-text > .label-icon",
-          "&[data-disabled='true'] > .label-text > .label-optional-flag",
+          "&[data-disabled='true'] > .label-text .label-icon",
+          "&[data-disabled='true'] > .label-text .label-optional-flag",
           "&[data-disabled='true'] > .label-description"
         ) {
           color(colorDisabled)
