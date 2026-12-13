@@ -460,6 +460,9 @@ public struct PaginationView: HTMLContent {
         if !stringIsEmpty(kind) { continue }
 
         let inputEl = view.querySelector(".page-box")
+        _ = inputEl?.addEventListener(.input) { _ in
+          view.removeAttribute(data("last-submitted-page"))
+        }
         _ = inputEl?.addEventListener(.keydown) { [self] (event: Event) in
           let key = event.key
           if stringEquals(key, "ArrowUp") {
@@ -470,6 +473,7 @@ public struct PaginationView: HTMLContent {
             let maxVal = stringIsEmpty(maxAttr) ? 999999 : (parseInt(maxAttr) ?? 999999)
             let next = cur < maxVal ? cur + 1 : maxVal
             input.value = intToString(next)
+            view.removeAttribute(data("last-submitted-page"))
             return
           }
           if stringEquals(key, "ArrowDown") {
@@ -480,6 +484,7 @@ public struct PaginationView: HTMLContent {
             let minVal = stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1)
             let next = cur > minVal ? cur - 1 : minVal
             input.value = intToString(next)
+            view.removeAttribute(data("last-submitted-page"))
             return
           }
           if event.metaKey || event.ctrlKey { return }
@@ -494,24 +499,47 @@ public struct PaginationView: HTMLContent {
           }
           if stringEquals(key, "Enter") {
             event.preventDefault()
-            guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
-            self.navigateToPage(input.value, in: view)
+            guard let input = (inputEl as? HTML.HTMLInputElement),
+              let page = self.clampedPage(from: input)
+            else { return }
+            if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
+            view.setAttribute(data("last-submitted-page"), page)
+            self.navigateToPage(page, in: view)
           }
         }
 
         _ = inputEl?.addEventListener(.change) { [self] (event: Event) in
-          guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
-          self.navigateToPage(input.value, in: view)
+          guard let input = (inputEl as? HTML.HTMLInputElement),
+            let page = self.clampedPage(from: input)
+          else { return }
+          if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
+          view.setAttribute(data("last-submitted-page"), page)
+          self.navigateToPage(page, in: view)
         }
 
         _ = inputEl?.addEventListener(.blur) { (event: Event) in
           guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
-          if stringIsEmpty(input.value) {
+          if parseInt(input.value) == nil {
             // Back to the page it stands on, as the server wrote it.
             input.value = input.getAttribute("value") ?? "1"
           }
         }
       }
+    }
+
+    private func clampedPage(from input: HTML.HTMLInputElement) -> String? {
+      guard let parsed = parseInt(input.value) else {
+        input.value = input.getAttribute("value") ?? "1"
+        return nil
+      }
+      let minAttr = input.getAttribute("min") ?? ""
+      let maxAttr = input.getAttribute("max") ?? ""
+      let minVal = stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1)
+      let maxVal = stringIsEmpty(maxAttr) ? Int.max : (parseInt(maxAttr) ?? Int.max)
+      let clamped = max(minVal, min(maxVal, parsed))
+      let text = intToString(clamped)
+      input.value = text
+      return text
     }
 
     private func navigateToPage(_ page: String, in view: DOM.Element) {

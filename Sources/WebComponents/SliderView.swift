@@ -221,6 +221,7 @@
     nonisolated(unsafe) static var moveListener: Int32 = -1
     nonisolated(unsafe) static var upListener: Int32 = -1
     nonisolated(unsafe) static var cancelListener: Int32 = -1
+    nonisolated(unsafe) static var blurListener: Int32 = -1
     /// The track's box and direction, read once as the drag begins: a move
     /// reads no layout.
     nonisolated(unsafe) static var dragTrackLeft: Double = 0
@@ -357,9 +358,11 @@
       if moveListener >= 0 { document.removeEventListener(.pointermove, moveListener) }
       if upListener >= 0 { document.removeEventListener(.pointerup, upListener) }
       if cancelListener >= 0 { document.removeEventListener(.pointercancel, cancelListener) }
+      if blurListener >= 0 { window.removeEventListener(.blur, blurListener) }
       moveListener = -1
       upListener = -1
       cancelListener = -1
+      blurListener = -1
       if draggedPointer >= 0 { slider.releasePointerCapture(draggedPointer) }
       draggedPointer = -1
       slider.setAttribute(data("dragging"), "false")
@@ -387,7 +390,7 @@
         pendingX = event.clientX
         flushMove()
         moveListener = document.addEventListener(.pointermove) { (event: Event) in
-          guard let _ = dragged else { return }
+          guard let _ = dragged, draggedPointer < 0 || event.pointerId == draggedPointer else { return }
           pendingX = event.clientX
           guard moveFrame < 0 else { return }
           moveFrame = window.requestAnimationFrame {
@@ -396,10 +399,15 @@
           }
         }
         upListener = document.addEventListener(.pointerup) { (event: Event) in
+          guard draggedPointer < 0 || event.pointerId == draggedPointer else { return }
           pendingX = event.clientX
           endDrag(commit: true)
         }
-        cancelListener = document.addEventListener(.pointercancel) { (_: Event) in endDrag(commit: true) }
+        cancelListener = document.addEventListener(.pointercancel) { (event: Event) in
+          guard draggedPointer < 0 || event.pointerId == draggedPointer else { return }
+          endDrag(commit: true)
+        }
+        blurListener = window.addEventListener(.blur) { (_: Event) in endDrag(commit: true) }
       }
       _ = slider.addEventListener(.keydown) { (event: Event) in
         guard !isDisabled(slider) else { return }

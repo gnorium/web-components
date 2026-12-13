@@ -1302,7 +1302,11 @@ public struct TooltipView: HTMLContent {
     /// own pass. One already bound is left alone.
     public static func hydrate(in root: DOM.Element) {
       guard let instance else {
-        instance = TooltipHydration()
+        let created = TooltipHydration()
+        instance = created
+        if root.id != document.body.id {
+          created.bind(in: root)
+        }
         return
       }
       instance.bind(in: root)
@@ -1322,7 +1326,9 @@ public struct TooltipView: HTMLContent {
         guard index < from.count, trigger.querySelector(":scope > .tooltip-content") == nil,
           let content = Self.bubble(of: from[index])
         else { continue }
-        trigger.appendChild(content.cloneNode(deep: true))
+        let clonedContent = content.cloneNode(deep: true)
+        clonedContent.removeAttribute("id")
+        trigger.appendChild(clonedContent)
       }
       hydrate(in: clone)
     }

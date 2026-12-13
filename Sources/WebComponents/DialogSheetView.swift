@@ -146,6 +146,9 @@
     /// Whether the click that opened the popover is still on its way up:
     /// that click is never one outside it.
     private var opening = false
+    /// Generation counter for popover open turns so an older `setTimeout(0)`
+    /// cannot clear `opening` during a subsequent `pop(...)`.
+    private var popGeneration = 0
 
     /// Whether a sheet opened here opens as a popover: on a wide screen,
     /// past the tablet breakpoint (`minWidthBreakpointTablet`); a narrow one
@@ -268,8 +271,14 @@
       promoteToTopLayer()
       anchor = box
       followsOpener = follows
+      popGeneration += 1
+      let generation = popGeneration
       opening = true
-      _ = window.setTimeout(0) { [self] in self.opening = false }
+      _ = window.setTimeout(0) { [self] in
+        if self.popGeneration == generation {
+          self.opening = false
+        }
+      }
       self.opener?.setAttribute("aria-expanded", "false")
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
@@ -332,6 +341,8 @@
     /// What opened it has the focus again; its focus ring shows only when
     /// it was closed from the keyboard.
     public func close(fromKeyboard: Bool) {
+      popGeneration += 1
+      opening = false
       SheetMotion.close(sheet)
       host?.removeAttribute(data("sheet-covered"))
       opener?.setAttribute("aria-expanded", "false")

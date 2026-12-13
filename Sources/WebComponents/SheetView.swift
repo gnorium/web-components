@@ -217,22 +217,33 @@
   public enum SheetMotion {
     /// How long the panel takes to slide (`transitionDurationMedium`).
     public static let duration: Double = 250
+    private static nonisolated(unsafe) var motionToken = 0
 
     public static func open(_ sheet: DOM.Element) {
+      motionToken += 1
+      let token = intToString(motionToken)
+      sheet.setAttribute(data("sheet-motion"), token)
       sheet.setAttribute(.ariaHidden, false)
       sheet.setAttribute(data("state"), "opening")
       window.requestAnimationFrame {
-        if stringEquals(sheet.getAttribute(data("state")) ?? "", "opening") {
+        if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
+          stringEquals(sheet.getAttribute(data("state")) ?? "", "opening")
+        {
           sheet.setAttribute(data("state"), "open")
         }
       }
     }
 
     public static func close(_ sheet: DOM.Element) {
+      motionToken += 1
+      let token = intToString(motionToken)
+      sheet.setAttribute(data("sheet-motion"), token)
       sheet.setAttribute(.ariaHidden, true)
       sheet.setAttribute(data("state"), "closing")
       window.setTimeout(duration) {
-        if stringEquals(sheet.getAttribute(data("state")) ?? "", "closing") {
+        if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
+          stringEquals(sheet.getAttribute(data("state")) ?? "", "closing")
+        {
           sheet.setAttribute(data("state"), "closed")
           if sheet.hasAttribute("popover") {
             sheet.hidePopover()

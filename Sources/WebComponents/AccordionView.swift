@@ -626,11 +626,11 @@ public struct AccordionView: HTMLContent {
       // handler and race its chevron, content height, and details state.
       accordion.setAttribute(data("accordion-hydrated"), "true")
 
-      details = accordion.querySelector(".accordion-details")
-      summary = accordion.querySelector(".accordion-summary")
-      clip = accordion.querySelector(".accordion-content-clip")
-      actionButton = accordion.querySelector(".accordion-action-button")
-      chevronEl = accordion.querySelector(".animated-right-down-chevron-view")
+      details = accordion.querySelector(":scope > .accordion-details")
+      summary = details?.querySelector(":scope > .accordion-summary")
+      clip = details?.querySelector(":scope > .accordion-content-clip")
+      actionButton = summary?.querySelector(":scope > .accordion-controls > .accordion-action-button")
+      chevronEl = summary?.querySelector(":scope > .accordion-controls > .accordion-expand-icon > .animated-right-down-chevron-view")
       if let d = details {
         isOpen = d.hasAttribute(.open)
       } else {

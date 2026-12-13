@@ -520,6 +520,28 @@ import EmbeddedSwiftUtilities
     /// Whether a press outside the row has ended its use: the row goes
     /// back to the tree's end once the press's click is done.
     private var leaving = false
+    private var documentMouseUpListener: Int32 = -1
+    private var documentMouseDownListener: Int32 = -1
+    private var windowBlurListener: Int32 = -1
+
+    private func detachIfDisconnected() -> Bool {
+      guard !view.isConnected else { return false }
+      if documentMouseUpListener >= 0 {
+        document.removeEventListener(.mouseup, documentMouseUpListener)
+        documentMouseUpListener = -1
+      }
+      if documentMouseDownListener >= 0 {
+        document.removeEventListener(.mousedown, documentMouseDownListener)
+        documentMouseDownListener = -1
+      }
+      if windowBlurListener >= 0 {
+        window.removeEventListener(.blur, windowBlurListener)
+        windowBlurListener = -1
+      }
+      pressing = false
+      leaving = false
+      return true
+    }
 
     private func use(_ pager: DOM.Element?) {
       using = pager
@@ -576,8 +598,12 @@ import EmbeddedSwiftUtilities
           self.use(nil)
         }
       }
-      _ = view.addEventListener(.mousedown) { [self] _ in self.pressing = true }
-      _ = document.addEventListener(.mouseup) { [self] _ in
+      _ = view.addEventListener(.mousedown) { [self] event in
+        guard event.button == 0 else { return }
+        self.pressing = true
+      }
+      documentMouseUpListener = document.addEventListener(.mouseup) { [self] _ in
+        guard !self.detachIfDisconnected() else { return }
         guard self.pressing || self.leaving else { return }
         // After the press's click, which steps or acts where it was, or
         // lands on what was pressed outside: the row moves only then, so
@@ -588,7 +614,8 @@ import EmbeddedSwiftUtilities
           self.mark()
         }
       }
-      _ = document.addEventListener(.mousedown) { [self] event in
+      documentMouseDownListener = document.addEventListener(.mousedown) { [self] event in
+        guard !self.detachIfDisconnected() else { return }
         guard let target = event.target, !self.view.contains(target) else { return }
         guard let _ = self.using else { return }
         self.using = nil
@@ -596,6 +623,13 @@ import EmbeddedSwiftUtilities
         for item in self.tree.querySelectorAll("[data-outliner-target]") {
           item.removeAttribute(data("outliner-target"))
         }
+      }
+      windowBlurListener = window.addEventListener(.blur) { [self] _ in
+        guard !self.detachIfDisconnected() else { return }
+        guard self.pressing || self.leaving else { return }
+        self.pressing = false
+        self.leaving = false
+        self.mark()
       }
       // The tree changed: read again.
       _ = tree.addEventListener("outliner-change") { [self] _ in self.refresh() }

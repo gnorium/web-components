@@ -2630,7 +2630,7 @@ public enum OutlineNumberAdvance {
         // The item's own number and its diff: the first inside it.
         let original = item.dataset["outliner-original-number"] ?? ""
         let renumbered = !stringEquals(numbers[offset], original)
-        if let diff = item.querySelector(".outliner-diff") {
+        if let diff = item.querySelector(":scope > .outliner-row .outliner-diff") {
           diff.setAttribute(data("visible"), renumbered ? "true" : "false")
           if renumbered { diff.setInnerHTML(DiffView(.outline(old: original, new: numbers[offset])).render()) }
         }
