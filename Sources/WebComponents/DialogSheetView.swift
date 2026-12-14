@@ -240,7 +240,8 @@
         sheet.setAttribute(data("placement"), "pane")
         sheet.style.setProperty("top", "\(Int(host.scrollTop))px")
       } else {
-        if moving.parentElement?.id != document.body.id { document.body.appendChild(moving) }
+        let container = opener?.closest("dialog[open]") ?? document.body
+        if moving.parentElement?.id != container.id { container.appendChild(moving) }
         sheet.setAttribute(data("placement"), "viewport")
         sheet.style.setProperty("top", "0px")
         promoteToTopLayer()
@@ -265,7 +266,8 @@
     public func pop(at box: DOM.Rect, opener: DOM.Element?, follows: Bool, fromKeyboard: Bool = false) {
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
-      if moving.parentElement?.id != document.body.id { document.body.appendChild(moving) }
+      let container = opener?.closest("dialog[open]") ?? document.body
+      if moving.parentElement?.id != container.id { container.appendChild(moving) }
       sheet.setAttribute(data("placement"), "popover")
       content?.setAttribute("aria-modal", "false")
       promoteToTopLayer()
@@ -379,7 +381,9 @@
       guard isOpen else { return }
       let key = event.key
       if stringEquals(key, "Escape") {
-        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
+        let openDialog = document.querySelector("dialog[open]")
+        let insideOpenDialog = openDialog != nil && moving.closest("dialog[open]") != nil
+        if event.defaultPrevented || (openDialog != nil && !insideOpenDialog) { return }
         event.preventDefault()
         event.stopPropagation()
         close(fromKeyboard: true)

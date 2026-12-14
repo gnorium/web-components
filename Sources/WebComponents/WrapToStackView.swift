@@ -14,7 +14,7 @@ import HTMLBuilder
 // in its own CSS: a button group stretches its buttons into a column, the
 // home links stack centered, a comparison header stacks with its arrow
 // turned down. Both SERVER and CLIENT: the mark is rendered with the row,
-// and `WrapToStackViewHydration` keeps it current.
+// and `WrapToStackHydration` keeps it current.
 //
 // The measure is the children's summed widths against the row's own width,
 // not whether they have already wrapped (their `offsetTop`s): it says the
@@ -31,7 +31,7 @@ import HTMLBuilder
 
 extension HTMLElementBuildable {
   /// Mark this row `data-wrap-stacked` while its children don't fit on one line
-  /// (`WrapToStackViewHydration`); style its stacked layout under
+  /// (`WrapToStackHydration`); style its stacked layout under
   /// `&[data-wrap-stacked='true']`.
   public func wrapToStackView() -> Self {
     data("wrap-stacked", false)
@@ -41,25 +41,42 @@ extension HTMLElementBuildable {
 #if CLIENT
   /// The widths compared are fractional; a row whose children fit within half
   /// a pixel of it fits.
-  private let wrapToStackViewSubpixelTolerance = 0.5
+  private let wrapToStackSubpixelTolerance = 0.5
 
-  /// Keeps each `data-wrap-stacked` row marked `"true"` while its children, with
-  /// the row's column gap between them, are wider than the row, and
-  /// `"false"` while they fit; re-measured whenever the row or any child
+  /// Keeps each `data-wrap-stacked` row marked `"true"` while its visible
+  /// children, with the row's column gap between them, are wider than the row,
+  /// and `"false"` while they fit; re-measured whenever the row or any child
   /// resizes.
-  public enum WrapToStackViewHydration {
+  public enum WrapToStackHydration {
     public static func hydrateIfPresent() {
-      for row in document.querySelectorAll("[data-wrap-stacked]") {
-        let children = row.querySelectorAll(":scope > *")
+      hydrate(in: document.body)
+    }
+
+    public static func hydrate(in root: DOM.Element) {
+      for row in root.querySelectorAll("[data-wrap-stacked]") {
+        guard !stringEquals(row.dataset["wrap-stacked-hydrated"] ?? "false", "true") else { continue }
+        row.setAttribute(data("wrap-stacked-hydrated"), "true")
         let measure: @Sendable () -> Void = {
+          guard row.isConnected else { return }
+          let rowWidth = row.clientWidth
+          // Hidden container (e.g. closed accordion/menu): wait for its ResizeObserver callback once shown.
+          guard rowWidth > 0 else { return }
           row.setAttribute(data("wrap-stacked"), "false")
           let gap = parseDouble(stringRemoveSuffix(window.getComputedStyle(row).getPropertyValue("column-gap"), "px")) ?? 0
-          var required = gap * Double(max(0, children.count - 1))
-          for child in children { required += child.getBoundingClientRect()?.width ?? 0 }
-          row.setAttribute(data("wrap-stacked"), required > row.clientWidth + wrapToStackViewSubpixelTolerance ? "true" : "false")
+          let children = row.querySelectorAll(":scope > *")
+          var visibleCount = 0
+          var required = 0.0
+          for child in children {
+            if child.hasAttribute("hidden") { continue }
+            guard let rect = child.getBoundingClientRect(), rect.width > 0 else { continue }
+            visibleCount += 1
+            required += rect.width
+          }
+          if visibleCount > 1 { required += gap * Double(visibleCount - 1) }
+          row.setAttribute(data("wrap-stacked"), required > rowWidth + wrapToStackSubpixelTolerance ? "true" : "false")
         }
         row.observeResize { _, _ in measure() }
-        for child in children { child.observeResize { _, _ in measure() } }
+        for child in row.querySelectorAll(":scope > *") { child.observeResize { _, _ in measure() } }
         measure()
       }
     }

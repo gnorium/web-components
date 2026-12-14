@@ -103,6 +103,7 @@ import EmbeddedSwiftUtilities
       .data("outliner-stepper-for", tree)
       .data("noun", noun)
       .data("noun-lower", lower)
+      .wrapToStackView()
       .style {
         // One row, the add stepper then the remove stepper, each whole and
         // its content's width, a step apart (user, 2026-11-03), wrapping
@@ -114,27 +115,29 @@ import EmbeddedSwiftUtilities
           gap(spacing16)
           minWidth(0)
         }
-        // A phone (`ButtonView.phoneStep`'s width, where the two never fit):
-        // each stepper a row of its own, the whole width—‹ at its start, ›
-        // at its end, its button stretching between them, its icon and
-        // label one group centered in it, the button's own gap apart (user,
-        // 2026-11-03): a button the whole width never moves its chevrons,
-        // so its label keeps no width for its longest number.
-        media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
-          selector("&") {
-            flexDirection(.column).important()
-            alignItems(.stretch).important()
-          }
-          selector("& > .pagination-view") {
-            width(perc(100)).important()
-          }
-          selector("& .outliner-stepper-button") {
-            flex(1).important()
-            justifyContent(.center).important()
-          }
-          selector("& .outliner-stepper-button .button-label") {
-            minWidth(0).important()
-          }
+        // Whenever the two steppers do not fit on one line (`WrapToStackHydration`),
+        // each stepper takes its own full-width row—‹ at its start, › at its end,
+        // its button stretching between them with icon and label centered.
+        selector("&[data-wrap-stacked='true']") {
+          flexDirection(.column)
+          alignItems(.stretch)
+        }
+        selector("&[data-wrap-stacked='true'] > .pagination-view") {
+          width(perc(100))
+        }
+        selector(
+          "&[data-wrap-stacked='true'] .outliner-stepper-hold",
+          "&[data-wrap-stacked='true'] .outliner-stepper-hold > .tooltip-trigger-content"
+        ) {
+          flex(1)
+          display(.flex)
+        }
+        selector("&[data-wrap-stacked='true'] .outliner-stepper-button") {
+          flex(1)
+          justifyContent(.center)
+        }
+        selector("&[data-wrap-stacked='true'] .outliner-stepper-button .button-label") {
+          minWidth(0)
         }
         selector("& .outliner-stepper-restore-icon", "& .outliner-stepper-remove-icon") {
           display(.none)
@@ -429,6 +432,7 @@ import EmbeddedSwiftUtilities
         trigger.setAttribute(data("tooltip-off"), "true")
         trigger.setAttribute(data("pins"), "false")
         trigger.removeAttribute("tabindex")
+        TooltipHydration.dismiss(trigger)
         return
       }
       if let link = TooltipHydration.bubble(of: trigger)?.querySelector("a") {

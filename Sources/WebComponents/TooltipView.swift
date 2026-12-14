@@ -33,6 +33,7 @@ public struct TooltipView: HTMLContent {
   let children: [DOM.Node]
   let pins: Bool
   let off: Bool
+  let anchorTopPercent: Double?
   let `class`: String
 
   /// Typeface of the bubble's text: sans for prose, mono for identifiers,
@@ -143,10 +144,12 @@ public struct TooltipView: HTMLContent {
     appearance: Appearance = .tooltip,
     pins: Bool = true,
     off: Bool = false,
+    anchorTopPercent: Double? = nil,
     class: String = "",
     @HTMLBuilder content: () -> [DOM.Node]
   ) {
     self.off = off
+    self.anchorTopPercent = anchorTopPercent
     self.bubble = [DOM.Text(tooltip)]
     self.bubbleWidth = width
     self.appearance = appearance
@@ -164,11 +167,13 @@ public struct TooltipView: HTMLContent {
     appearance: Appearance = .tooltip,
     pins: Bool = true,
     off: Bool = false,
+    anchorTopPercent: Double? = nil,
     class: String = "",
     @HTMLBuilder bubble: () -> [DOM.Node],
     @HTMLBuilder content: () -> [DOM.Node]
   ) {
     self.off = off
+    self.anchorTopPercent = anchorTopPercent
     self.bubble = bubble()
     self.bubbleWidth = width
     self.appearance = appearance
@@ -245,6 +250,9 @@ public struct TooltipView: HTMLContent {
     .data("pins", pins)
     .data("tooltip-off", off)
     .data("visible", false)
+    if let anchorTopPercent {
+      root = root.data("anchor-top-pct", doubleToString(min(max(anchorTopPercent, 0), 100)))
+    }
     if needsKeyboardTrigger {
       root = root.tabindex(0)
       if pins { root = root.role(.button) }
@@ -264,14 +272,12 @@ public struct TooltipView: HTMLContent {
         // both sides.
         CSS.Property("--tooltip-room", "calc(var(--tooltip-viewport-width, 100vw) - 2 * \(pageGutter.value))")
       }
-      // Around a button: the button's width, and a disabled one lets the
-      // pointer through to the trigger, which opens the tooltip on it.
+      // Around a button: keep the button's natural width unless its parent
+      // stretches it (e.g. a stacked ButtonGroupView or OutlinerStepperView);
+      // a disabled button lets the pointer through to the trigger, which opens
+      // the tooltip on it.
       selector("&.button-tooltip", "&.button-tooltip > .tooltip-trigger-content") {
-        display(.flex)
-        flexGrow(1)
-      }
-      selector("&.button-tooltip .button-view") {
-        flexGrow(1)
+        display(.inlineFlex)
       }
       selector("&.button-tooltip .button-view:disabled") {
         pointerEvents(.none)
@@ -767,9 +773,9 @@ public struct TooltipView: HTMLContent {
       bindEvents()
     }
 
-    /// Move the bubble into a fixed host at the end of <body>. The host is a
-    /// point; the placement CSS grows the bubble from it exactly as it did
-    /// from the trigger, so only the point has to be placed.
+    /// Move the bubble into a fixed host in the nearest open modal `<dialog>`
+    /// (so top-layer modal inertness never disables links inside it) or at the
+    /// end of `<body>`.
     private func portal() {
       guard let content else { return }
       let host = document.createElement(.span)
@@ -778,8 +784,19 @@ public struct TooltipView: HTMLContent {
       _ = host.dataset["placement"] = placement.rawValue
       _ = host.dataset["visible"] = "false"
       host.appendChild(content)
-      document.body.appendChild(host)
+      let container = trigger.closest("dialog[open]") ?? document.body
+      container.appendChild(host)
       self.host = host
+    }
+
+    /// Ensures the portal host lives inside the trigger's active modal `<dialog>`
+    /// (if any), re-parenting when a trigger's dialog opened after lazy hydration.
+    private func ensurePortalContainer() {
+      guard let host else { return }
+      let target = trigger.closest("dialog[open]") ?? document.body
+      if host.parentElement?.id != target.id {
+        target.appendChild(host)
+      }
     }
 
     /// Anchor the host at the trigger, then keep the bubble inside the
@@ -792,8 +809,29 @@ public struct TooltipView: HTMLContent {
     /// side, shifted back inside across it. Start and end are the trigger's
     /// line's: right to left, a start-aligned bubble above or below grows
     /// leftward from the trigger's right edge.
+    /// Trigger bounding rect adjusted by optional `data-anchor-top-pct` so a
+    /// full-column chart target can anchor its bubble directly atop the bar's
+    /// actual top edge (including 0-height bars at the baseline).
+    private func anchorRect() -> DOM.Rect? {
+      guard let rect = trigger.getBoundingClientRect() else { return nil }
+      let raw = trigger.dataset["anchor-top-pct"] ?? ""
+      guard !stringIsEmpty(raw), let pct = parseDouble(raw), pct > 0 else { return rect }
+      let clamped = min(max(pct, 0), 100)
+      let inset = rect.height * clamped / 100.0
+      return DOM.Rect(
+        x: rect.x,
+        y: rect.y + inset,
+        width: rect.width,
+        height: max(0, rect.height - inset),
+        top: rect.top + inset,
+        right: rect.right,
+        bottom: rect.bottom,
+        left: rect.left
+      )
+    }
+
     private func place() {
-      guard let host, let content, let rect = trigger.getBoundingClientRect() else { return }
+      guard let host, let content, let rect = anchorRect() else { return }
       // The box the bubble is placed from: the trigger's, wider on both
       // sides by its `--tooltip-anchor-inset` where it sets one (a trigger
       // whose text runs to its edges, the bubble's own text then in line
@@ -1082,6 +1120,14 @@ public struct TooltipView: HTMLContent {
       showTooltip()
     }
 
+    func recordTouchStart(clientX: Double, clientY: Double) {
+      touchStart = (clientX, clientY)
+    }
+
+    /// Closes this instance if `element` is its trigger.
+    func dismissIfTrigger(_ element: DOM.Element) {
+      if element.id == trigger.id { dismiss() }
+    }
     /// Its bubble, where `element` is its trigger: the same node by the
     /// bridge's id (two queries of a node are never `===`).
     func bubble(of element: DOM.Element) -> DOM.Element? {
@@ -1198,6 +1244,10 @@ public struct TooltipView: HTMLContent {
         dismiss()
         return
       }
+      if stringEquals(trigger.getAttribute("data-tooltip-off") ?? "", "true") {
+        dismiss()
+        return
+      }
       // Its trigger moved out from under a still pointer (user, 2026-11-17:
       // a stream pushed it down, and no leave is heard till the pointer
       // moves): hidden, unless pinned, focused by keyboard, headed for, or
@@ -1206,7 +1256,7 @@ public struct TooltipView: HTMLContent {
       // `aimFrom` before the pointer reaches `content`'s border box).
       if !pinned, !openedByFocus, aimFrom == nil, let box, let pointer = Self.pointer,
         !Self.holds(box, pointer),
-        !(content?.getBoundingClientRect().map { Self.holdsReach(trigger: box, bubble: $0, pointer) } ?? false)
+        !(content?.getBoundingClientRect().map { Self.holdsReach(trigger: anchorRect() ?? box, bubble: $0, pointer) } ?? false)
       {
         hideTooltip()
         return
@@ -1277,7 +1327,7 @@ public struct TooltipView: HTMLContent {
 
     /// Whether the pointer at (`x`, `y`) heads for the bubble from `from`.
     private func heads(x: Double, y: Double, from: (x: Double, y: Double)) -> Bool {
-      guard let t = trigger.getBoundingClientRect(), let b = content?.getBoundingClientRect() else { return false }
+      guard let t = anchorRect(), let b = content?.getBoundingClientRect() else { return false }
       return TooltipView.Geometry.aims(
         x: x, y: y, from: from,
         trigger: .init(left: t.left, top: t.top, right: t.right, bottom: t.bottom),
@@ -1300,6 +1350,15 @@ public struct TooltipView: HTMLContent {
       guard let content else { return }
       // A page turns a tooltip off while it has nothing to say.
       if stringEquals(trigger.getAttribute("data-tooltip-off") ?? "", "true") { return }
+      // Dismiss any other open tooltip before showing this one so fast pointer
+      // sweeps across adjacent triggers (e.g. bar charts) never stack bubbles
+      // via overlapping safe triangles. Keep an ancestor popover whose bubble
+      // contains this trigger.
+      let others = Self.shown
+      for other in others where other.number != number {
+        if let otherContent = other.content, otherContent.contains(trigger) { continue }
+        other.dismiss()
+      }
       // A page that changes what a tooltip says after hydration (the bubble
       // is portaled to <body>, out of its reach) sets the trigger's
       // `data-tooltip-text`; the bubble says it as it shows.
@@ -1310,6 +1369,7 @@ public struct TooltipView: HTMLContent {
       // as it will stand (user, 2026-11-15: resized after, the bubble stood
       // off its trigger).
       trigger.dispatchEvent(CustomEvent(type: "tooltip-will-show", detail: ""))
+      ensurePortalContainer()
       if let host, !isVisible || !host.hasAttribute("popover") {
         host.setAttribute("popover", "manual")
         host.hidePopover()
@@ -1439,6 +1499,19 @@ public struct TooltipView: HTMLContent {
         _ = TooltipHydration.instance?.bindOne(trigger)
       }
       _ = document.addEventListener(.focusin, activateOnCapture, capture: true, passive: true)
+      _ = document.addEventListener(
+        .touchstart,
+        { (event: Event) in
+          guard let trigger = event.target?.closest("[data-tooltip=\"true\"]"),
+            !trigger.hasAttribute("data-tooltip-hydrated")
+          else { return }
+          if let inst = TooltipHydration.instance?.bindOne(trigger) {
+            inst.recordTouchStart(clientX: event.clientX, clientY: event.clientY)
+          }
+        },
+        capture: true,
+        passive: true
+      )
       _ = document.addEventListener(.touchend, activateOnCapture, capture: true, passive: nil)
       _ = document.addEventListener(.click, activateOnCapture, capture: true, passive: nil)
     }
@@ -1460,6 +1533,15 @@ public struct TooltipView: HTMLContent {
       // front; all other tooltips portal lazily on first pointer/focus/tap.
       for tooltip in root.querySelectorAll("[data-tooltip=\"true\"][data-appearance=\"popover\"]") {
         _ = bindOne(tooltip)
+      }
+    }
+
+    /// Dismisses the open tooltip for `trigger`, if hydrated and currently visible
+    /// (e.g. when a control dynamically sets `data-tooltip-off="true"`).
+    public static func dismiss(_ trigger: DOM.Element) {
+      guard let instance else { return }
+      for tooltip in instance.instances {
+        tooltip.dismissIfTrigger(trigger)
       }
     }
 

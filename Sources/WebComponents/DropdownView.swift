@@ -768,20 +768,21 @@ public struct DropdownView: HTMLContent {
         borderColor(borderColorInputBinaryChecked)
       }
       // On a solid blue row (highlighted or under the pointer) the box
-      // inverts: unchecked, a white edge on the blue; checked, white filled
+      // inverts using `colorOnSolid` (white in light mode, dark in dark mode):
+      // unchecked, a `colorOnSolid` edge on blue; checked, `colorOnSolid` fill
       // with the tick in the row's blue.
       selector(
         "& .dropdown-option[data-highlighted='true'] .dropdown-option-checkbox",
         "& .dropdown-option:hover .dropdown-option-checkbox"
       ) {
         backgroundColor(backgroundColorTransparent)
-        borderColor(borderColorInvertedFixed)
+        borderColor(colorOnSolid)
       }
       selector(
         "& .dropdown-option[data-highlighted='true'][data-selected='true'] .dropdown-option-checkbox",
         "& .dropdown-option[data-selected='true']:hover .dropdown-option-checkbox"
       ) {
-        backgroundColor(backgroundColorBaseFixed)
+        backgroundColor(colorOnSolid)
       }
       selector(
         "& .dropdown-option[data-highlighted='true'] .dropdown-option-checkmark",

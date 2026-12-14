@@ -8,7 +8,7 @@
 
   /// A ButtonGroup consists of a set of two or more normal buttons.
   /// Where its buttons don't fit on one line (`wrapToStackView()`, kept by
-  /// `WrapToStackViewHydration`), each stretches to the row's full width, so the
+  /// `WrapToStackHydration`), each stretches to the row's full width, so the
   /// group reads as a column—no hardcoded breakpoint required.
   public struct ButtonGroupView: HTMLContent {
     public struct ButtonItem: Sendable {
@@ -208,15 +208,30 @@
             flexGrow(1)
             flexBasis(perc(100))
           }
+          selector(
+            "&[data-wrap-stacked='true'] > .tooltip-view.button-tooltip",
+            "&[data-wrap-stacked='true'] > .tooltip-view.button-tooltip > .tooltip-trigger-content",
+            "&[data-wrap-stacked='true'] > .tooltip-view.button-tooltip .button-view"
+          ) {
+            display(.flex)
+            flexGrow(1)
+            width(perc(100))
+          }
 
           selector("&[data-shape='fused'] .button-view") {
             borderRadius(0).important()
           }
-          selector("&[data-shape='fused'] .button-view:first-child") {
+          selector(
+            "&[data-shape='fused'] > .button-view:first-child",
+            "&[data-shape='fused'] > :first-child .button-view"
+          ) {
             borderStartStartRadius(borderRadiusBase).important()
             borderEndStartRadius(borderRadiusBase).important()
           }
-          selector("&[data-shape='fused'] .button-view:last-child") {
+          selector(
+            "&[data-shape='fused'] > .button-view:last-child",
+            "&[data-shape='fused'] > :last-child .button-view"
+          ) {
             borderStartEndRadius(borderRadiusBase).important()
             borderEndEndRadius(borderRadiusBase).important()
           }

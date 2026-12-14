@@ -168,6 +168,23 @@
       return rows
     }
 
+    /// Deterministic per-bar ID prefix derived from `action` and `class` so
+    /// a modal `FragmentHostView` (e.g. `ReactorsView`) never collides with a
+    /// background page's filter bar IDs.
+    private var idPrefix: String {
+      var bytes: [UInt8] = []
+      for b in "\(action)-\(`class`)".utf8 {
+        let ok = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+        if ok {
+          bytes.append(b)
+        } else if bytes.last != 45 && !bytes.isEmpty {
+          bytes.append(45)
+        }
+      }
+      if bytes.last == 45 { bytes.removeLast() }
+      return bytes.isEmpty ? "filter" : "filter-\(String(decoding: bytes, as: UTF8.self))"
+    }
+
     public func build() -> DOM.Node {
       // A text or date field's input is built by the client when the field is
       // picked; the page links only the sheets touched while rendering, so
@@ -216,6 +233,7 @@
         .class("filter-bar-grid")
         .data("schema", schemaJSON)
         .data("action", action)
+        .data("id-prefix", idPrefix)
         .style {
           selector("&") {
             display(.grid)
@@ -305,7 +323,7 @@
     @HTMLBuilder
     private func fieldPicker(activeField: FilterField, rowIndex: Int) -> some HTMLContent {
       DropdownView(
-        id: "filter-field-picker-\(rowIndex)",
+        id: "\(idPrefix)-field-picker-\(rowIndex)",
         name: "__field_\(rowIndex)",
         label: "",
         options: schema.map { DropdownView.DropdownOption(value: $0.key, display: $0.label) },
@@ -321,7 +339,7 @@
       switch field {
       case .text(let name, _, let placeholder, _):
         TextInputView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           placeholder: placeholder,
           value: value,
@@ -331,7 +349,7 @@
 
       case .select(let name, let label, let options, _):
         DropdownView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           label: "",
           options: options.map { DropdownView.DropdownOption(value: $0.value, display: $0.label) },
@@ -343,7 +361,7 @@
 
       case .combobox(let name, let label, let options, let searchURL, _):
         ComboboxView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           ariaLabel: label,
           options: options.map { ComboboxView.Option(value: $0.value, display: $0.label) },
@@ -355,7 +373,7 @@
 
       case .date(let name, _):
         DatePickerView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           value: value,
           fullWidth: true,
@@ -365,7 +383,7 @@
       // A range's placeholder is its field's label, as a select's is.
       case .dateRange(let name, let label):
         DatePickerView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           value: value,
           placeholder: label,
@@ -376,7 +394,7 @@
 
       case .timeRange(let name, let label):
         TimeInputView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           value: value,
           placeholder: label,
@@ -387,7 +405,7 @@
 
       case .numberRange(let name, let label):
         NumberRangeInputView(
-          id: "filter-\(name)-\(rowIndex)",
+          id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           value: value,
           label: label,
@@ -612,10 +630,15 @@
 
     // MARK: - Value input swap
 
+    private func idPrefix() -> String {
+      let raw = grid.getAttribute(data("id-prefix")) ?? ""
+      return stringIsEmpty(raw) ? "filter" : raw
+    }
+
     private func replaceValueInput(in row: DOM.Element, with entry: SchemaEntry, value: String) {
       let fieldName = entry.name
       let placeholder = entry.placeholder
-      let swapID = stringJoin(["filter-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
+      let swapID = stringJoin([idPrefix(), "-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
 
       // Remove existing value input(s)
       if let existing = row.querySelector(".filter-bar-value-input") {
@@ -740,15 +763,17 @@
     }
 
     private func buildNewRow(field: SchemaEntry, rowIndex: Int) -> DOM.Element {
+      let prefix = idPrefix()
+      let indexStr = intToString(rowIndex)
       let row = document.createElement("div")
       _ = row.classList.add("filter-bar-row")
-      row.setAttribute(data("row-index"), "\(rowIndex)")
+      row.setAttribute(data("row-index"), indexStr)
       row.setAttribute(data("first"), false)
 
       // Col 1: field picker via DropdownFactory
       let picker = DropdownFactory.createElement(
-        id: "filter-field-picker-\(rowIndex)",
-        name: "__field_\(rowIndex)",
+        id: stringJoin([prefix, "-field-picker-", indexStr], separator: ""),
+        name: stringJoin(["__field_", indexStr], separator: ""),
         options: schema.map { DropdownView.DropdownOption(value: $0.key, display: $0.label) },
         placeholder: "Field",
         selectedValue: field.key,
@@ -758,10 +783,11 @@
       )
       row.appendChild(picker)
 
+      let fieldID = stringJoin([prefix, "-", field.name, "-", indexStr], separator: "")
       // Col 2: value input
       if field.isDate || field.isDateRange {
         let picker = DatePickerFactory.createElement(
-          id: "filter-\(field.name)-\(rowIndex)",
+          id: fieldID,
           name: field.name,
           placeholder: field.isDateRange ? field.label : "Select a date",
           fullWidth: true,
@@ -772,7 +798,7 @@
         row.appendChild(picker)
       } else if field.isTimeRange {
         let input = TimeInputFactory.createElement(
-          id: "filter-\(field.name)-\(rowIndex)",
+          id: fieldID,
           name: field.name,
           placeholder: field.label,
           range: true,
@@ -782,15 +808,15 @@
         )
         row.appendChild(input)
       } else if field.isNumberRange {
-        row.appendChild(numberRangeInput(id: "filter-\(field.name)-\(rowIndex)", entry: field, value: ""))
+        row.appendChild(numberRangeInput(id: fieldID, entry: field, value: ""))
       } else if field.isCombobox {
         let input = ComboboxFactory.createElement(
-          id: "filter-\(field.name)-\(rowIndex)", name: field.name, label: field.label,
+          id: fieldID, name: field.name, label: field.label,
           options: optionsForField(field.key), value: "", searchURL: field.searchURL, class: "filter-bar-value-input")
         row.appendChild(input)
       } else if field.isText {
         let input = TextInputFactory.createElement(
-          id: "filter-\(field.name)-\(rowIndex)",
+          id: fieldID,
           name: field.name,
           placeholder: field.placeholder,
           fullWidth: true,
@@ -801,7 +827,7 @@
       } else {
         let options = optionsForField(field.key)
         let valueDropdown = DropdownFactory.createElement(
-          id: "filter-\(field.name)-\(rowIndex)",
+          id: fieldID,
           name: field.name,
           options: options,
           placeholder: field.label,
