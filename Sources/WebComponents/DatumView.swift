@@ -122,11 +122,10 @@ public struct DatumView: HTMLContent {
       // The value's one line, inside the box so that the fades take its
       // letters and not the box's border or ground: past the box it fades
       // and scrolls sideways, and a tap on touch wraps it (EdgeFadeView.swift).
-      // A row, as the box was, so a value of several parts sits in one line.
+      // Block (never flex), so inline separators (`", "`, `", and "`) between
+      // sibling spans keep their spaces instead of collapsing at flex boundaries.
       descendant(".datum-text") {
-        display(.flex)
-        flexWrap(.nowrap)
-        alignItems(.center)
+        display(.block)
         flex(1)
         minWidth(0)
         // An empty value keeps its line, so its box is as tall as the others.
