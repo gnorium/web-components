@@ -503,48 +503,16 @@
     return objects
   }
 
-  /// Extracts a JSON array of objects under `key` from a JSON response object,
-  /// tracking string literals and nested brackets so `]` inside values never
-  /// truncates the array.
+  /// Extracts a JSON array of objects under top-level `key` from a JSON response
+  /// object using structural parsing (`jsonObjectMembers` + `jsonArrayElements`),
+  /// so matching substrings inside other string values can never spoof results.
   func searchResultArray(in source: String, key: String) -> [String] {
-    let searchKey = stringJoin(["\"", key, "\":"], separator: "")
-    guard let keyOffset = stringIndexOf(source, searchKey) else { return [] }
-    let bytes = Array(source.utf8)
-    var i = keyOffset + searchKey.utf8.count
-    while i < bytes.count && isWhitespace(CChar(bitPattern: bytes[i])) { i += 1 }
-    guard i < bytes.count, bytes[i] == 91 else { return [] }  // '['
-    let contentStart = i + 1
-    var depth = 0
-    var inString = false
-    var escaped = false
-    var contentEnd = -1
-    while i < bytes.count {
-      let c = bytes[i]
-      if inString {
-        if escaped {
-          escaped = false
-        } else if c == 92 {  // '\\'
-          escaped = true
-        } else if c == 34 {  // '"'
-          inString = false
-        }
-      } else if c == 34 {
-        inString = true
-      } else if c == 91 {  // '['
-        depth += 1
-      } else if c == 93 {  // ']'
-        depth -= 1
-        if depth == 0 {
-          contentEnd = i
-          break
-        }
-      }
-      i += 1
+    for (memberKey, rawValue) in jsonObjectMembers(source) where stringEquals(memberKey, key) {
+      let trimmed = stringTrim(rawValue)
+      guard stringStartsWith(trimmed, "[") else { return [] }
+      return jsonArrayElements(trimmed)
     }
-    guard contentEnd > contentStart else { return [] }
-    let arrayContent = String(decoding: Array(bytes[contentStart..<contentEnd]), as: UTF8.self)
-    if stringTrim(arrayContent).isEmpty { return [] }
-    return searchResultObjects(in: arrayContent)
+    return []
   }
 
   /// Extracts a top-level string/number/bool value for `key` from a single
@@ -558,11 +526,18 @@
     return ""
   }
 
+  /// Unwraps a JSON-stringified CustomEvent detail string, decoding `\uXXXX`,
+  /// `\"`, `\\`, etc. so queries containing quotes or backslashes are preserved.
+  private func decodeSearchDetail(_ raw: String) -> String {
+    if let decoded = jsonStringLiteral(raw) { return decoded }
+    return raw
+  }
+
   public class SearchMenuHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: SearchMenuHydration?
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".search-menu-view") != nil else { return }
+      guard instance == nil, document.querySelector(".search-menu-view") != nil else { return }
       let h = SearchMenuHydration()
       h.hydrate()
       instance = h
@@ -775,19 +750,9 @@
 
       // Listen for custom 'typeahead-input' event from TypeaheadSearchInstance
       typeahead.addEventListener("typeahead-input") { [self] event in
+        let query = decodeSearchDetail(event.detail)
 
-
-        var rawDetail = event.detail
-
-        let detailBytes = Array(rawDetail.utf8)
-        if detailBytes.count >= 2, detailBytes.first == 34, detailBytes.last == 34 {
-          let innerBytes = detailBytes[1..<detailBytes.count - 1]
-          rawDetail = String(decoding: innerBytes, as: UTF8.self)
-        }
-
-        let query = rawDetail
-
-        guard !query.isEmpty else {
+        guard !stringIsEmpty(query) else {
           self.searchSequence += 1
           if let menu = typeahead.querySelector(".typeahead-search-menu") {
             menu.innerHTML = ""
@@ -809,16 +774,7 @@
       }
 
       typeahead.addEventListener("submit") { [self] event in
-        var rawDetail = event.detail
-
-        // Strip quotes if JSON-stringified
-        let detailBytes = Array(rawDetail.utf8)
-        if detailBytes.count >= 2, detailBytes.first == 34, detailBytes.last == 34 {
-          let innerBytes = detailBytes[1..<detailBytes.count - 1]
-          rawDetail = String(decoding: innerBytes, as: UTF8.self)
-        }
-
-        let query = rawDetail
+        let query = decodeSearchDetail(event.detail)
 
         if stringIsEmpty(query) {
           if LinkView.isSafeURL(resultUrlBase) {

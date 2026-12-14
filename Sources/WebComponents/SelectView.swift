@@ -256,23 +256,47 @@
         self.handleKeydown(event)
       }
 
-      // Handle blur - close menu (delayed to allow item selection)
+      // Keep focus on the handle while pressing a menu option so slow clicks
+      // never lose the menu before mouseup/click fires; close on real focusout
+      // leaving the select or outside mousedown.
+      if let menu {
+        _ = menu.addEventListener(.mousedown) { event in
+          event.preventDefault()
+        }
+      }
       _ = handle.addEventListener(.blur) { [self] _ in
         if self.blurTimer != 0 {
           clearTimeout(self.blurTimer)
           self.blurTimer = 0
         }
-        self.blurTimer = setTimeout(100) { [self] in
+        self.blurTimer = setTimeout(0) { [self] in
           self.blurTimer = 0
+          if let active = document.activeElement, self.select.contains(active) { return }
           self.closeMenu()
         }
       }
+      Self.listenOutside()
 
       // Listen for menu-item-select events from MenuView
       if let menu = menu {
         _ = menu.addEventListener("menu-item-select") { [self] event in
           let value = event.detail
           self.selectValue(value)
+        }
+      }
+    }
+
+    private nonisolated(unsafe) static var openSelects: [SelectInstance] = []
+    private nonisolated(unsafe) static var listeningOutside = false
+
+    private static func listenOutside() {
+      guard !listeningOutside else { return }
+      listeningOutside = true
+      _ = document.addEventListener(.mousedown) { event in
+        guard let target = event.target else { return }
+        openSelects.removeAll { !$0.select.isConnected }
+        for instance in openSelects where instance.isOpen && !instance.select.contains(target) {
+          instance.closeMenu()
         }
       }
     }
@@ -286,6 +310,9 @@
       handle?.setAttribute(.ariaExpanded, "true")
       chevron?.morph(toExpanded: true)
       isOpen = true
+      if !Self.openSelects.contains(where: { $0.select.id == select.id }) {
+        Self.openSelects.append(self)
+      }
     }
 
     private func closeMenu() {
@@ -297,6 +324,7 @@
       handle?.setAttribute(.ariaExpanded, "false")
       chevron?.morph(toExpanded: false)
       isOpen = false
+      Self.openSelects.removeAll { $0.select.id == select.id }
     }
 
     private func selectValue(_ value: String) {
@@ -379,6 +407,7 @@
       } else if stringEquals(key, "Escape") {
         if isOpen {
           event.preventDefault()
+          event.stopPropagation()
           closeMenu()
           handle?.focus()
         }

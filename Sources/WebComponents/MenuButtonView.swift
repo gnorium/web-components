@@ -260,13 +260,20 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".menu-button-view") != nil else { return }
-      instance = MenuButtonHydration()
+      if let existing = instance {
+        existing.hydrateAllMenuButtons()
+      } else {
+        instance = MenuButtonHydration()
+      }
     }
 
     private func hydrateAllMenuButtons() {
+      instances.removeAll { !$0.isConnected }
       let allMenuButtons = document.querySelectorAll("[data-menu-button=\"true\"]")
 
       for menuButton in allMenuButtons {
+        if stringEquals(menuButton.getAttribute(data("menu-button-hydrated")) ?? "", "true") { continue }
+        menuButton.setAttribute(data("menu-button-hydrated"), "true")
         let instance = MenuButtonInstance(menuButton: menuButton)
         instances.append(instance)
       }
@@ -281,6 +288,8 @@
     private var chevron: AnimatedUpDownChevronInstance?
     private var isOpen: Bool = false
     private var currentFocusIndex: Int = -1
+
+    var isConnected: Bool { menuButton.isConnected }
 
     init(menuButton: DOM.Element) {
       self.menuButton = menuButton
@@ -308,8 +317,8 @@
 
       // Menu item clicks
       for (index, item) in menuItems.enumerated() {
-        _ = item.addEventListener(.click) { [self] _ in
-          self.selectMenuItem(item)
+        _ = item.addEventListener(.click) { [self] (event: Event) in
+          self.selectMenuItem(item, event: event)
         }
 
         _ = item.addEventListener(.keydown) { [self] (event: Event) in
@@ -342,6 +351,7 @@
       guard !listening else { return }
       listening = true
       _ = document.addEventListener(.click) { (event: Event) in
+        opened.removeAll { !$0.menuButton.isConnected }
         for menu in opened {
           menu.handleClickOutside(event)
         }
@@ -383,17 +393,25 @@
       }
     }
 
-    private func selectMenuItem(_ item: DOM.Element) {
+    private func selectMenuItem(_ item: DOM.Element, event: Event? = nil) {
       guard !isItemDisabled(item) else { return }
 
+      if stringEquals(item.tagName, "A"), let event,
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0
+      {
+        closeMenu(returnFocus: false)
+        return
+      }
+
       if let value = item.getAttribute("data-value") {
-        let event = CustomEvent(type: "menu-button-select", detail: value)
-        menuButton.dispatchEvent(event)
+        let selectEvent = CustomEvent(type: "menu-button-select", detail: value)
+        menuButton.dispatchEvent(selectEvent)
       }
 
       if stringEquals(item.tagName, "A"), let href = item.getAttribute("href"),
         !stringIsEmpty(href), LinkView.isSafeURL(href)
       {
+        event?.preventDefault()
         closeMenu(returnFocus: false)
         window.location.href = href
         return
@@ -418,6 +436,7 @@
       } else if stringEquals(key, "Escape") {
         if isOpen {
           event.preventDefault()
+          event.stopPropagation()
           closeMenu(returnFocus: true)
         }
       }
@@ -440,6 +459,7 @@
         focusLastItem()
       } else if stringEquals(key, "Escape") {
         event.preventDefault()
+        event.stopPropagation()
         closeMenu(returnFocus: true)
       } else if stringEquals(key, "Enter") || stringEquals(key, " ") {
         event.preventDefault()

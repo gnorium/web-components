@@ -108,8 +108,10 @@
 
     public static func hydrateIfPresent() {
       guard let banner = document.querySelector(".email-verification-banner-view"),
-        let resend = banner.querySelector(".email-verification-banner-resend")
+        let resend = banner.querySelector(".email-verification-banner-resend"),
+        !stringEquals(banner.getAttribute(data("email-banner-hydrated")) ?? "", "true")
       else { return }
+      banner.setAttribute(data("email-banner-hydrated"), "true")
       instance = EmailVerificationBannerHydration(banner: banner, resend: resend)
     }
 
@@ -125,10 +127,17 @@
       // A link sent moments ago (registration's first step): the wait the
       // server named, counted down from the start.
       let waiting = banner.querySelector(".email-verification-banner-content")?.getAttribute("data-cooldown") ?? "0"
-      if let seconds = Self.retryAfter(in: stringJoin(["\"retryAfter\":", waiting], separator: "")), seconds > 0 {
+      if let seconds = parseInt(waiting), seconds > 0 {
         setDisabled(true)
         coolDown(seconds)
       }
+    }
+
+    private static func succeeded(_ response: FetchResponse) -> Bool {
+      for (key, value) in jsonObjectMembers(response.text()) where stringEquals(key, "success") {
+        return stringEquals(stringTrim(value), "true")
+      }
+      return false
     }
 
     private func send() {
@@ -137,7 +146,7 @@
         ?? "/auth/resend-verification"
       window.fetch(url, method: "POST", body: "") { [self] response in
         let slot = self.notices()
-        if stringContains(response.text(), "\"success\":true") {
+        if Self.succeeded(response) {
           // The address the banner names, as the server sent to it.
           // Read with no `??`: that selects HTMLContent's nil default
           // instead of the DOM's text (gnorium-textcontent-optional-trap).

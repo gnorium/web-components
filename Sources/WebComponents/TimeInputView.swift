@@ -374,6 +374,7 @@ public struct TimeInputView: HTMLContent {
           let key = event.key
           if stringEquals(key, "Escape") {
             event.preventDefault()
+            event.stopPropagation()
             self.close(returnFocus: true)
           } else if stringEquals(key, "Tab") {
             self.trapTab(event)

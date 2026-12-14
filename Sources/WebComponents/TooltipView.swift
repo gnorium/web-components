@@ -729,6 +729,11 @@ public struct TooltipView: HTMLContent {
     private var openedByFocus: Bool = false
     /// Whether an animation-frame check of `watchTrigger` is already queued.
     private var watchingTrigger: Bool = false
+    /// Whether this tooltip's trigger has ever been connected to the document
+    /// (prevents pruning freshly created `TooltipFactory` elements before insertion).
+    private var everConnected: Bool = false
+    /// Last `touchstart` pointer position so touch scrolls aren't hijacked as taps.
+    private var touchStart: (x: Double, y: Double)?
 
     /// Distance the bubble keeps from the viewport's top and bottom; at the
     /// sides it keeps the page's gutter (`pageGutter`).
@@ -739,6 +744,7 @@ public struct TooltipView: HTMLContent {
 
     init(tooltip: DOM.Element) {
       self.trigger = tooltip
+      self.everConnected = tooltip.isConnected
       self.content = tooltip.querySelector(".tooltip-content")
       // `TooltipView` always stamps the attribute; the fallback is its own
       // default, so a hand-built trigger without one behaves like the view.
@@ -803,7 +809,7 @@ public struct TooltipView: HTMLContent {
       let room = Self.pixels(window.getComputedStyle(host).getPropertyValue("max-width"))
       let gutter = max(0, (viewportWidth - room) / 2)
       let margin = Self.edgeMargin
-      let rightToLeft = stringEquals(trigger.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
+      let rightToLeft = stringEquals(window.getComputedStyle(trigger).getPropertyValue("direction"), "rtl")
       if rightToLeft { host.setAttribute("dir", "rtl") } else { host.removeAttribute("dir") }
       var placement = self.placement
       if rightToLeft && (placement.side == .top || placement.side == .bottom) { placement = placement.mirrored }
@@ -988,8 +994,18 @@ public struct TooltipView: HTMLContent {
       // controls' (`pins: false`) leaves them be. Read at each tap: a page
       // may change it while the tooltip stands (a stepper's button, its
       // own control until a hold disables it, `OutlinerStepper`).
+      triggerListeners.append(("touchstart", trigger.addEventListener(.touchstart) { [self] (event: Event) in
+        self.touchStart = (event.clientX, event.clientY)
+      }))
       triggerListeners.append(("touchend", trigger.addEventListener(.touchend) { [self] (event: Event) in
+        let start = self.touchStart
+        self.touchStart = nil
         guard self.pins else { return }
+        if let start {
+          let dx = event.clientX - start.x
+          let dy = event.clientY - start.y
+          if dx * dx + dy * dy > 100 { return }
+        }
         event.preventDefault()
         self.togglePinned()
       }))
@@ -1072,8 +1088,43 @@ public struct TooltipView: HTMLContent {
       element.id == trigger.id ? content : nil
     }
 
-    /// Whether its trigger is still attached to the document.
-    var isConnected: Bool { trigger.isConnected }
+    /// Whether its trigger is still attached to the document (tracks `everConnected`
+    /// so freshly constructed `TooltipFactory` nodes aren't pruned before insertion).
+    var isConnected: Bool {
+      if trigger.isConnected {
+        everConnected = true
+        return true
+      }
+      return !everConnected
+    }
+
+    private func addDescribedBy(_ bubbleID: String) {
+      guard !stringIsEmpty(bubbleID) else { return }
+      let existing = trigger.getAttribute("aria-describedby") ?? ""
+      var tokens: [String] = []
+      var present = false
+      for token in stringSplit(existing, separator: " ") where !stringIsEmpty(token) {
+        tokens.append(token)
+        if stringEquals(token, bubbleID) { present = true }
+      }
+      if !present {
+        tokens.append(bubbleID)
+        trigger.setAttribute("aria-describedby", stringJoin(tokens, separator: " "))
+      }
+    }
+
+    private func removeDescribedBy(_ bubbleID: String) {
+      guard !stringIsEmpty(bubbleID), let existing = trigger.getAttribute("aria-describedby") else { return }
+      var kept: [String] = []
+      for token in stringSplit(existing, separator: " ") where !stringIsEmpty(token) && !stringEquals(token, bubbleID) {
+        kept.append(token)
+      }
+      if kept.isEmpty {
+        trigger.removeAttribute("aria-describedby")
+      } else {
+        trigger.setAttribute("aria-describedby", stringJoin(kept, separator: " "))
+      }
+    }
 
     /// Its bubble out of the page, for a trigger about to leave it.
     func release() {
@@ -1090,7 +1141,9 @@ public struct TooltipView: HTMLContent {
         }
       }
       contentListeners = []
-      trigger.removeAttribute("aria-describedby")
+      if let bubbleID = content?.getAttribute("id") {
+        removeDescribedBy(bubbleID)
+      }
       Self.shown.removeAll { $0.number == number }
       if let host, host.hasAttribute("popover") {
         host.hidePopover()
@@ -1268,7 +1321,7 @@ public struct TooltipView: HTMLContent {
       host?.setAttribute(data("visible"), true)
       trigger.setAttribute(data("visible"), true)
       if let bubbleID = content.getAttribute("id"), !stringIsEmpty(bubbleID) {
-        trigger.setAttribute("aria-describedby", bubbleID)
+        addDescribedBy(bubbleID)
       }
       isVisible = true
       if !Self.shown.contains(where: { $0.number == number }) { Self.shown.append(self) }
@@ -1284,7 +1337,9 @@ public struct TooltipView: HTMLContent {
       stopAiming()
       host?.setAttribute(data("visible"), false)
       trigger.setAttribute(data("visible"), false)
-      trigger.removeAttribute("aria-describedby")
+      if let bubbleID = content?.getAttribute("id") {
+        removeDescribedBy(bubbleID)
+      }
       if let host, host.hasAttribute("popover") {
         host.hidePopover()
         host.removeAttribute("popover")

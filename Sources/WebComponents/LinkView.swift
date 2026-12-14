@@ -118,7 +118,7 @@ public struct LinkView: HTMLContent {
       }()
       var control = button { content }
         .type(acts ? .button : .submit)
-        .class(linkClasses + " link-submit")
+        .class(stringJoin([linkClasses, "link-submit"], separator: " "))
         .data("height", linkHeight?.value ?? "auto")
       if let title { control = control.title(title) }
       if let ariaLabel { control = control.ariaLabel(ariaLabel) }
@@ -223,26 +223,17 @@ public struct LinkView: HTMLContent {
   }
 
   private var linkClasses: String {
-    var classes = "link-view"
-    if weight == .plain {
-      classes += " link-plain"
+    var classes: [String] = ["link-view"]
+    switch weight {
+    case .plain: classes.append("link-plain")
+    case .default: break
     }
-    if underlined {
-      classes += " link-underlined"
-    }
-    if redLink {
-      classes += " link-red"
-    }
-    if redHover {
-      classes += " link-red-hover"
-    }
-    if external {
-      classes += " link-external"
-    }
-    if !stringIsEmpty(`class`) {
-      classes += " \(`class`)"
-    }
-    return classes
+    if underlined { classes.append("link-underlined") }
+    if redLink { classes.append("link-red") }
+    if redHover { classes.append("link-red-hover") }
+    if external { classes.append("link-external") }
+    if !stringIsEmpty(`class`) { classes.append(`class`) }
+    return stringJoin(classes, separator: " ")
   }
 
   @CSSBuilder

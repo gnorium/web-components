@@ -704,8 +704,8 @@
       alertContainer.appendChild(alertEl)
       open(alertEl)
 
-      // Auto-dismiss
-      if autoDismiss && type != .red {
+      // Auto-dismiss (never red errors or blue notices, matching server AlertView)
+      if autoDismiss && type != .red && type != .blue {
         let timerID = setTimeout(autoDismissTime) {
           dismissAlert(alertEl, onDismiss: onDismiss, userInitiated: false)
         }
@@ -879,6 +879,8 @@
     private var dismissButton: DOM.Element?
     private var autoDismissTimer: Int32?
 
+    var isConnected: Bool { alertElement.isConnected }
+
     init(alert: DOM.Element) {
       self.alertElement = alert
       self.dismissButton = alert.querySelector(".alert-dismiss")
@@ -956,12 +958,14 @@
     }
 
     private func bind(_ alert: DOM.Element) {
+      instances.removeAll { !$0.isConnected }
       guard !alert.hasAttribute("data-alert-hydrated") else { return }
       alert.setAttribute(data("alert-hydrated"), "true")
       instances.append(AlertInstance(alert: alert))
     }
 
     private func hydrateAllAlerts() {
+      instances.removeAll { !$0.isConnected }
       for alert in document.querySelectorAll(".alert-view") {
         if alert.closest(".outliner-feedback-template") != nil { continue }
         bind(alert)

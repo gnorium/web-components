@@ -225,7 +225,7 @@ public struct DropdownView: HTMLContent {
   }
 
   public func build() -> DOM.Node {
-    let requiredMessage = "\(labelText.isEmpty ? "A value" : labelText) is required."
+    let requiredMessage = "\(stringIsEmpty(labelText) ? "A value" : labelText) is required."
     div {
       // Label
       if !stringIsEmpty(labelText) {

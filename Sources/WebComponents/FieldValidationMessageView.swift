@@ -64,6 +64,10 @@ public struct FieldValidationMessageView: HTMLContent {
     }
     .class("field-validation-message-view")
     .data("status", statusName)
+    .ariaLive(.polite)
+    if case .error = status {
+      message = message.role(.alert)
+    }
 
     if !stringIsEmpty(id) {
       message = message.id(id)
@@ -375,7 +379,9 @@ public struct ConstraintMessages: Sendable {
     }
 
     static func messageID(_ control: DOM.Element) -> String {
-      "\(control.getAttribute("id") ?? "field")-validation-message"
+      let existing = control.getAttribute("id") ?? ""
+      let key = stringIsEmpty(existing) ? stringJoin(["field-", intToString(Int(control.id))], separator: "") : existing
+      return stringJoin([key, "-validation-message"], separator: "")
     }
 
     /// The control's error state, the message under it, and the ARIA that
@@ -423,7 +429,10 @@ public struct ConstraintMessages: Sendable {
         // Nameless at once, so a message said again is a new one; it
         // shrinks away as an alert closes.
         existing.removeAttribute("id")
-        RevealMotionView.conceal(existing) { existing.remove() }
+        RevealMotionView.conceal(existing) {
+          existing.remove()
+          existing.forgetIfDetached()
+        }
       }
       control.removeAttribute("aria-invalid")
       if let describedBy = control.getAttribute("aria-describedby") {

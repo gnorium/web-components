@@ -95,6 +95,7 @@
       let limitClass = hasVisibleLimit ? " menu-has-visible-limit" : ""
       let menuClass = `class`.isEmpty ? "menu-view\(limitClass)" : "menu-view\(limitClass) \(`class`)"
 
+      let idPrefix = "menu-\(UUID().uuidString.prefix(8))"
       // Render individual menu item using MenuItemView
       func renderMenuItem(_ item: MenuItemView.MenuItemData, itemIndex: Int, isFooter: Bool = false)
         -> MenuItemView
@@ -104,7 +105,7 @@
           item.thumbnail != nil ? MenuItemView.Thumbnail(url: item.thumbnail!, alt: "") : nil
 
         return MenuItemView(
-          id: "menu-item-\(itemIndex)",
+          id: "\(idPrefix)-item-\(itemIndex)",
           value: item.value,
           disabled: item.disabled,
           selected: isSelected,
@@ -164,7 +165,7 @@
                 }
 
                 // Group header
-                let groupTitleID = "menu-group-\(index)-title"
+                let groupTitleID = "\(idPrefix)-group-\(index)-title"
                 div {
                   h3 { group.title }
                     .id(groupTitleID)
@@ -354,12 +355,15 @@
           if self.multiselect {
             // Multiselect: toggle this item
             item.setAttribute(.ariaSelected, newSelected)
+            item.setAttribute(data("selected"), newSelected)
           } else {
             // Single select: deselect all, select this one
             for otherItem in self.menuItems {
               otherItem.setAttribute(.ariaSelected, false)
+              otherItem.setAttribute(data("selected"), false)
             }
             item.setAttribute(.ariaSelected, true)
+            item.setAttribute(data("selected"), true)
 
             // Close menu
             self.menu.setAttribute(data("expanded"), false)

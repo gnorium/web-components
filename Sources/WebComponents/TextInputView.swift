@@ -302,7 +302,7 @@ public struct TextInputView: HTMLContent {
           .class("text-input-clear-button")
           .ariaLabel("Clear")
           .tabindex(-1)
-          .data("visible", !value.isEmpty)
+          .data("visible", !stringIsEmpty(value))
         }
 
         if let suffix {

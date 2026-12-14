@@ -184,8 +184,8 @@
         // A table's "on" or "at" cell: the day or the time alone, in the
         // reader's clock.
         if !stringIsEmpty(format), !stringEquals(format, "date-time") {
-          guard let minutes = DateRangeValue.parseInstant(stringSubstring(iso, from: 0, to: 16) + "Z") else { continue }
-          let moment = JSDate(time: Double(minutes) * 60_000)
+          guard let epochMs = Self.parseISOEpochMillis(iso) else { continue }
+          let moment = JSDate(time: epochMs)
           let text = stringEquals(format, "date")
             ? CalendarDate(year: moment.fullYear, month: moment.month + 1, day: moment.date).display
             : TimeOfDay(hour: moment.hours, minute: moment.minutes).text12
@@ -220,6 +220,63 @@
         target.textContent = stringJoin([prefix, localString, suffix], separator: "")
         element.dataset["localTimeWritten"] = iso
       }
+    }
+
+    /// Parses an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM[:SS[.fff]](Z|[+-]HH:?MM)`)
+    /// into milliseconds since the Unix epoch without stripping timezone offsets.
+    private static func parseISOEpochMillis(_ iso: String) -> Double? {
+      let bytes = Array(iso.utf8)
+      guard bytes.count >= 16, bytes[10] == 84 || bytes[10] == 32, bytes[13] == 58 else { return nil }
+      guard let day = CalendarDate.parse(stringSubstring(iso, from: 0, to: 10)),
+        let time = TimeOfDay.parse(stringSubstring(iso, from: 11, to: 16))
+      else { return nil }
+      var pos = 16
+      var seconds: Double = 0
+      if pos + 2 < bytes.count, bytes[pos] == 58,
+        let sec = parseInt(stringSubstring(iso, from: pos + 1, to: pos + 3)),
+        sec >= 0, sec <= 60
+      {
+        seconds = Double(sec)
+        pos += 3
+        if pos < bytes.count, bytes[pos] == 46 {
+          pos += 1
+          let fracStart = pos
+          var scale = 0.1
+          while pos < bytes.count, bytes[pos] >= 48, bytes[pos] <= 57 {
+            if pos - fracStart < 3 {
+              seconds += Double(bytes[pos] - 48) * scale
+              scale *= 0.1
+            }
+            pos += 1
+          }
+        }
+      }
+      var offsetMinutes: Int64 = 0
+      if pos < bytes.count {
+        let tz = bytes[pos]
+        if tz == 90 || tz == 122 {  // 'Z' / 'z'
+          offsetMinutes = 0
+        } else if tz == 43 || tz == 45 {  // '+' / '-'
+          let sign: Int64 = tz == 43 ? 1 : -1
+          pos += 1
+          guard pos + 2 <= bytes.count,
+            let offH = parseInt(stringSubstring(iso, from: pos, to: pos + 2)),
+            offH >= 0, offH <= 23
+          else { return nil }
+          pos += 2
+          var offM = 0
+          if pos < bytes.count, bytes[pos] == 58 { pos += 1 }
+          if pos + 2 <= bytes.count {
+            guard let parsedM = parseInt(stringSubstring(iso, from: pos, to: pos + 2)),
+              parsedM >= 0, parsedM <= 59
+            else { return nil }
+            offM = parsedM
+          }
+          offsetMinutes = sign * Int64(offH * 60 + offM)
+        }
+      }
+      let utcMinutes = Int64(day.dayNumber) * 1_440 + Int64(time.minutes) - offsetMinutes
+      return Double(utcMinutes) * 60_000.0 + seconds * 1_000.0
     }
   }
 #endif

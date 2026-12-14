@@ -698,6 +698,7 @@ public struct DatePickerView: HTMLContent {
           let key = event.key
           if stringEquals(key, "Escape") {
             event.preventDefault()
+            event.stopPropagation()
             self.close(returnFocus: true)
           } else if stringEquals(key, "Tab") {
             self.trapTab(event)
@@ -1139,8 +1140,7 @@ public struct DatePickerView: HTMLContent {
     // MARK: - Placement
 
     private func isRightToLeft() -> Bool {
-      guard let holder = root.closest("[dir]"), let dir = holder.getAttribute("dir") else { return false }
-      return stringEquals(dir, "rtl")
+      stringEquals(window.getComputedStyle(root).getPropertyValue("direction"), "rtl")
     }
 
     /// Always under the field, as a dropdown opens, and exactly its width

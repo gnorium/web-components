@@ -316,10 +316,8 @@
       let width = window.innerWidth
       let height = window.innerHeight
       let rightToLeft: Bool = {
-        if let opener, let dir = opener.closest("[dir]")?.getAttribute("dir") {
-          return stringEquals(dir, "rtl")
-        }
-        return false
+        guard let opener else { return false }
+        return stringEquals(window.getComputedStyle(opener).getPropertyValue("direction"), "rtl")
       }()
       var left = rightToLeft ? box.right - size.width : box.left
       left = Swift.max(gutter, Swift.min(left, width - size.width - gutter))

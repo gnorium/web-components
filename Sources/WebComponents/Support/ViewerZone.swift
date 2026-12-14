@@ -198,10 +198,15 @@ public enum ViewerZone {
   /// The page is never read again: what was drawn without the zone shows
   /// "—", never another zone's days.
   public enum ViewerZoneHydration {
+    private static nonisolated(unsafe) var bound = false
+
     public static func hydrateIfPresent() {
-      _ = document.addEventListener(.click, { (event: Event) in zoneLink(event) }, capture: true)
-      _ = document.addEventListener("auxclick", { (event: Event) in zoneLink(event) }, capture: true)
-      _ = document.addEventListener(.submit, { (event: Event) in zoneForm(event) }, capture: true)
+      if !bound {
+        bound = true
+        _ = document.addEventListener(.click, { (event: Event) in zoneLink(event) }, capture: true)
+        _ = document.addEventListener("auxclick", { (event: Event) in zoneLink(event) }, capture: true)
+        _ = document.addEventListener(.submit, { (event: Event) in zoneForm(event) }, capture: true)
+      }
       for element in document.querySelectorAll("[data-reader-days]") {
         let source = element.getAttribute(data("reader-days")) ?? ""
         guard !stringIsEmpty(source), element.closest(".live-region-view") == nil else { continue }
@@ -225,7 +230,10 @@ public enum ViewerZone {
       guard let form = event.target?.closest("form") else { return }
       let method = form.getAttribute("method") ?? "get"
       if stringEquals(method, "post") || stringEquals(method, "POST") { return }
-      form.querySelector("input.viewer-zone-input")?.remove()
+      if let old = form.querySelector("input.viewer-zone-input") {
+        old.remove()
+        old.forgetIfDetached()
+      }
       guard ViewerZone.queryCountsReaderDays(FormData(form).toString()) else { return }
       let input = document.createElement("input")
       input.setAttribute("type", "hidden")

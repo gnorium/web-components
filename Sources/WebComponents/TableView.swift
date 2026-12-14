@@ -1,3 +1,6 @@
+#if SERVER
+  import Foundation
+#endif
 import CSSBuilder
 import CSSOMBuilder
 import DOMBuilder
@@ -461,6 +464,7 @@ public struct TableView: HTMLContent {
     let eRange = formatNumberWithCommas(endRange)
     let tItems = formatNumberWithCommas(computedTotalItems)
     let paginationInfo = "Showing results \(sRange)–\(eRange) of \(tItems)"
+    let idPrefix = Self.nextInstancePrefix()
     let previousURL: String
     let nextURL: String
     if let serverQuery {
@@ -493,10 +497,12 @@ public struct TableView: HTMLContent {
             ? PaginationView(
               currentPage: computedCurrentPage,
               totalPages: computedTotalPages,
-              previousUrl: computedCurrentPage > 1 ? previousURL : nil,
-              nextUrl: computedCurrentPage < computedTotalPages ? nextURL : nil,
+              previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
+              nextUrl: serverQuery != nil && computedCurrentPage < computedTotalPages ? nextURL : nil,
               size: paginationControlSize,
               kind: serverQuery == nil ? "table-client" : "",
+              previousDisabled: computedCurrentPage <= 1,
+              nextDisabled: computedCurrentPage >= computedTotalPages,
               class: "table-pagination-controls"
             ) : nil,
           class: "table-pagination-top"
@@ -549,7 +555,7 @@ public struct TableView: HTMLContent {
                       if mode == .multiple {
                         div {
                           CheckboxView(
-                            id: "select-all",
+                            id: "\(idPrefix)-select-all",
                             name: "select-all",
                             checked: !selectedRows.isEmpty && selectedRows.count == data.count,
                             indeterminate: !selectedRows.isEmpty && selectedRows.count < data.count,
@@ -574,7 +580,14 @@ public struct TableView: HTMLContent {
 
                   // Column headers
                   for column in columns {
-                    th {
+                    let headerSortState: String = {
+                      guard column.sortable else { return "" }
+                      if let currentSort = sort, stringEquals(currentSort.columnID, column.id) {
+                        return currentSort.direction == .ascending ? "ascending" : "descending"
+                      }
+                      return "none"
+                    }()
+                    var thNode = th {
                       if column.sortable {
                         button {
                           span { column.label }
@@ -629,6 +642,10 @@ public struct TableView: HTMLContent {
                     .data("flex", column.width == nil && !column.fitsHeader ? "true" : "false")
                     .data("width", column.width != nil ? column.width!.value : "")
                     .class("table-column-header")
+                    if !stringIsEmpty(headerSortState) {
+                      thNode = thNode.addingAttribute("aria-sort", headerSortState)
+                    }
+                    thNode
                     .style {
                       // A column's width is its own, so it is written on the
                       // column. Under the one selector every column header
@@ -699,7 +716,7 @@ public struct TableView: HTMLContent {
                           div {
                             if mode == .multiple {
                               CheckboxView(
-                                id: "row-\(rowID)",
+                                id: "\(idPrefix)-row-\(rowID)",
                                 name: "row-selection",
                                 value: rowID,
                                 checked: isSelected,
@@ -710,7 +727,7 @@ public struct TableView: HTMLContent {
                               }
                             } else {
                               RadioView(
-                                id: "row-\(rowID)",
+                                id: "\(idPrefix)-row-\(rowID)",
                                 name: "row-selection",
                                 value: rowID,
                                 checked: isSelected,
@@ -856,10 +873,12 @@ public struct TableView: HTMLContent {
             ? PaginationView(
               currentPage: computedCurrentPage,
               totalPages: computedTotalPages,
-              previousUrl: computedCurrentPage > 1 ? previousURL : nil,
-              nextUrl: computedCurrentPage < computedTotalPages ? nextURL : nil,
+              previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
+              nextUrl: serverQuery != nil && computedCurrentPage < computedTotalPages ? nextURL : nil,
               size: paginationControlSize,
               kind: serverQuery == nil ? "table-client" : "",
+              previousDisabled: computedCurrentPage <= 1,
+              nextDisabled: computedCurrentPage >= computedTotalPages,
               class: "table-pagination-controls"
             ) : nil,
           class: "table-pagination-bottom"
@@ -1384,6 +1403,19 @@ public struct TableView: HTMLContent {
     }
   }
 
+  private static func nextInstancePrefix() -> String {
+    #if SERVER
+      return "tbl-\(UUID().uuidString.prefix(8))"
+    #else
+      clientIDCounter += 1
+      return "tbl-\(intToString(clientIDCounter))"
+    #endif
+  }
+
+  #if CLIENT
+    private static nonisolated(unsafe) var clientIDCounter = 0
+  #endif
+
   /// Each row's stripe, counted over the rows that render open, as the
   /// client counts them: a row a collapsed group hides takes no turn, so the
   /// stripes are right before the client runs.
@@ -1663,9 +1695,9 @@ public struct TableView: HTMLContent {
         currentPage = p
       }
 
-      selectAllCheckbox = table.querySelector("#select-all")
+      selectAllCheckbox = table.querySelector("input[name='select-all']")
       // Query for both checkbox and radio inputs
-      rowInputs = Array(table.querySelectorAll("[id^='row-']"))
+      rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
       sortButtons = Array(table.querySelectorAll(".table-sort-button"))
       groupHeaders = Array(table.querySelectorAll(".table-group-header"))
 
@@ -1816,7 +1848,7 @@ public struct TableView: HTMLContent {
     /// Binds newly inserted body rows (e.g. after a live-region SSE morph),
     /// refreshes cell edge-fades, and reapplies zebra striping idempotently.
     func refreshRows() {
-      rowInputs = Array(table.querySelectorAll("[id^='row-']"))
+      rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
       for input in rowInputs {
         guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
         input.setAttribute(data("table-row-bound"), "true")
@@ -2267,11 +2299,11 @@ public struct TableView: HTMLContent {
 
       for input in rowInputs {
         if (input as? HTML.HTMLInputElement)?.checked == true {
-          if let idStr = input.getAttribute(.id) {
-            if stringStartsWith(idStr, "row-") {
-              let rowID = stringSubstring(idStr, from: 4)
-              selectedRows.append(rowID)
-            }
+          let rowID = input.getAttribute(.value)
+            ?? input.closest("tr")?.getAttribute(data("row-id"))
+            ?? ""
+          if !stringIsEmpty(rowID) {
+            selectedRows.append(rowID)
           }
         }
       }
@@ -2435,10 +2467,11 @@ public struct TableView: HTMLContent {
         }
       }
 
-      // Animate sort indicator chevrons—show only on active column
+      // Animate sort indicator chevrons and sync aria-sort on column headers
       for btn in sortButtons {
         guard let btnColumnID = btn.getAttribute(data("column-id")) else { continue }
         let isActive = stringEquals(btnColumnID, columnID)
+        btn.closest("th")?.setAttribute("aria-sort", isActive ? (isAscending ? "ascending" : "descending") : "none")
 
         let icon = btn.querySelector(".table-sort-icon")
         guard let icon = icon else { continue }
@@ -2497,10 +2530,34 @@ public struct TableView: HTMLContent {
 
       currentPage = page
 
-      // Sync all pagination inputs
+      // Sync all pagination inputs and button disabled states
       for pageInput in paginationPageInputs {
         if let input = pageInput as? HTML.HTMLInputElement {
           input.value = intToString(page)
+        }
+      }
+      let prevDisabled = page <= 1
+      let nextDisabled = page >= maxPage
+      for btn in paginationPrevBtns {
+        if prevDisabled {
+          btn.setAttribute(.disabled, "")
+          btn.setAttribute(.ariaDisabled, true)
+          btn.classList.add("pagination-disabled")
+        } else {
+          btn.removeAttribute(.disabled)
+          btn.removeAttribute(.ariaDisabled)
+          btn.classList.remove("pagination-disabled")
+        }
+      }
+      for btn in paginationNextBtns {
+        if nextDisabled {
+          btn.setAttribute(.disabled, "")
+          btn.setAttribute(.ariaDisabled, true)
+          btn.classList.add("pagination-disabled")
+        } else {
+          btn.removeAttribute(.disabled)
+          btn.removeAttribute(.ariaDisabled)
+          btn.classList.remove("pagination-disabled")
         }
       }
 

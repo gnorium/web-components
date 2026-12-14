@@ -114,6 +114,24 @@
     private var menuItems: [DOM.Element] = []
     private var isOpen: Bool = false
     private var currentFocusIndex: Int = -1
+    private var blurTimer: Int32 = 0
+
+    var isConnected: Bool { lookup.isConnected }
+
+    private nonisolated(unsafe) static var openLookups: [LookupInstance] = []
+    private nonisolated(unsafe) static var listeningOutside = false
+
+    private static func listenOutside() {
+      guard !listeningOutside else { return }
+      listeningOutside = true
+      _ = document.addEventListener(.mousedown) { event in
+        guard let target = event.target else { return }
+        openLookups.removeAll { !$0.lookup.isConnected }
+        for instance in openLookups where instance.isOpen && !instance.lookup.contains(target) {
+          instance.closeMenu()
+        }
+      }
+    }
 
     init(lookup: DOM.Element) {
       self.lookup = lookup
@@ -136,13 +154,26 @@
         self.openMenu()
       }
 
-      // Input blur - close menu (delayed to allow item selection)
+      // Keep focus on the input while pressing a menu option so slow clicks
+      // never lose the menu before click fires; close on real focusout leaving
+      // the lookup or outside mousedown.
+      if let menu {
+        _ = menu.addEventListener(.mousedown) { event in
+          event.preventDefault()
+        }
+      }
       _ = input.addEventListener(.blur) { [self] _ in
-        // Delay to allow click on menu item
-        _ = setTimeout(100) {
+        if self.blurTimer != 0 {
+          clearTimeout(self.blurTimer)
+          self.blurTimer = 0
+        }
+        self.blurTimer = setTimeout(0) { [self] in
+          self.blurTimer = 0
+          if let active = document.activeElement, self.lookup.contains(active) { return }
           self.closeMenu()
         }
       }
+      Self.listenOutside()
 
       // Input typing
       _ = input.addEventListener(.input) { [self] (event: Event) in
@@ -175,20 +206,34 @@
     }
 
     private func openMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.setAttribute(data("expanded"), true)
       isOpen = true
+      if !Self.openLookups.contains(where: { $0 === self }) {
+        Self.openLookups.append(self)
+      }
     }
 
     private func closeMenu() {
+      if blurTimer != 0 {
+        clearTimeout(blurTimer)
+        blurTimer = 0
+      }
       menu?.setAttribute(data("expanded"), false)
       isOpen = false
       currentFocusIndex = -1
+      Self.openLookups.removeAll { $0 === self }
     }
 
     private func selectMenuItem(_ item: DOM.Element) {
-      guard let ariaDisabled = item.getAttribute("aria-disabled"),
-        !stringEquals(ariaDisabled, "true")
-      else { return }
+      if let ariaDisabled = item.getAttribute("aria-disabled"),
+        stringEquals(ariaDisabled, "true")
+      {
+        return
+      }
 
       guard let value = item.getAttribute("data-value") else { return }
 
@@ -219,6 +264,8 @@
         }
       } else if stringEquals(key, "Escape") {
         if isOpen {
+          event.preventDefault()
+          event.stopPropagation()
           closeMenu()
         }
       } else if stringEquals(key, "Enter") {
@@ -240,6 +287,8 @@
       } else if stringEquals(key, "End") {
         focusLastItem()
       } else if stringEquals(key, "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
         closeMenu()
         input?.focus()
       } else if stringEquals(key, "Enter") {
@@ -285,13 +334,20 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".lookup-view") != nil else { return }
-      instance = LookupHydration()
+      if let instance {
+        instance.hydrateAllLookups()
+      } else {
+        instance = LookupHydration()
+      }
     }
 
     private func hydrateAllLookups() {
+      instances.removeAll { !$0.isConnected }
       let allLookups = document.querySelectorAll(".lookup-view")
 
       for lookup in allLookups {
+        guard !lookup.hasAttribute("data-lookup-hydrated") else { continue }
+        lookup.setAttribute(data("lookup-hydrated"), "true")
         let instance = LookupInstance(lookup: lookup)
         instances.append(instance)
       }

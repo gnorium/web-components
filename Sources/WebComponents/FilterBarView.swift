@@ -336,7 +336,7 @@
           label: "",
           options: options.map { DropdownView.DropdownOption(value: $0.value, display: $0.label) },
           placeholder: label,
-          selectedValue: value.isEmpty ? nil : value,
+          selectedValue: stringIsEmpty(value) ? nil : value,
           class: "filter-bar-value-select",
           fullWidth: true
         )
@@ -687,7 +687,7 @@
           name: fieldName,
           options: options,
           placeholder: entry.label,
-          selectedValue: value.isEmpty ? nil : value,
+          selectedValue: stringIsEmpty(value) ? nil : value,
           class: "filter-bar-value-select",
           fullWidth: true,
           hydrator: dropdownHydration

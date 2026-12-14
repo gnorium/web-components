@@ -567,7 +567,7 @@
         }
         return
       }
-      let target = q.isEmpty
+      let target = stringIsEmpty(q)
         ? resultUrlBase
         : stringJoin([resultUrlBase, "?", searchField, "=", encodeURIComponent(q)], separator: "")
       if LinkView.isSafeURL(target) {
@@ -580,7 +580,7 @@
       fetchSequence += 1
       let asked = fetchSequence
       let query = (input as? HTML.HTMLInputElement)?.value ?? ""
-      guard !query.isEmpty else {
+      guard !stringIsEmpty(query) else {
         results = []
         isOpen = false
         activeIndex = -1
@@ -721,7 +721,7 @@
         // Handle string ID to Int conversion safely, or default to 0 if alphanumeric
         let id = parseInt(idStr) ?? 0
 
-        if !text.isEmpty {
+        if !stringIsEmpty(text) {
           results.append(
             SearchBarSuggestedLemma(
               id: id,

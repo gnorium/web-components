@@ -2095,6 +2095,7 @@ public enum OutlineNumberAdvance {
       _ = toolbar.addEventListener(.keydown) { [self] event in
         guard stringEquals(event.key, "Escape"), let item = self.held else { return }
         event.preventDefault()
+        event.stopPropagation()
         self.drop()
         self.handle(of: item)?.focus()
       }
@@ -2428,7 +2429,10 @@ public enum OutlineNumberAdvance {
       copy.setAttribute(data("outline-state"), "none")
       // Its heading alone: no body, and nothing the page reads by id or
       // name twice.
-      for clip in copy.querySelectorAll(".accordion-content-clip") { clip.parentElement?.removeChild(clip) }
+      for clip in copy.querySelectorAll(".accordion-content-clip") {
+        clip.parentElement?.removeChild(clip)
+        clip.forgetIfDetached()
+      }
       for named in copy.querySelectorAll("[id]") { named.removeAttribute("id") }
       for named in copy.querySelectorAll("[name]") { named.removeAttribute("name") }
       list.appendChild(copy)
@@ -2584,10 +2588,9 @@ public enum OutlineNumberAdvance {
       preview.setStyleProperty("inset-inline-start", stringJoin([intToString(Int(start)), "px"], separator: ""))
     }
 
-    /// Whether the outline's lines run right to left: the nearest `dir` says.
+    /// Whether the outline's lines run right to left: computed `direction` handles `dir="auto"` and case.
     private var isRightToLeft: Bool {
-      guard let scope = root.closest("[dir]") else { return false }
-      return stringEquals(scope.getAttribute("dir") ?? "", "rtl")
+      stringEquals(window.getComputedStyle(root).getPropertyValue("direction"), "rtl")
     }
 
     private func pressEnd(_ item: DOM.Element) {

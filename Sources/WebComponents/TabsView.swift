@@ -524,7 +524,7 @@
         })
       else { return }
 
-      let isRTL = stringEquals(tabsElement.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
+      let isRTL = stringEquals(window.getComputedStyle(tabsElement).getPropertyValue("direction"), "rtl")
       var targetIndex: Int?
 
       if stringEquals(key, "ArrowLeft") || stringEquals(key, "Left") {
@@ -575,7 +575,8 @@
 
     private func scrollTabs(direction: Int) {
       guard let list = tabsList else { return }
-      let scrollAmount = 200.0 * Double(direction)
+      let isRTL = stringEquals(window.getComputedStyle(list).getPropertyValue("direction"), "rtl")
+      let scrollAmount = (isRTL ? -200.0 : 200.0) * Double(direction)
       list.scrollBy(x: scrollAmount, y: 0)
     }
 

@@ -64,8 +64,12 @@
             selector("&") {
               style
             }
-            selector("&[data-typewriter-ready='false']") {
+            selector("[data-js] &[data-typewriter-ready='false']") {
               visibility(.hidden)
+              animation("typewriter-unblock 0s linear 3s 1 forwards")
+            }
+            keyframes("typewriter-unblock") {
+              to { visibility(.visible) }
             }
             child(".typewriter-caret") {
               color(colorBlue)
@@ -90,8 +94,12 @@
             selector("&") {
               style
             }
-            selector("&[data-typewriter-ready='false']") {
+            selector("[data-js] &[data-typewriter-ready='false']") {
               visibility(.hidden)
+              animation("typewriter-unblock 0s linear 3s 1 forwards")
+            }
+            keyframes("typewriter-unblock") {
+              to { visibility(.visible) }
             }
             child(".typewriter-caret") {
               color(colorBlue)
@@ -116,8 +124,12 @@
             selector("&") {
               style
             }
-            selector("&[data-typewriter-ready='false']") {
+            selector("[data-js] &[data-typewriter-ready='false']") {
               visibility(.hidden)
+              animation("typewriter-unblock 0s linear 3s 1 forwards")
+            }
+            keyframes("typewriter-unblock") {
+              to { visibility(.visible) }
             }
             child(".typewriter-caret") {
               color(colorBlue)
@@ -142,8 +154,12 @@
             selector("&") {
               style
             }
-            selector("&[data-typewriter-ready='false']") {
+            selector("[data-js] &[data-typewriter-ready='false']") {
               visibility(.hidden)
+              animation("typewriter-unblock 0s linear 3s 1 forwards")
+            }
+            keyframes("typewriter-unblock") {
+              to { visibility(.visible) }
             }
             child(".typewriter-caret") {
               color(colorBlue)
@@ -168,8 +184,12 @@
             selector("&") {
               style
             }
-            selector("&[data-typewriter-ready='false']") {
+            selector("[data-js] &[data-typewriter-ready='false']") {
               visibility(.hidden)
+              animation("typewriter-unblock 0s linear 3s 1 forwards")
+            }
+            keyframes("typewriter-unblock") {
+              to { visibility(.visible) }
             }
             child(".typewriter-caret") {
               color(colorBlue)
@@ -266,6 +286,10 @@
       let persistCaret = stringEquals(persistRaw, "true")
 
       element.setAttribute(data("typewriter-ready"), true)
+      if window.matchMedia("(prefers-reduced-motion: reduce)") {
+        element.textContent = phrases[0]
+        return
+      }
       element.textContent = ""
 
       let typingSpan = document.createElement("span")

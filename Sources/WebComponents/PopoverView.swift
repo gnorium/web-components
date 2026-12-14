@@ -404,12 +404,9 @@ public struct PopoverView: HTMLContent {
         }
       }
 
-      // Keyboard navigation & focus trap
+      // Keyboard dismissal (non-modal popovers do not trap Tab)
       _ = popover.addEventListener(.keydown) { [self] (event: Event) in
         self.handleKeydown(event)
-        if stringEquals(event.key, "Tab") {
-          self.handleTabKey(event)
-        }
       }
     }
 
@@ -421,6 +418,7 @@ public struct PopoverView: HTMLContent {
 
     func handleDocumentEscape(_ event: Event) {
       if isOpen && stringEquals(event.key, "Escape") {
+        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
         event.preventDefault()
         event.stopPropagation()
         closePopover(restoreFocus: true)
@@ -519,19 +517,31 @@ public struct PopoverView: HTMLContent {
       }
     }
 
+    private func pruneDisconnected() {
+      var live: [PopoverInstance] = []
+      for item in instances {
+        if item.popover.isConnected {
+          live.append(item)
+        } else {
+          item.popover.forgetIfDetached()
+        }
+      }
+      instances = live
+    }
+
     private func installSharedDocumentListener() {
       guard !Self.documentClickListening else { return }
       Self.documentClickListening = true
       _ = document.addEventListener(.click) { (event: Event) in
         guard let hydration = PopoverHydration.instance, let target = event.target else { return }
-        hydration.instances.removeAll { !$0.popover.isConnected }
+        hydration.pruneDisconnected()
         for popoverInstance in hydration.instances {
           popoverInstance.handleOutsideClick(target)
         }
       }
       _ = document.addEventListener(.keydown) { (event: Event) in
         guard stringEquals(event.key, "Escape"), let hydration = PopoverHydration.instance else { return }
-        hydration.instances.removeAll { !$0.popover.isConnected }
+        hydration.pruneDisconnected()
         for popoverInstance in hydration.instances {
           popoverInstance.handleDocumentEscape(event)
         }
@@ -539,7 +549,7 @@ public struct PopoverView: HTMLContent {
     }
 
     private func hydrateAllPopovers() {
-      instances.removeAll { !$0.popover.isConnected }
+      pruneDisconnected()
       let allPopovers = document.querySelectorAll(".popover-view:not([data-popover-managed='true'])")
 
       for popover in allPopovers {
