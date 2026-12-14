@@ -753,19 +753,23 @@
       // property. A forced layout alone can still be coalesced into the
       // insertion frame, especially on WebKit.
       _ = window.requestAnimationFrame {
+        guard !stringEquals(alertEl.getAttribute(data("dismissing")) ?? "", "true"), alertEl.isConnected else { return }
         // A second frame gives Safari a committed collapsed frame before the
         // transition starts, rather than coalescing both states on insertion.
         _ = window.requestAnimationFrame {
+          guard !stringEquals(alertEl.getAttribute(data("dismissing")) ?? "", "true"), alertEl.isConnected else { return }
           alertEl.style.setProperty("height", "\(finishedHeight)px")
           motionContent.style.setProperty("padding-block", finishedPadding)
           // A keyframe gives WebKit a concrete transparent first frame. Its
           // transition path can otherwise coalesce with the parent becoming
           // visible and paint this panel at full opacity.
           _ = window.requestAnimationFrame {
+            guard !stringEquals(alertEl.getAttribute(data("dismissing")) ?? "", "true"), alertEl.isConnected else { return }
             motionContent.classList.add("alert-motion-content-entering")
           }
 
           _ = setTimeout(motionDuration + 50) {
+            guard !stringEquals(alertEl.getAttribute(data("dismissing")) ?? "", "true"), alertEl.isConnected else { return }
             // Restore the final minimum before releasing the explicit height;
             // both are the same measured endpoint, so this is not a new frame.
             alertEl.style.setProperty("min-height", finishedMinHeight)

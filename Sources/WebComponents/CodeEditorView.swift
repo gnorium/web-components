@@ -810,10 +810,14 @@
         }
         return Int(Double(total) * (clamped - rect.top) / rect.height)
       }
-      let top = unit(at: 0)
-      let bottom = unit(at: height - 1)
-      let span = bottom - top
-      return max(0, top - span)..<min(total, bottom + span)
+      let rawTop = min(max(unit(at: 0), 0), total)
+      let rawBottom = min(max(unit(at: height - 1), 0), total)
+      let lo = min(rawTop, rawBottom)
+      let hi = max(rawTop, rawBottom)
+      let span = hi - lo
+      let start = max(0, lo - span)
+      let end = min(total, hi + span)
+      return start <= end ? start..<end : 0..<total
     }
 
     /// A stretch's range over its text nodes.

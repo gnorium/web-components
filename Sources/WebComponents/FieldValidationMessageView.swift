@@ -214,7 +214,10 @@ public struct ConstraintMessages: Sendable {
     /// says: the one its `form` attribute names, else the one it stands in.
     public static func owner(of element: DOM.Element) -> DOM.Element? {
       if let named = element.getAttribute("form"), !stringIsEmpty(named) {
-        return document.querySelector(stringJoin(["[id='", named, "']"], separator: ""))
+        guard let candidate = document.getElementById(named), stringEquals(candidate.tagName, "FORM") else {
+          return nil
+        }
+        return candidate
       }
       return element.closest("form")
     }

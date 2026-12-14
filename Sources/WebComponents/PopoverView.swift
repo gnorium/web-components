@@ -422,6 +422,7 @@ public struct PopoverView: HTMLContent {
     func handleDocumentEscape(_ event: Event) {
       if isOpen && stringEquals(event.key, "Escape") {
         event.preventDefault()
+        event.stopPropagation()
         closePopover(restoreFocus: true)
       }
     }

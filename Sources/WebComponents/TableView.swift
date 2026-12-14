@@ -1457,6 +1457,7 @@ public struct TableView: HTMLContent {
 
     private var table: DOM.Element
     public var isAttached: Bool { document.body.contains(table) }
+    func matches(_ element: DOM.Element) -> Bool { table.id == element.id }
     private var wrapper: DOM.Element
     private var tableTable: DOM.Element
     private var selectAllCheckbox: DOM.Element?
@@ -1699,17 +1700,7 @@ public struct TableView: HTMLContent {
 
       fitHeaderLabels()
       bindEvents()
-      // Values too long for their columns fade out at their ends, and expand
-      // on a tap on a phone. The table's own cells are marked as it draws
-      // them; a cell a page built itself (a `td` of its own) is marked here.
-      let pageCells = table.querySelectorAll(
-        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), "
-          + ".table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
-      for box in pageCells {
-        _ = box.setAttribute(data("edge-fade-view"), "expand")
-      }
-      EdgeFadeViewHydration.scheduleRefresh()
-      TableInstance.updateZebraStriping(for: table)
+      refreshRows()
 
       let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
       if !isServerPaginated {
@@ -1740,34 +1731,6 @@ public struct TableView: HTMLContent {
         if let selectAll = selectAllCheckbox {
           _ = selectAll.addEventListener(.change) { [self] _ in
             self.toggleSelectAll()
-          }
-        }
-      }
-
-      // Row inputs (checkboxes or radios)
-      for input in rowInputs {
-        _ = input.addEventListener(.change) { [self] _ in
-          self.updateRowSelection()
-        }
-      }
-
-      // Group header expand/collapse—ONLY chevron is clickable
-      for header in groupHeaders {
-        if let chevron = header.querySelector(".animated-right-down-chevron-view") {
-          _ = chevron.addEventListener(.click) { [self] _ in
-            self.toggleGroup(header)
-          }
-        }
-      }
-
-      // Nested sub-row group expand/collapse—ONLY chevron is clickable
-      let subrowToggleRows = Array(table.querySelectorAll(".table-tbody tr:has(.lemma-history-toggle), .table-tbody tr:has(.table-subrow-toggle)"))
-      for row in subrowToggleRows {
-        if let toggle = row.querySelector(".lemma-history-toggle") ?? row.querySelector(".table-subrow-toggle") {
-          _ = toggle.addEventListener(.click) { [self] _ in
-            if let parentID = row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id") {
-              self.toggleSubrowGroup(row, parentID: parentID)
-            }
           }
         }
       }
@@ -1848,12 +1811,53 @@ public struct TableView: HTMLContent {
           }
         }
       }
+    }
 
-      // Row link navigation—click anywhere on row to navigate
+    /// Binds newly inserted body rows (e.g. after a live-region SSE morph),
+    /// refreshes cell edge-fades, and reapplies zebra striping idempotently.
+    func refreshRows() {
+      rowInputs = Array(table.querySelectorAll("[id^='row-']"))
+      for input in rowInputs {
+        guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
+        input.setAttribute(data("table-row-bound"), "true")
+        _ = input.addEventListener(.change) { [self] _ in
+          self.updateRowSelection()
+        }
+      }
+
+      groupHeaders = Array(table.querySelectorAll(".table-group-header"))
+      for header in groupHeaders {
+        if let chevron = header.querySelector(".animated-right-down-chevron-view"),
+          !stringEquals(chevron.getAttribute(data("table-row-bound")) ?? "", "true")
+        {
+          chevron.setAttribute(data("table-row-bound"), "true")
+          _ = chevron.addEventListener(.click) { [self] _ in
+            self.toggleGroup(header)
+          }
+        }
+      }
+
+      let subrowToggleRows = Array(
+        table.querySelectorAll(".table-tbody tr:has(.lemma-history-toggle), .table-tbody tr:has(.table-subrow-toggle)"))
+      for row in subrowToggleRows {
+        if let toggle = row.querySelector(".lemma-history-toggle") ?? row.querySelector(".table-subrow-toggle"),
+          !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
+        {
+          toggle.setAttribute(data("table-row-bound"), "true")
+          _ = toggle.addEventListener(.click) { [self] _ in
+            if let parentID = row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id") {
+              self.toggleSubrowGroup(row, parentID: parentID)
+            }
+          }
+        }
+      }
+
       let linkRows = table.querySelectorAll("tr[data-url]:not([data-url=''])")
       for row in linkRows {
+        guard !stringEquals(row.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
+        row.setAttribute(data("table-row-bound"), "true")
         _ = row.addEventListener(.click) { (event: Event) in
-          // Skip if click originated on or inside an interactive element
+          if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 { return }
           if let target = event.target,
             target.closest(
               "a, button, input, label, select, textarea, .table-selection-container, .animated-right-down-chevron-view, .animated-chevron-container"
@@ -1865,6 +1869,16 @@ public struct TableView: HTMLContent {
           location.href = url
         }
       }
+
+      AnimatedUpDownChevronFactory.hydrateAll(in: table)
+      let pageCells = table.querySelectorAll(
+        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), "
+          + ".table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
+      for box in pageCells {
+        _ = box.setAttribute(data("edge-fade-view"), "expand")
+      }
+      EdgeFadeViewHydration.scheduleRefresh()
+      TableInstance.updateZebraStriping(for: table)
     }
 
     private func initResize(_ event: Event, resizer: DOM.Element) {
@@ -2304,9 +2318,15 @@ public struct TableView: HTMLContent {
       let keyA = sortKey(a, column: column)
       let keyB = sortKey(b, column: column)
       if keyA.valued != keyB.valued { return keyA.valued }
+      let numA = parseInt(keyA.text)
+      let numB = parseInt(keyB.text)
       let cmp: Int
-      if let numA = parseInt(keyA.text), let numB = parseInt(keyB.text) {
-        cmp = numA < numB ? -1 : (numA > numB ? 1 : 0)
+      if let a = numA, let b = numB {
+        cmp = a < b ? -1 : (a > b ? 1 : 0)
+      } else if numA != nil {
+        cmp = -1
+      } else if numB != nil {
+        cmp = 1
       } else {
         cmp = stringCompare(keyA.text, keyB.text)
       }
@@ -2616,7 +2636,12 @@ public struct TableView: HTMLContent {
     private func hydrate(in root: DOM.Element) {
       instances.removeAll { !$0.isAttached }
       for table in root.querySelectorAll(".table-view") {
-        if stringEquals(table.getAttribute(data("table-hydrated")) ?? "", "true") { continue }
+        if stringEquals(table.getAttribute(data("table-hydrated")) ?? "", "true") {
+          for existing in instances where existing.matches(table) {
+            existing.refreshRows()
+          }
+          continue
+        }
         instances.append(TableInstance(table: table))
         table.setAttribute(data("table-hydrated"), "true")
       }

@@ -382,6 +382,7 @@
       let key = event.key
       if stringEquals(key, "Escape") {
         event.preventDefault()
+        event.stopPropagation()
         close(fromKeyboard: true)
       } else if stringEquals(key, "Tab") {
         // A popover holds nothing modal: Tab moves on.

@@ -609,8 +609,8 @@
       document.addEventListener(.keydown) { [self] event in
         let key = event.key
         
-        // Open menu with '/' shortcut
-        if stringEquals(key, "/") && !self.isMenuOpen {
+        // Open menu with unmodified '/' shortcut
+        if stringEquals(key, "/") && !self.isMenuOpen && !event.metaKey && !event.ctrlKey && !event.altKey {
           if !KeyboardShortcuts.isEditable(event.target)
             && !KeyboardShortcuts.isEditable(document.activeElement)
           {
@@ -619,7 +619,9 @@
           }
         }
 
-        if stringEquals(key, "Escape") || stringEquals(key, "Esc") {
+        if self.isMenuOpen && (stringEquals(key, "Escape") || stringEquals(key, "Esc")) {
+          event.preventDefault()
+          event.stopPropagation()
           self.closeMenu()
         }
       }

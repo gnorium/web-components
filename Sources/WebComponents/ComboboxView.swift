@@ -806,7 +806,7 @@ public struct ComboboxView: HTMLContent {
     /// wait or failure (`OptionsStatusView`); nothing when it has none of
     /// them to show.
     private func reveal() {
-      guard visibleCount() > 0 || searchBusy || searchFailed else { return }
+      guard visibleCount() > 0 || resultNote != nil || searchBusy || searchFailed else { return }
       pressed = ""
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }

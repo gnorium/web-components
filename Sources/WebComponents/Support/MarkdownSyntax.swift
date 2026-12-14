@@ -258,7 +258,8 @@ public enum MarkdownSyntax {
       // A line's start, the state the read began in: nothing before it
       // reads otherwise for what follows (emphasis is the line's own).
       if fence == nil { clean.append(index) }
-      let end = lineEnd(index)
+      let rawEnd = lineEnd(index)
+      let end = (rawEnd > index && text[rawEnd - 1] == 0x0D) ? rawEnd - 1 : rawEnd
       var cursor = index
       var indent = 0
       while cursor < end, text[cursor] == 0x20, indent < 3 {
@@ -283,7 +284,7 @@ public enum MarkdownSyntax {
         } else if open.language == nil {
           add(.cdata, index, end)
         }
-        index = end + 1
+        index = rawEnd + 1
         continue
       }
 
@@ -303,8 +304,8 @@ public enum MarkdownSyntax {
             language = .json
           }
           add(.cdata, index, end)
-          fence = (byte, markEnd - cursor, language, min(end + 1, text.count))
-          index = end + 1
+          fence = (byte, markEnd - cursor, language, min(rawEnd + 1, text.count))
+          index = rawEnd + 1
           continue
         }
       }
@@ -313,7 +314,7 @@ public enum MarkdownSyntax {
         let marks = run(of: 0x23, from: cursor, to: end)
         if marks - cursor <= 6, marks == end || isSpace(text[marks]) {
           add(.name, cursor, end)
-          index = end + 1
+          index = rawEnd + 1
           continue
         }
       }
@@ -327,7 +328,7 @@ public enum MarkdownSyntax {
         }
         if count >= 3, rest == end {
           add(.entity, cursor, end)
-          index = end + 1
+          index = rawEnd + 1
           continue
         }
       }
@@ -357,12 +358,14 @@ public enum MarkdownSyntax {
       // A comment that ran past its line resumes the read where it ended,
       // mid-line: that line's rest is text.
       var stop = end
+      var rawStop = rawEnd
       var resume = inline(cursor, end)
       while resume > stop {
-        stop = lineEnd(resume)
+        rawStop = lineEnd(resume)
+        stop = (rawStop > resume && text[rawStop - 1] == 0x0D) ? rawStop - 1 : rawStop
         resume = inline(resume, stop)
       }
-      index = stop + 1
+      index = rawStop + 1
     }
     if index == text.count, fence == nil { clean.append(index) }
     if let open = fence, let language = open.language, open.content < text.count {

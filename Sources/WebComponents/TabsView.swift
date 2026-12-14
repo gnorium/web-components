@@ -380,7 +380,7 @@
       var queryTab: String? = nil
       for pair in stringSplit(stringRemovePrefix(location.search, "?"), separator: "&") {
         if stringStartsWith(pair, key) {
-          queryTab = stringRemovePrefix(pair, key)
+          queryTab = decodeURIComponent(stringRemovePrefix(pair, key))
         }
       }
 
@@ -410,18 +410,19 @@
         // value baked in, so following it writes that value back as the
         // sibling's preference and quietly discards the one it had saved.
         // Restoring touches this set's own parameter and nothing else.
+        let encodedSaved = encodeURIComponent(saved)
         var pairs: [String] = []
         var replaced = false
         for pair in stringSplit(stringRemovePrefix(location.search, "?"), separator: "&") {
           if stringIsEmpty(pair) { continue }
           if stringStartsWith(pair, key) {
-            pairs.append("\(key)\(saved)")
+            pairs.append(stringJoin([key, encodedSaved], separator: ""))
             replaced = true
           } else {
             pairs.append(pair)
           }
         }
-        if !replaced { pairs.append("\(key)\(saved)") }
+        if !replaced { pairs.append(stringJoin([key, encodedSaved], separator: "")) }
 
         let hash = location.hash
         location.href = stringJoin([location.pathname, "?", stringJoin(pairs, separator: "&"), hash], separator: "")
@@ -431,7 +432,12 @@
 
     private func bindEvents() {
       for button in tabButtons {
-        _ = button.addEventListener(.click) { [self, button] _ in
+        _ = button.addEventListener(.click) { [self, button] (event: Event) in
+          if let href = button.getAttribute(.href), !stringIsEmpty(href) {
+            if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 {
+              return
+            }
+          }
           guard let tabName = button.getAttribute(data("tab-name")) else { return }
           self.selectTab(tabName, setFocus: false)
         }

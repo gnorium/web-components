@@ -76,18 +76,37 @@
         let method = form.getAttribute("method") ?? "get"
         if stringEquals(method, "post") || stringEquals(method, "POST") { return }
         event.preventDefault()
-        let action = form.getAttribute("action") ?? Self.base(of: host)
+        let rawAction = form.getAttribute("action") ?? Self.base(of: host)
+        let hashSplit = stringSplit(rawAction, separator: "#")
+        let actionNoHash = hashSplit.isEmpty ? rawAction : hashSplit[0]
+        let hashPart = hashSplit.count > 1 ? stringJoin(["#", hashSplit[1]], separator: "") : ""
         let query = FormData(form).toString()
-        let sep = stringContains(action, "?") ? "&" : "?"
-        Self.load(host, url: stringIsEmpty(query) ? action : stringJoin([action, sep, query], separator: ""))
+        let sep = stringContains(actionNoHash, "?") ? "&" : "?"
+        let targetURL = stringIsEmpty(query)
+          ? rawAction
+          : stringJoin([actionNoHash, sep, query, hashPart], separator: "")
+        Self.load(host, url: targetURL)
       }
       _ = host.addEventListener(.click) { (event: Event) in
+        if event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 {
+          return
+        }
         guard let link = event.target?.closest("a"), let href = link.getAttribute("href") else { return }
+        if link.hasAttribute("download") { return }
+        if let target = link.getAttribute("target"), !stringIsEmpty(target), !stringEquals(target, "_self") { return }
         let base = Self.base(of: host)
-        guard !stringIsEmpty(base), stringStartsWith(href, base) else { return }
+        guard !stringIsEmpty(base), Self.matchesBase(href: href, base: base) else { return }
         event.preventDefault()
         Self.load(host, url: href)
       }
+    }
+
+    private static func matchesBase(href: String, base: String) -> Bool {
+      if stringEquals(href, base) { return true }
+      if stringEndsWith(base, "/") { return stringStartsWith(href, base) }
+      return stringStartsWith(href, stringJoin([base, "/"], separator: ""))
+        || stringStartsWith(href, stringJoin([base, "?"], separator: ""))
+        || stringStartsWith(href, stringJoin([base, "#"], separator: ""))
     }
 
     /// The address the list it holds names as its own.
