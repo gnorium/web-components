@@ -414,6 +414,7 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     /// them follows it. Closed, only the fade opens such a box; open, all of
     /// the link is in sight, and a click anywhere off the box folds it.
     static func click(_ event: Event) {
+      if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 { return }
       if let selection = window.getSelection(), !selection.isCollapsed { return }
       let target = event.target
       let box = target?.closest("[data-edge-fade-view='expand'][data-edge-fade-expanded]")

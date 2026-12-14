@@ -101,8 +101,8 @@ public struct TableView: HTMLContent {
     var fittedHeaderWidth: Int? {
       let labelFloor = label.unicodeScalars.count * 8 + 24
       if fitsHeader { return labelFloor }
-      guard let width, width.value.hasSuffix("px"),
-        let requested = Int(width.value.dropLast(2))
+      guard let width, stringEndsWith(width.value, "px"),
+        let requested = parseInt(stringRemoveSuffix(width.value, "px"))
       else { return nil }
       return max(requested, labelFloor)
     }
@@ -1946,7 +1946,8 @@ public struct TableView: HTMLContent {
     private func onResize(_ event: Event) {
       guard let th = targetTh else { return }
       let mouseEvent = MouseEvent(event)
-      let delta = mouseEvent.clientX - startX
+      let isRTL = stringEquals(window.getComputedStyle(th).getPropertyValue("direction"), "rtl")
+      let delta = isRTL ? (startX - mouseEvent.clientX) : (mouseEvent.clientX - startX)
       hasDragged = true
       let newWidth = max(dragFloor, startWidth + delta)
       tableTable.setAttribute(data("manually-resized"), "true")

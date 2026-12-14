@@ -73,10 +73,11 @@
       host.dataset["fragmentBound"] = "true"
       _ = host.addEventListener(.submit) { (event: Event) in
         guard let form = event.target?.closest("form") else { return }
-        let method = form.getAttribute("method") ?? "get"
-        if stringEquals(method, "post") || stringEquals(method, "POST") { return }
+        let method = stringTrim(stringLowercased(form.getAttribute("method") ?? ""))
+        if !stringIsEmpty(method) && !stringEquals(method, "get") { return }
         event.preventDefault()
-        let rawAction = form.getAttribute("action") ?? Self.base(of: host)
+        let attrAction = form.getAttribute("action") ?? ""
+        let rawAction = stringIsEmpty(attrAction) ? Self.base(of: host) : attrAction
         let hashSplit = stringSplit(rawAction, separator: "#")
         let actionNoHash = hashSplit.isEmpty ? rawAction : hashSplit[0]
         let hashPart = hashSplit.count > 1 ? stringJoin(["#", hashSplit[1]], separator: "") : ""

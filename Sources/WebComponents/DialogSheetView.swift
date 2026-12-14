@@ -381,6 +381,7 @@
       guard isOpen else { return }
       let key = event.key
       if stringEquals(key, "Escape") {
+        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
         event.preventDefault()
         event.stopPropagation()
         close(fromKeyboard: true)

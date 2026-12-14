@@ -610,7 +610,9 @@
         let key = event.key
         
         // Open menu with unmodified '/' shortcut
-        if stringEquals(key, "/") && !self.isMenuOpen && !event.metaKey && !event.ctrlKey && !event.altKey {
+        if stringEquals(key, "/") && !self.isMenuOpen && !event.defaultPrevented && !event.metaKey && !event.ctrlKey
+          && !event.altKey && document.querySelector("dialog[open]") == nil
+        {
           if !KeyboardShortcuts.isEditable(event.target)
             && !KeyboardShortcuts.isEditable(document.activeElement)
           {

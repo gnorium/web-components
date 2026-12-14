@@ -461,7 +461,9 @@ public struct PopoverView: HTMLContent {
 
     private func handleKeydown(_ event: Event) {
       if isOpen && stringEquals(event.key, "Escape") {
+        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
         event.preventDefault()
+        event.stopPropagation()
         closePopover(restoreFocus: true)
       }
     }

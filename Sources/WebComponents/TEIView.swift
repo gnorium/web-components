@@ -768,10 +768,17 @@ public enum TEISentenceSelection {
           return TEIMathView.Token(content: markedContent(runs, facsimileURL: facsimileURL, tabStop: tabStop))
         }
         var attributes: [(String, String)] = [
-          ("class", runs.first?.highlight == nil ? "tei-word" : "tei-word tei-highlight"), ("role", "button"),
-          ("tabindex", word == tabStop ? "0" : "-1"), ("aria-haspopup", "dialog"),
+          ("class", runs.first?.highlight == nil ? "tei-word" : "tei-word tei-highlight"),
           ("data-line", "\(word.line)"), ("data-word", "\(word.word)"),
         ]
+        if glossURL != nil {
+          attributes.append(("role", "button"))
+          attributes.append(("tabindex", word == tabStop ? "0" : "-1"))
+          attributes.append(("aria-haspopup", "dialog"))
+        }
+        if let sentence = sentences[word] { attributes.append(("data-sentence", "\(sentence)")) }
+        if let lemma = lemmas[word] { attributes.append(("data-lemma", lemma)) }
+        if let id = wordIDs[word] { attributes.append(("data-word-id", id)) }
         if let highlight = runs.first?.highlight { attributes.append(("data-highlight", highlight.rawValue)) }
         return TEIMathView.Token(attributes: attributes, content: [DOM.Text(runs.map(\.text).joined())])
       }.build()
