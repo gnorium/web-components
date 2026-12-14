@@ -598,6 +598,10 @@ public struct ComboboxView: HTMLContent {
       // listeners per option.
       _ = listbox.addEventListener(.mousedown) { [self] event in
         guard let option = event.target?.closest("[data-combobox-option='true']") else { return }
+        // Keep focus on the input so a scrollable ancestor (e.g. a modal
+        // dialog body) cannot steal focus and close the listbox on focusout
+        // before click fires.
+        event.preventDefault()
         self.pressed = option.getAttribute("id") ?? ""
       }
       _ = listbox.addEventListener(.click) { [self] event in

@@ -52,12 +52,16 @@ public enum DisabledRegion {
       element.setAttribute("data-region-inert", "")
     }
 
-    /// Every child of `container`, but its accordions' headers.
+    /// Every child of `container`, but its accordions' headers and any
+    /// inspection controls explicitly marked `data-disabled-region-allow="true"`
+    /// (such as read-only DAG triggers, step chips, and modal close buttons).
     private static func shut(childrenOf container: DOM.Element) {
       for child in container.querySelectorAll(":scope > *") {
-        if child.classList.contains("accordion-view") {
+        if stringEquals(child.getAttribute("data-disabled-region-allow") ?? "", "true") {
+          continue
+        } else if child.classList.contains("accordion-view") {
           shut(accordion: child)
-        } else if let _ = child.querySelector(".accordion-view") {
+        } else if child.querySelector(".accordion-view, [data-disabled-region-allow='true']") != nil {
           shut(childrenOf: child)
         } else {
           shut(child)

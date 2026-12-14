@@ -240,10 +240,10 @@
         selector("&") {
           display(.none)
           position(.fixed)
-          top(0)
+          top(px(96))
           insetInlineStart(0)
           width(perc(100))
-          height(dvh(100))
+          height(calc(dvh(100) - px(96)))
           overflow(.hidden)
           zIndex(zIndexOverlay)
           pointerEvents(.none)

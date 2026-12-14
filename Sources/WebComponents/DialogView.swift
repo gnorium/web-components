@@ -475,18 +475,32 @@
       for trigger in triggers {
         if stringEquals(trigger.dataset["dialogTriggerHydrated"] ?? "", "true") { continue }
         trigger.dataset["dialogTriggerHydrated"] = "true"
-        _ = trigger.addEventListener(.click) { [self] event in
-          // Find the closest element with the data attribute (in case click target is a child span/icon)
-          guard let targetElement = event.target?.closest("[data-dialog-trigger]"),
-            let dialogIDStr = targetElement.dataset["dialogTrigger"],
+        let openFrom: @Sendable (DOM.Element) -> Void = { [self] targetElement in
+          guard let dialogIDStr = targetElement.dataset["dialogTrigger"],
             !stringIsEmpty(dialogIDStr),
             let dialog = document.getElementById(dialogIDStr),
             let instance = self.instance(of: dialog)
           else {
             return
           }
-
           instance.open(opener: targetElement)
+        }
+        _ = trigger.addEventListener(.click) { event in
+          // A link inside a card trigger navigates to its target rather than
+          // opening the enclosing dialog.
+          if let link = event.target?.closest("a[href]"), link.id != trigger.id { return }
+          // Find the closest element with the data attribute (in case click target is a child span/icon)
+          guard let targetElement = event.target?.closest("[data-dialog-trigger]") else { return }
+          openFrom(targetElement)
+        }
+        if !stringEquals(trigger.tagName, "BUTTON") && !stringEquals(trigger.tagName, "A") {
+          _ = trigger.addEventListener(.keydown) { event in
+            guard event.target?.id == trigger.id else { return }
+            let key = event.key
+            guard stringEquals(key, "Enter") || stringEquals(key, " ") else { return }
+            event.preventDefault()
+            openFrom(trigger)
+          }
         }
       }
     }

@@ -30,10 +30,14 @@ public struct DropdownView: HTMLContent {
     /// 2026-11-02). The closed dropdown shows it the same way. Nil for an
     /// option with no number.
     public let number: String?
+    /// Extra `data-*` attributes attached to the rendered `.dropdown-option`
+    /// element (e.g. `("family-hue", "blue")` on language options).
+    public let data: [(String, String)]
 
     public init(
       value: String, context: String? = nil, display: String, altDisplay: String? = nil,
-      displayLower: String? = nil, depth: Int? = nil, number: String? = nil
+      displayLower: String? = nil, depth: Int? = nil, number: String? = nil,
+      data: [(String, String)] = []
     ) {
       self.value = value
       self.context = context
@@ -42,6 +46,7 @@ public struct DropdownView: HTMLContent {
       self.displayLower = displayLower
       self.depth = depth
       self.number = number
+      self.data = data
     }
   }
 
@@ -382,9 +387,9 @@ public struct DropdownView: HTMLContent {
 
           // Options list
           div {
-            options.map { option in
+            options.map { option -> DOM.Node in
               let isSelected = isChosen(option.value)
-              return div {
+              var item = div {
                 // Several may be chosen: each option's checkbox says whether
                 // it is, as a multiselect menu's item does (`MenuItemView`).
                 // The hover fill is the selected fill, so without it a
@@ -425,6 +430,10 @@ public struct DropdownView: HTMLContent {
               .data("stacked", optionLayout == .stacked)
               .data("hidden", false)
               .data("depth", option.depth.map { "\($0)" } ?? "")
+              for (attr, attrVal) in option.data {
+                item = item.data(attr, attrVal)
+              }
+              return item
             }
             if let note {
               div { note }
@@ -1335,10 +1344,18 @@ public struct DropdownView: HTMLContent {
       }
     }
 
-    /// Delegated click, hover and leave on an option list (the dropdown's own
-    /// or its search results list): 3 FFI listeners per list instead of 2 per
-    /// option.
+    /// Delegated mousedown, click, hover and leave on an option list (the
+    /// dropdown's own or its search results list): 4 FFI listeners per list
+    /// instead of per option. Preventing default on option mousedown keeps
+    /// focus inside the dropdown so a scrollable ancestor (such as a modal's
+    /// `.dialog-body`) does not steal focus and close the menu on `focusout`
+    /// before `click` fires.
     private func bindList(_ list: DOM.Element) {
+      _ = list.addEventListener(.mousedown) { event in
+        if event.target?.closest("[data-dropdown-option='true']") != nil {
+          event.preventDefault()
+        }
+      }
       _ = list.addEventListener(.click) { [self] event in
         guard let target = event.target, let option = target.closest("[data-dropdown-option='true']") else { return }
         self.selectOption(option)

@@ -36,6 +36,7 @@ public struct RecordLabelView: HTMLContent {
   let meta: [String]
   let url: String
   let `class`: String
+  let edgeFade: Bool
 
   /// A record among those listed together, as the clash rule reads it.
   public struct Entry: Sendable {
@@ -97,46 +98,54 @@ public struct RecordLabelView: HTMLContent {
     return out
   }
 
-  public init(context: String, text: String, meta: [String], url: String = "", class: String = "") {
+  public init(context: String, text: String, meta: [String], url: String = "", class: String = "", edgeFade: Bool = false) {
     self.context = context
     self.text = text
     self.meta = meta
     self.url = url
     self.`class` = `class`
+    self.edgeFade = edgeFade
   }
 
   /// One record alone (a gloss's title): its class, a meta row of one.
-  public init(context: String, text: String, meta: String, url: String = "", class: String = "") {
-    self.init(context: context, text: text, meta: [meta], url: url, class: `class`)
+  public init(context: String, text: String, meta: String, url: String = "", class: String = "", edgeFade: Bool = false) {
+    self.init(context: context, text: text, meta: [meta], url: url, class: `class`, edgeFade: edgeFade)
   }
 
   public func build() -> DOM.Node {
     span {
       if stringIsEmpty(url) {
-        span {
+        let titleNode = span {
           if stringIsEmpty(context) { text } else { BreadcrumbLabelView(context: context, text: text) }
         }
         .class("record-label-title")
+        if edgeFade { titleNode.data("edge-fade-view", "expand").data("edge-fade-own", true) } else { titleNode }
       } else {
-        LinkView(url: url, class: "record-label-title") {
+        let link = LinkView(url: url, class: edgeFade ? "" : "record-label-title") {
           if stringIsEmpty(context) { text } else { BreadcrumbLabelView(context: context, text: text) }
+        }
+        if edgeFade {
+          span { link }.class("record-label-title").data("edge-fade-view", "expand").data("edge-fade-own", true)
+        } else {
+          link
         }
       }
       // A path as the first row is: class › voice names › homograph number,
       // the same small chevron between them. None: no row (a quote's
       // gloss is headed by its words alone).
       if !meta.isEmpty {
-      span {
-        for (index, segment) in meta.enumerated() {
-          if index > 0 {
-            "\u{00A0}"
-            BreadcrumbSeparatorView()
-            " "
+        let metaNode = span {
+          for (index, segment) in meta.enumerated() {
+            if index > 0 {
+              "\u{00A0}"
+              BreadcrumbSeparatorView()
+              " "
+            }
+            segment
           }
-          segment
         }
-      }
-      .class("record-label-meta")
+        .class("record-label-meta")
+        if edgeFade { metaNode.data("edge-fade-view", "expand").data("edge-fade-own", true) } else { metaNode }
       }
     }
     .class(stringIsEmpty(`class`) ? "record-label-view" : "record-label-view \(`class`)")

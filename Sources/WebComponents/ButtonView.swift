@@ -736,22 +736,23 @@ public struct ButtonView: HTMLContent {
           // weight (a quiet or plain one's none, on the part's ground). The
           // mark weighs, as its weight and color do, over every enabled
           // color of a weight and a color.
-          selector("[data-disabled-region='true'] &[data-weight][data-color]") {
+          selector("[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true'])") {
             color(colorDisabled).important()
             cursor(cursorNotAllowed).important()
           }
           selector(
-            "[data-disabled-region='true'] &[data-weight][data-color] .button-icon", "[data-disabled-region='true'] &[data-weight][data-color] .button-label",
-            "[data-disabled-region='true'] &[data-weight][data-color] .icon-view"
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .button-icon",
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .button-label",
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .icon-view"
           ) {
             color(colorDisabled).important()
           }
-          selector("[data-disabled-region='true'] &[data-weight='quiet'][data-color], [data-disabled-region='true'] &[data-weight='plain'][data-color]") {
+          selector("[data-disabled-region='true'] &[data-weight='quiet'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='plain'][data-color]:not([data-disabled-region-allow='true'])") {
             backgroundColor(backgroundColorTransparent).important()
             borderColor(.transparent).important()
           }
           selector(
-            "[data-disabled-region='true'] &[data-weight='subtle'][data-color], [data-disabled-region='true'] &[data-weight='solid'][data-color], [data-disabled-region='true'] &[data-weight='static'][data-color]"
+            "[data-disabled-region='true'] &[data-weight='subtle'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='solid'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='static'][data-color]:not([data-disabled-region-allow='true'])"
           ) {
             backgroundColor(backgroundColorDisabled).important()
             borderColor(borderColorDisabled).important()
@@ -1621,22 +1622,23 @@ public struct ButtonView: HTMLContent {
           // weight (a quiet or plain one's none, on the part's ground). The
           // mark weighs, as its weight and color do, over every enabled
           // color of a weight and a color.
-          selector("[data-disabled-region='true'] &[data-weight][data-color]") {
+          selector("[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true'])") {
             color(colorDisabled).important()
             cursor(cursorNotAllowed).important()
           }
           selector(
-            "[data-disabled-region='true'] &[data-weight][data-color] .button-icon", "[data-disabled-region='true'] &[data-weight][data-color] .button-label",
-            "[data-disabled-region='true'] &[data-weight][data-color] .icon-view"
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .button-icon",
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .button-label",
+            "[data-disabled-region='true'] &[data-weight][data-color]:not([data-disabled-region-allow='true']) .icon-view"
           ) {
             color(colorDisabled).important()
           }
-          selector("[data-disabled-region='true'] &[data-weight='quiet'][data-color], [data-disabled-region='true'] &[data-weight='plain'][data-color]") {
+          selector("[data-disabled-region='true'] &[data-weight='quiet'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='plain'][data-color]:not([data-disabled-region-allow='true'])") {
             backgroundColor(backgroundColorTransparent).important()
             borderColor(.transparent).important()
           }
           selector(
-            "[data-disabled-region='true'] &[data-weight='subtle'][data-color], [data-disabled-region='true'] &[data-weight='solid'][data-color], [data-disabled-region='true'] &[data-weight='static'][data-color]"
+            "[data-disabled-region='true'] &[data-weight='subtle'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='solid'][data-color]:not([data-disabled-region-allow='true']), [data-disabled-region='true'] &[data-weight='static'][data-color]:not([data-disabled-region-allow='true'])"
           ) {
             backgroundColor(backgroundColorDisabled).important()
             borderColor(borderColorDisabled).important()

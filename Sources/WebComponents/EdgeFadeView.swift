@@ -424,8 +424,12 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       guard let box else { return }
       let expanded = isExpanded(box)
       // On a control (a link in the box, or the control the box is in), the
-      // tap is the control's; closed, a tap in the fade is the box's.
-      let onControl = target?.closest(controls) != nil
+      // tap is the control's; closed, a tap in the fade is the box's. A box
+      // opting into `data-edge-fade-own="true"` (an overflowing row inside a
+      // multi-row card button) claims clicks anywhere on its line to expand
+      // and fold itself, yielding only to a link inside it.
+      let ownLine = box.hasAttribute(data("edge-fade-own"))
+      let onControl = ownLine ? (target?.closest("a") != nil) : (target?.closest(controls) != nil)
       if onControl && (expanded || !inFade(box, event)) { return }
       // Neither the row's link nor the value's own is followed on a tap
       // that opens or folds the box.
