@@ -1281,8 +1281,14 @@ public enum TEISentenceSelection {
       case .gap(let reason):
         // A statement about the page, never a mark on it (user, repeated
         // 2026-10-30): the parse shows only what the page bears, so a gap of
-        // any reason draws nothing. Its reason stays in the TEI and here.
-        return span {}.class("tei-line tei-line-gap").ariaHidden(true).data("reason", reason).build()
+        // any reason draws nothing. Its reason stays in the TEI and here;
+        // a gap-only line also carries its scan zone so the structure overlay
+        // skips its scan row instead of flagging it red/missing.
+        let gapSpan = span {}.class("tei-line tei-line-gap").ariaHidden(true).data("reason", reason)
+        if let zone = line.gapZone {
+          return gapSpan.data("zone", Self.figureZoneData(zone)).build()
+        }
+        return gapSpan.build()
       case .documentBoundary:
         return hr().class("tei-document-boundary").build()
       case .rule:
