@@ -755,8 +755,9 @@ public struct ComboboxView: HTMLContent {
           event.stopPropagation()
           close()
         } else if !stringIsEmpty(text) {
-          // A second Escape clears the field.
+          // A second Escape clears the field; a dialog it stands in stays open.
           event.preventDefault()
+          event.stopPropagation()
           (field as? HTML.HTMLInputElement)?.value = ""
           commit(value: "")
           if stringIsEmpty(searchURL) { filter("") } else { search("") }
@@ -931,11 +932,12 @@ public struct ComboboxView: HTMLContent {
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
+        guard self.root.isConnected else { return }
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
           // Overtaken by a later query, whose own answer ends the wait.
-          guard asked == self.searchState.sequence else { return }
+          guard self.root.isConnected, asked == self.searchState.sequence else { return }
           self.searchBusy = false
           let current = stringTrim(self.text)
           if ok, self.searchState.receive(query: query, sequence: asked, currentQuery: current) {

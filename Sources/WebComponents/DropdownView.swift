@@ -1132,6 +1132,30 @@ public struct DropdownView: HTMLContent {
 
     /// Enforces `required` for this dropdown on its form's submit.
     ///
+    private var requiredForm: DOM.Element?
+    private var requiredSubmitHandle: Int32 = -1
+    private var everConnected: Bool = false
+
+    fileprivate func detachRequiredValidation() {
+      if let form = requiredForm, requiredSubmitHandle >= 0 {
+        form.removeEventListener(.submit, requiredSubmitHandle)
+      }
+      requiredForm = nil
+      requiredSubmitHandle = -1
+    }
+
+    fileprivate func shouldPrune() -> Bool {
+      if isConnected {
+        everConnected = true
+        return false
+      }
+      if everConnected {
+        detachRequiredValidation()
+        return true
+      }
+      return false
+    }
+
     /// Server-side guards stay—they are the real protection. This only makes
     /// the failure visible where the reader can fix it.
     private func bindRequiredValidation() {
@@ -1143,7 +1167,13 @@ public struct DropdownView: HTMLContent {
         let form = FieldValidationHydration.owner(of: input)
       else { return }
 
-      _ = form.addEventListener(.submit) { [self] (event: Event) in
+      detachRequiredValidation()
+      requiredForm = form
+      requiredSubmitHandle = form.addEventListener(.submit) { [self] (event: Event) in
+        guard self.isConnected else {
+          self.detachRequiredValidation()
+          return
+        }
         // What the menu shows chosen is what posts: a hidden value that
         // lost its choice is put back from the option marked chosen.
         if let field = self.hiddenInput as? HTML.HTMLInputElement, stringIsEmpty(field.value), !self.multiple {
@@ -1261,9 +1291,9 @@ public struct DropdownView: HTMLContent {
       _ = document.addEventListener(.click) { event in
         for dropdown in opened { dropdown.clicked(event) }
       }
-      _ = document.addEventListener(.keydown) { event in
+      _ = document.addEventListener(.keydown, { event in
         for dropdown in opened { dropdown.pressed(event) }
-      }
+      }, capture: true)
       let follow: @Sendable (Event) -> Void = { _ in
         for dropdown in opened { dropdown.repositionIfPlaced() }
       }
@@ -1315,6 +1345,8 @@ public struct DropdownView: HTMLContent {
       }
       _ = list.addEventListener(.mousemove) { [self] event in
         guard let target = event.target, let option = target.closest("[data-dropdown-option='true']"),
+          !stringEquals(option.getAttribute(data("excluded")) ?? "", "true"),
+          !stringEquals(option.getAttribute(data("unoffered")) ?? "", "true"),
           let i = self.allOptions.firstIndex(where: { $0.id == option.id }), self.highlightIndex != i
         else { return }
         if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
@@ -1488,11 +1520,12 @@ public struct DropdownView: HTMLContent {
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
+        guard self.isConnected else { return }
         // The answer is a dropdown: loaded aside, its options taken.
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
-          guard asked == self.searchSequence else { return }
+          guard self.isConnected, asked == self.searchSequence else { return }
           self.searchBusy = false
           // Why it failed is the bridge's to log.
           self.searchFailed = !ok
@@ -1720,6 +1753,11 @@ public struct DropdownView: HTMLContent {
     }
 
     private func selectOption(_ option: DOM.Element) {
+      if stringEquals(option.getAttribute(data("excluded")) ?? "", "true")
+        || stringEquals(option.getAttribute(data("unoffered")) ?? "", "true")
+      {
+        return
+      }
       if multiple {
         toggleOption(option)
         return
@@ -1787,6 +1825,7 @@ public struct DropdownView: HTMLContent {
         steps += 1
         if !stringEquals(allOptions[candidate].getAttribute(data("hidden")) ?? "", "true")
           && !stringEquals(allOptions[candidate].getAttribute(data("excluded")) ?? "", "true")
+          && !stringEquals(allOptions[candidate].getAttribute(data("unoffered")) ?? "", "true")
         {
           found = true
           break
@@ -1919,7 +1958,7 @@ public struct DropdownView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".dropdown-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { !$0.isConnected }
+        instance.instances.removeAll { $0.shouldPrune() }
         instance.hydrateAllDropdowns()
       } else {
         instance = DropdownHydration()
@@ -1930,9 +1969,9 @@ public struct DropdownView: HTMLContent {
     /// only those: every dropdown inside `root`, which must be new to the
     /// page.
     public static func hydrate(in root: DOM.Element) {
-      fragments.removeAll { !$0.isConnected }
-      searching.removeAll { !$0.isConnected }
-      DropdownInstance.opened.removeAll { !$0.isConnected }
+      fragments.removeAll { $0.shouldPrune() }
+      searching.removeAll { $0.shouldPrune() }
+      DropdownInstance.opened.removeAll { $0.shouldPrune() }
       for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }
@@ -1963,7 +2002,7 @@ public struct DropdownView: HTMLContent {
 
     public func hydrate(element: DOM.Element) {
       if element.hasAttribute("data-dropdown-hydrated") { return }
-      instances.removeAll { !$0.isConnected }
+      instances.removeAll { $0.shouldPrune() }
 
       guard let trigger = element.querySelector("[data-dropdown-trigger=\"true\"]"),
         let dropdownID = trigger.getAttribute("data-dropdown-id")

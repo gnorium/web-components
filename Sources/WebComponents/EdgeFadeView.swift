@@ -247,6 +247,8 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       _ = document.addEventListener("wheel", { event in EdgeFadeViewHydration.wheel(event) }, capture: true, passive: false)
       _ = document.addEventListener("touchstart", { event in EdgeFadeViewHydration.touched(event) }, capture: true, passive: true)
       _ = document.addEventListener("touchmove", { event in EdgeFadeViewHydration.swiped(event) }, capture: true, passive: true)
+      _ = document.addEventListener("touchend", { _ in EdgeFadeViewHydration.swipe = nil }, capture: true, passive: true)
+      _ = document.addEventListener("touchcancel", { _ in EdgeFadeViewHydration.swipe = nil }, capture: true, passive: true)
       _ = document.addEventListener("focusout", { _ in EdgeFadeViewHydration.scheduleRefresh() }, capture: true, passive: true)
       // A size that moves (a sidebar opening, a drawer sliding in) is
       // measured on the frame its class or style turned, at its first
@@ -341,6 +343,10 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     /// A finger dragged over a disabled input drags its line.
     static func swiped(_ event: Event) {
       guard let held = swipe else { return }
+      guard held.input.isConnected else {
+        swipe = nil
+        return
+      }
       let x = event.touchClientX(0)
       scroll(held.input, by: held.x - x)
       swipe = (held.input, x)

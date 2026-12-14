@@ -351,8 +351,14 @@
 
       bindEvents()
       updateScrollButtons()
-      if let list = tabsList, let pill = list.querySelector(":scope > .sliding-pill-view") {
-        SlidingPill.attach(pill, in: list) { list.querySelector("[role='tab'][aria-selected='true']") }
+      if let list = tabsList {
+        _ = list.observeResize { [self] _, _ in
+          guard self.tabsElement.isConnected else { return }
+          self.updateScrollButtons()
+        }
+        if let pill = list.querySelector(":scope > .sliding-pill-view") {
+          SlidingPill.attach(pill, in: list) { list.querySelector("[role='tab'][aria-selected='true']") }
+        }
       }
       restoreOrSaveTabPreference()
     }
@@ -417,7 +423,8 @@
         }
         if !replaced { pairs.append("\(key)\(saved)") }
 
-        location.href = "\(location.pathname)?\(stringJoin(pairs, separator: "&"))"
+        let hash = location.hash
+        location.href = stringJoin([location.pathname, "?", stringJoin(pairs, separator: "&"), hash], separator: "")
         return
       }
     }
@@ -601,6 +608,8 @@
         next.setAttribute(data("visible"), "false")
       }
     }
+
+    fileprivate var isConnected: Bool { tabsElement.isConnected }
   }
 
   public class TabsHydration: @unchecked Sendable {
@@ -621,6 +630,7 @@
     }
 
     private func hydrateAllTabs() {
+      instances.removeAll { !$0.isConnected }
       let allTabs = document.querySelectorAll(".tabs-view")
 
       for tabs in allTabs {

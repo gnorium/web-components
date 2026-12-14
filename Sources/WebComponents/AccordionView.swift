@@ -614,6 +614,15 @@ public struct AccordionView: HTMLContent {
     private var chevronEl: DOM.Element?
     private var isOpen: Bool
     private var motionGeneration: Int = 0
+    private var everConnected: Bool = false
+
+    fileprivate func shouldPrune() -> Bool {
+      if accordion.isConnected {
+        everConnected = true
+        return false
+      }
+      return everConnected
+    }
     /// What it holds watched while it opens: content that arrives mid-way
     /// (a reader fetched as it opens) grows the motion's end, never left
     /// clipped until it ends and then jumping into place.
@@ -939,6 +948,7 @@ public struct AccordionView: HTMLContent {
     /// Whether the fragment is already followed on every change.
     private static nonisolated(unsafe) var followsFragment = false
     private static nonisolated(unsafe) var activeHold: FragmentHold?
+    private static nonisolated(unsafe) var revealGeneration = 0
 
     /// The URL's fragment, on load and on every change of it, as a native
     /// `<details>` answers `:target` (user, 2026-10-09): a target inside a
@@ -973,10 +983,13 @@ public struct AccordionView: HTMLContent {
       // their height), pushing it out of the window: landed on, the
       // target is held at the window's top until the page stands still
       // (`FragmentHold`). One the browser opened itself is held too.
+      revealGeneration += 1
+      let generation = revealGeneration
       window.setScrollRestoration(manual: true)
       let reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
       let smooth = closed && !reduced
       reveal(target) {
+        guard generation == Self.revealGeneration, target.isConnected else { return }
         activeHold?.stop()
         target.scrollIntoView(CSSOM.ScrollIntoViewOptions(behavior: smooth ? .smooth : .instant, block: .start))
         let hold = FragmentHold(target)
@@ -995,6 +1008,7 @@ public struct AccordionView: HTMLContent {
     }
 
     private func hydrateAllAccordions() {
+      instances.removeAll { $0.shouldPrune() }
       let allAccordions = document.querySelectorAll(".accordion-view")
 
       for accordion in allAccordions {
@@ -1006,6 +1020,7 @@ public struct AccordionView: HTMLContent {
 
     /// Hydrates a dynamically created accordion element (e.g. from AccordionFactory).
     public func hydrate(_ element: DOM.Element) {
+      instances.removeAll { $0.shouldPrune() }
       guard !stringEquals(element.dataset["accordion-hydrated"] ?? "false", "true") else { return }
       let instance = AccordionInstance(accordion: element)
       instances.append(instance)

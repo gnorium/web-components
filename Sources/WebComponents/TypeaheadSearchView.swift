@@ -285,10 +285,12 @@
 
       // Only the arrow keys make a row the active one: a hovered row is a
       // hovered link, and a hover that set it stayed lit after the pointer
-      // left.
-      for (index, item) in menuItems.enumerated() {
-        _ = item.addEventListener(.click) { [self] (_: Event) in
+      // left. Delegate clicks on the view so menu updates never double-bind.
+      _ = typeaheadSearchElement.addEventListener(.click) { [self] (event: Event) in
+        guard let target = event.target, let item = target.closest(".menu-item-view") else { return }
+        for (index, candidate) in self.menuItems.enumerated() where candidate.id == item.id {
           self.selectResult(index: index)
+          break
         }
       }
 
@@ -317,13 +319,6 @@
       self.selectedIndex = -1 // Reset selection on new results
       updateMenuItemStates()
 
-      // Re-bind events for new items (click only, as above)
-      for (index, item) in menuItems.enumerated() {
-        _ = item.addEventListener(.click) { [self] (_: Event) in
-          self.selectResult(index: index)
-        }
-      }
-
       // Show menu if we have items
       if !menuItems.isEmpty {
         showMenu()
@@ -342,8 +337,8 @@
       }
 
       // Clear immediately when input is emptied (backspace or Clear button)
-      if newValue.isEmpty {
-        let hadQuery = !currentQuery.isEmpty
+      if stringIsEmpty(newValue) {
+        let hadQuery = !stringIsEmpty(currentQuery)
         currentQuery = ""
         if hadQuery { emitInputEvent() } else { hideMenu() }
         return
@@ -353,6 +348,7 @@
 
       debounceTimer = setTimeout(250) { [self] in
         self.debounceTimer = nil
+        guard self.typeaheadSearchElement.isConnected else { return }
         self.emitInputEvent()
       }
     }
@@ -362,7 +358,7 @@
       typeaheadSearchElement.dispatchEvent(event)
 
       // Show/hide menu based on query and actual items present
-      if currentQuery.isEmpty {
+      if stringIsEmpty(currentQuery) {
         let showEmptyAttr = typeaheadSearchElement.getAttribute(data("show-empty-query")) ?? "false"
         let showEmptyQuery = stringEquals(showEmptyAttr, "true")
         if showEmptyQuery && !menuItems.isEmpty {
@@ -402,10 +398,10 @@
     }
 
     private func selectResult(index: Int) {
-      guard index >= 0 && index < menuItems.count else { return }
+      guard typeaheadSearchElement.isConnected, index >= 0 && index < menuItems.count else { return }
       let item = menuItems[index]
 
-      if let url = item.getAttribute(data("url")), !url.isEmpty, LinkView.isSafeURL(url) {
+      if let url = item.getAttribute(data("url")), !stringIsEmpty(url), LinkView.isSafeURL(url) {
         window.location.href = url
       }
 
@@ -415,6 +411,10 @@
     }
 
     private func handleSubmit() {
+      if let timer = debounceTimer {
+        clearTimeout(timer)
+        debounceTimer = nil
+      }
       if selectedIndex >= 0 && selectedIndex < menuItems.count {
         selectResult(index: selectedIndex)
       } else {
@@ -471,6 +471,7 @@
         menu.scrollTop = menu.scrollTop - (menuRect.top - itemRect.top)
       }
     }
+    fileprivate var isConnected: Bool { typeaheadSearchElement.isConnected }
   }
 
   public class TypeaheadSearchHydration: @unchecked Sendable {
@@ -483,13 +484,20 @@
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".typeahead-search-view") != nil else { return }
-      instance = TypeaheadSearchHydration()
+      if let instance {
+        instance.hydrateAllTypeaheadSearches()
+      } else {
+        instance = TypeaheadSearchHydration()
+      }
     }
 
     private func hydrateAllTypeaheadSearches() {
+      instances.removeAll { !$0.isConnected }
       let allTypeaheadSearches = document.querySelectorAll(".typeahead-search-view")
 
       for typeaheadSearch in allTypeaheadSearches {
+        guard !typeaheadSearch.hasAttribute("data-typeahead-hydrated") else { continue }
+        typeaheadSearch.setAttribute(data("typeahead-hydrated"), "true")
         let instance = TypeaheadSearchInstance(typeaheadSearch: typeaheadSearch)
         instances.append(instance)
       }

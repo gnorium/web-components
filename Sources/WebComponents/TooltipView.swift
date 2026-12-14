@@ -1136,7 +1136,12 @@ public struct TooltipView: HTMLContent {
     private func watchTrigger() {
       guard isVisible else { return }
       let box = trigger.getBoundingClientRect()
-      if !trigger.isConnected || box.map({ $0.width == 0 && $0.height == 0 }) ?? true {
+      if !trigger.isConnected {
+        release()
+        TooltipHydration.releaseDisconnected()
+        return
+      }
+      if box.map({ $0.width == 0 && $0.height == 0 }) ?? true {
         dismiss()
         return
       }
@@ -1393,6 +1398,7 @@ public struct TooltipView: HTMLContent {
     }
 
     private func bind(in root: DOM.Element) {
+      Self.releaseDisconnected()
       ensureDelegatedListeners()
       // Popovers (e.g. `SessionContextBarView`) are measured while hidden in
       // `<body>` to size their triggers at startup, so portal only popovers up

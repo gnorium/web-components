@@ -392,7 +392,16 @@ public struct TimeInputView: HTMLContent {
       return Self.made
     }()
 
+    private var everConnected: Bool = false
     fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func shouldPrune() -> Bool {
+      if isConnected {
+        everConnected = true
+        return false
+      }
+      return everConnected
+    }
 
     private static func listen() {
       guard !listening else { return }
@@ -408,7 +417,7 @@ public struct TimeInputView: HTMLContent {
     }
 
     fileprivate static func pruneDisconnected() {
-      opened.removeAll { !$0.isConnected }
+      opened.removeAll { $0.shouldPrune() }
     }
 
     private func handleColumnKey(_ event: Event, column: DOM.Element) {
@@ -569,7 +578,7 @@ public struct TimeInputView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".time-input-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { !$0.isConnected }
+        instance.instances.removeAll { $0.shouldPrune() }
         TimeInputInstance.pruneDisconnected()
         for root in document.querySelectorAll(".time-input-view") {
           instance.hydrate(element: root)
@@ -591,7 +600,7 @@ public struct TimeInputView: HTMLContent {
     /// Binds one input; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
-      instances.removeAll { !$0.isConnected }
+      instances.removeAll { $0.shouldPrune() }
       TimeInputInstance.pruneDisconnected()
       instances.append(TimeInputInstance(root: element))
     }
