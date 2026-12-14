@@ -700,6 +700,11 @@ public enum TEISentenceSelection {
         .setAttribute("aria-haspopup", "dialog").setAttribute("data-gloss-element", "\(element)")
     }
 
+    /// Marks a line or row that keeps its line break in Reflow mode (`TEILine.breaksReflow`).
+    private func reflowBroken<Element: HTMLElementBuildable>(_ node: Element, _ breaks: Bool) -> Element {
+      breaks ? node.setAttribute("data-reflow-break", "true") : node
+    }
+
     /// A word's runs as printed. Its expansion, regularization or
     /// correction is read in its gloss sheet alone (user, 2026-11-09: the
     /// gloss sheet superseded the hover tooltip; no fallback to it).
@@ -915,8 +920,8 @@ public enum TEISentenceSelection {
     /// A block's or a line's style from its rend: its print's setting, and
     /// what Reflow sets it by in its place (`reflowStyle`), the leading it
     /// keeps where the box next to it needs it (`keptLeading`).
-    private func setting(_ rend: String, kept: KeptLeading = .init()) -> String {
-      TEIRendition.css(from: rend) + Self.reflowStyle(of: rend, measure: typeAreaMeasure, kept: kept)
+    private func setting(_ rend: String, kept: KeptLeading = .init(), forme: Bool = false) -> String {
+      TEIRendition.css(from: rend) + Self.reflowStyle(of: rend, measure: typeAreaMeasure, kept: kept, forme: forme)
     }
 
     /// Of the leading a box set solid gives back reflowed (`reflowStyle`),
@@ -1019,7 +1024,9 @@ public enum TEISentenceSelection {
     /// off, the print's setting stands. Of the leading it gives back, a box
     /// keeps what `kept` says at either side, so its type never runs into
     /// the box next to it (`keptLeading`).
-    static func reflowStyle(of rend: String, measure: Double, kept: KeptLeading = .init()) -> String {
+    static func reflowStyle(
+      of rend: String, measure: Double, kept: KeptLeading = .init(), forme: Bool = false
+    ) -> String {
       func em(_ value: Double) -> String { number((value * 10_000).rounded() / 10_000) + "em" }
       /// The value its print declares for the first of `names` it declares.
       func declared(_ names: [String]) -> String? {
@@ -1059,6 +1066,25 @@ public enum TEISentenceSelection {
       if tracking.hasPrefix("letter-spacing:"), !tracking.hasPrefix("letter-spacing:-"), !tracking.hasPrefix("letter-spacing:0;") {
         style += "--tei-reflow-tracking:\(tracking.dropFirst("letter-spacing:".count).prefix { $0 != ";" });"
       }
+      if forme, measure > 0, let rawStart = declared(["margin-inline-start", "margin-left"]) {
+        let value: Double?
+        if rawStart.hasSuffix("rem") {
+          value = Double(rawStart.dropLast(3))
+        } else if rawStart.hasSuffix("em") {
+          value = Double(rawStart.dropLast(2)).map { $0 * (TEIRendition.fontSize(of: rend) ?? 1) }
+        } else {
+          value = nil
+        }
+        if let start = value, start > 0 {
+          let ratio = start / measure
+          if ratio >= 0.75 {
+            style += "--tei-reflow-forme-end:1;"
+          } else {
+            let pct = (ratio * 100 * 100).rounded() / 100
+            style += "--tei-reflow-forme-start:min(\(rawStart), \(number(pct))%);"
+          }
+        }
+      }
       return style
     }
 
@@ -1095,20 +1121,25 @@ public enum TEISentenceSelection {
               div {
                 for (index, row) in Self.rows(of: lines).enumerated() {
                   if index > 0 { row[0].joinsPrevious ? "" : " " }
+                  let breaksReflow = index > 0 && row[0].breaksReflow
                   if row.count == 1 {
                     renderingLine(
-                      row[0], facsimileURL: facsimileURL, label: label, tabStop: tabStop, inStyledBlock: true)
+                      row[0], facsimileURL: facsimileURL, label: label, tabStop: tabStop, inStyledBlock: true,
+                      reflowBreak: breaksReflow)
                   } else {
                     // Lines the print sets on one row (a turnover beside
                     // the line it stands on): the row's first, and each
                     // other at its own place across, its own setting's.
-                    span {
-                      for (place, line) in row.enumerated() {
-                        if place > 0 { " " }
-                        renderingLine(
-                          line, facsimileURL: facsimileURL, label: label, tabStop: tabStop, inStyledBlock: place == 0)
-                      }
-                    }.class("tei-row")
+                    reflowBroken(
+                      span {
+                        for (place, line) in row.enumerated() {
+                          if place > 0 { " " }
+                          renderingLine(
+                            line, facsimileURL: facsimileURL, label: label, tabStop: tabStop, inStyledBlock: place == 0)
+                        }
+                      }.class("tei-row"),
+                      breaksReflow
+                    )
                   }
                 }
               }.class("tei-block").data("rend", lines[0].rend).data("part", lines[0].part)
@@ -1214,22 +1245,30 @@ public enum TEISentenceSelection {
 
     private func renderingLine(
       _ line: TEILine, facsimileURL: String, label: String, tabStop: TEIWordPlace? = nil, inStyledBlock: Bool = false,
-      leads: Bool = false
+      leads: Bool = false, reflowBreak: Bool = false
     ) -> DOM.Node {
       if leads, case .text = line.kind, let leader = Self.leader(of: line.runs) {
         return leadered(line, leader, facsimileURL: facsimileURL, tabStop: tabStop)
       }
       switch line.kind {
       case .heading:
-        return h3 { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-heading").data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend))
-          .build()
+        return reflowBroken(
+          h3 { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-heading")
+            .data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)),
+          reflowBreak
+        ).build()
       case .speaker:
-        return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-speaker").data(
-          "rend", line.rend
-        ).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)).build()
+        return reflowBroken(
+          span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-speaker")
+            .data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)),
+          reflowBreak
+        ).build()
       case .stage:
-        return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-stage").data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend))
-          .build()
+        return reflowBroken(
+          span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-stage")
+            .data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)),
+          reflowBreak
+        ).build()
       case .mark:
         return glossable(span { line.text }.class("tei-line tei-line-mark"), line.element).build()
       case .gap(let reason):
@@ -1258,12 +1297,16 @@ public enum TEISentenceSelection {
           .data("quantity", Self.number(quantity)).data("unit", unit)
           .style { CSS.Property("height", Self.spaceHeight(quantity: quantity, unit: unit)) }.build()
       case .note(let place):
-        return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-note")
-          .data("place", place.isEmpty ? "inline" : place).data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)).build()
+        return reflowBroken(
+          span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-note")
+            .data("place", place.isEmpty ? "inline" : place).data("rend", line.rend)
+            .addingAttribute("style", inStyledBlock ? "" : setting(line.rend)),
+          reflowBreak
+        ).build()
       case .forme(let role):
         return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class(
           "tei-line tei-line-forme tei-line-forme-\(role.rawValue)"
-        ).data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend)).build()
+        ).data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend, forme: true)).build()
       case .figure(let type, let zone, let graphic):
         let alt = line.text.isEmpty ? "Figure on \(label)" : line.text
         // Its size and its place across as the scan has them, where its setting gives them (gnorium-python
@@ -1349,8 +1392,12 @@ public enum TEISentenceSelection {
       case .text:
         // Whether the break before it falls inside a word (`<lb
         // break="no"/>`): a reader's find reads the two lines as one word.
-        return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line").data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend))
-          .data("joins-previous", line.joinsPrevious).build()
+        return reflowBroken(
+          span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line")
+            .data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend))
+            .data("joins-previous", line.joinsPrevious),
+          reflowBreak
+        ).build()
       }
     }
 
@@ -1752,6 +1799,25 @@ public enum TEISentenceSelection {
           CSS.Property("content", "attr(data-letter)")
           visibility(.hidden)
         }
+        // Reflowed, a dropped initial stands inline at the text's own size:
+        // dropping it with `block-size: 0` and negative `vertical-align` collides
+        // with wrapped text below it, and the hang spacer beside it opens a
+        // blank gap whenever lines reflow or wrap.
+        selector("[data-reflow='true'] & .tei-drop-initial") {
+          display(.inline)
+          CSS.Property("block-size", "auto")
+          verticalAlign(.baseline)
+        }
+        selector("[data-reflow='true'] & .tei-drop-shift") {
+          verticalAlign(.baseline)
+        }
+        selector("[data-reflow='true'] & .tei-drop-letter") {
+          fontSize(.inherit)
+          CSS.Property("line-height", "inherit")
+        }
+        selector("[data-reflow='true'] & .tei-drop-hang") {
+          display(.none)
+        }
         // `<hi rend="…">` on the run it applies to. Small caps mark an author
         // statement; italic marks a speaker prefix or an emphasis the
         // compositor set—both are on the page, so both are in the markup.
@@ -2104,6 +2170,17 @@ public enum TEISentenceSelection {
         selector("& .tei-block > *") {
           display(.inline)
         }
+        // Reflowed, deliberate line breaks (`data-reflow-break="true"`: verse
+        // lines, speeches, and short lines inside calibrated blocks) stay on
+        // their own lines while wrapping cleanly inside narrow panes, and
+        // shared-row turnovers drop their measure-origin offset.
+        selector("[data-reflow='true'] & .tei-block > [data-reflow-break='true']::before") {
+          CSS.Property("content", "\"\\A\"")
+          whiteSpace(.pre)
+        }
+        selector("[data-reflow='true'] & .tei-block > .tei-row > :not(:first-child)") {
+          marginInlineStart(0).important()
+        }
         // A page's lines as the scan breaks them (user, 2026-10-12): each
         // `<lb/>` a line and no line wrapped, the page scrolling sideways
         // under them, its bar shown and no edge faded (a fade is for one
@@ -2256,6 +2333,22 @@ public enum TEISentenceSelection {
         descendant(".tei-forme-row-start") { justifySelf("start") }
         descendant(".tei-forme-row-center") { justifySelf("center") }
         descendant(".tei-forme-row-end") { justifySelf("end") }
+        // Reflowed, forme work placed across the measure by `margin-inline-start`
+        // (signatures, catchwords, running heads) stays within narrow panes:
+        // near-end items align to the end, and mid-measure items scale proportionally.
+        selector("[data-reflow='true'] & .tei-forme-row > .tei-forme-row-start") {
+          justifySelf("stretch")
+          minWidth(0)
+        }
+        selector("[data-reflow='true'] & .tei-line-forme[style*='--tei-reflow-forme-start']") {
+          display(.block)
+          CSS.Property("margin-inline-start", "var(--tei-reflow-forme-start)").important()
+        }
+        selector("[data-reflow='true'] & .tei-line-forme[style*='--tei-reflow-forme-end']") {
+          display(.block)
+          CSS.Property("margin-inline-start", "0").important()
+          textAlign(.end)
+        }
         // Lines set on one row in a block (a turnover beside its line), each
         // from the row's start, the others at their own places across.
         selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > .tei-row") {
