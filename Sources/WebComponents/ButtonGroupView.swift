@@ -303,14 +303,11 @@
 
     private func bindEvents() {
       for button in buttons {
-        // Click event
+        // Native <button> and <a> elements already translate Enter/Space
+        // keyboard activation into a click event; a duplicate keydown handler
+        // would double-fire `button-group-click`.
         _ = button.addEventListener(.click) { [self] _ in
           self.handleClick(button)
-        }
-
-        // Keyboard events
-        _ = button.addEventListener(.keydown) { [self] (event: Event) in
-          self.handleKeydown(button, event: event)
         }
       }
     }
@@ -325,18 +322,6 @@
       // Emit custom event
       let event = CustomEvent(type: "button-group-click", detail: value)
       button.dispatchEvent(event)
-    }
-
-    private func handleKeydown(_ button: DOM.Element, event: Event) {
-      if let ariaDisabled = button.getAttribute("aria-disabled"), stringEquals(ariaDisabled, "true") {
-        return
-      }
-
-      // Handle Enter and Space keys
-      let key = event.key
-      if stringEquals(key, "Enter") || stringEquals(key, " ") {
-        handleClick(button)
-      }
     }
   }
 

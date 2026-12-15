@@ -951,6 +951,7 @@ public struct DropdownView: HTMLContent {
 
     init(container: DOM.Element, dropdownID: String) {
       self.container = container
+      self.everConnected = container.isConnected
       trigger = container.querySelector("[data-dropdown-trigger=\"true\"]")
       menu = container.querySelector("[data-dropdown-menu=\"true\"]")
       status = menu?.querySelector(":scope > .options-status-view")
@@ -1321,7 +1322,7 @@ public struct DropdownView: HTMLContent {
     /// move its highlight, Enter chooses, Escape closes, Tab closes and lets
     /// focus move on.
     private func pressed(_ event: Event) {
-      guard self.isOpen, let searchInput = self.searchInput else { return }
+      guard self.isOpen, self.isConnected, let searchInput = self.searchInput else { return }
       if !event.metaKey && !event.ctrlKey && !event.altKey && stringIsAlphanumeric(event.key) {
         searchInput.focus()
       } else if stringEquals(event.key, "Tab") {
@@ -1983,13 +1984,18 @@ public struct DropdownView: HTMLContent {
       }
     }
 
+    private static func prune() {
+      instance?.instances.removeAll { $0.shouldPrune() }
+      fragments.removeAll { $0.shouldPrune() }
+      searching.removeAll { $0.shouldPrune() }
+      DropdownInstance.opened.removeAll { $0.shouldPrune() }
+    }
+
     /// The dropdowns a fragment brought in after the page was hydrated, and
     /// only those: every dropdown inside `root`, which must be new to the
     /// page.
     public static func hydrate(in root: DOM.Element) {
-      fragments.removeAll { $0.shouldPrune() }
-      searching.removeAll { $0.shouldPrune() }
-      DropdownInstance.opened.removeAll { $0.shouldPrune() }
+      prune()
       for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }
@@ -2003,6 +2009,7 @@ public struct DropdownView: HTMLContent {
     private static nonisolated(unsafe) var fragments: [DropdownInstance] = []
 
     private func hydrateAllDropdowns() {
+      Self.prune()
       let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])")
       for container in allContainers {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
@@ -2020,7 +2027,7 @@ public struct DropdownView: HTMLContent {
 
     public func hydrate(element: DOM.Element) {
       if element.hasAttribute("data-dropdown-hydrated") { return }
-      instances.removeAll { $0.shouldPrune() }
+      Self.prune()
 
       guard let trigger = element.querySelector("[data-dropdown-trigger=\"true\"]"),
         let dropdownID = trigger.getAttribute("data-dropdown-id")
@@ -2032,6 +2039,7 @@ public struct DropdownView: HTMLContent {
     }
 
     public func hydrateDropdown(dropdownID: String) {
+      Self.prune()
       let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]")
 
       for container in allContainers {

@@ -445,7 +445,7 @@ public struct TableView: HTMLContent {
     // A grouped table pages by what a reader counts—the parent rows. Counting
     // every row made one antiphon with 413 runs read as "1–25 of 414", and the
     // first page was mostly that antiphon's own children.
-    let topLevelCount = data.filter { $0.groupID == nil || $0.isGroupHeader }.count
+    let topLevelCount = data.filter { ($0.groupID.map { _ in false } ?? true) || $0.isGroupHeader }.count
     let computedTotalItems = totalItems ?? topLevelCount
     let computedTotalPages =
       totalPages
@@ -599,7 +599,8 @@ public struct TableView: HTMLContent {
                                 if let currentSort = sort,
                                   stringEquals(currentSort.columnID, column.id)
                                 {
-                                  return currentSort.direction == .ascending
+                                  if case .ascending = currentSort.direction { return true }
+                                  return false
                                 }
                                 return false
                               }(),
@@ -1668,6 +1669,7 @@ public struct TableView: HTMLContent {
     /// never expendable metadata. Grow a column when its heading needs more
     /// room; body values may still truncate inside that established geometry.
     private func fitHeaderLabels() {
+      guard let tableWidth = self.table.getBoundingClientRect()?.width, tableWidth > 0 else { return }
       let headers = Array(self.table.querySelectorAll("thead th"))
         .filter { !$0.classList.contains("table-th-spacer") }
       var total: Double = 0
@@ -1743,7 +1745,7 @@ public struct TableView: HTMLContent {
           currentSort = (sortColumn, opposite)
           toggleSort(columnID: sortColumn)
         }
-        self.goToPage(1)
+        self.goToPage(currentPage)
       }
     }
 
@@ -1863,6 +1865,13 @@ public struct TableView: HTMLContent {
           !stringEquals(chevron.getAttribute(data("table-row-bound")) ?? "", "true")
         {
           chevron.setAttribute(data("table-row-bound"), "true")
+          if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
+            let expandedAttr = header.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
+            let isCollapsed = expandedAttr.map { !stringEquals($0, "true") } ?? true
+            if isCollapsed && !collapsedGroups.contains(where: { stringEquals($0, groupID) }) {
+              collapsedGroups.append(groupID)
+            }
+          }
           _ = chevron.addEventListener(.click) { [self] _ in
             self.toggleGroup(header)
           }
@@ -2330,18 +2339,40 @@ public struct TableView: HTMLContent {
       self.table.dispatchEvent(event)
     }
 
-    /// A row's sort key in a column: the `data-sort-value` its cell's
-    /// content gives (a date's signed year, where its words would sort
-    /// "AD 900" after "AD 1450"), else the cell's text.
+    /// A row's sort key in a column: the `data-sort-value` on the cell itself
+    /// or its content (a date's signed year or an unformatted count), else the
+    /// cell's text.
     private static func sortKey(_ row: DOM.Element, column: Int) -> (text: String, valued: Bool) {
       let cells = Array(row.querySelectorAll(":scope > td, :scope > th"))
       guard column < cells.count else { return ("", false) }
+      if let value = cells[column].getAttribute(data("sort-value")) {
+        return (value, true)
+      }
       if let valued = cells[column].querySelector("[data-sort-value]"),
         let value = valued.getAttribute(data("sort-value"))
       {
         return (value, true)
       }
       return (cells[column].textContent, false)
+    }
+
+    /// Parses an integer allowing ASCII thousands separators (`,`) and surrounding
+    /// whitespace, without invoking Unicode-normalizing stdlib String helpers.
+    private static func parseFormattedInt(_ text: String) -> Int? {
+      var bytes: [UInt8] = []
+      bytes.reserveCapacity(text.utf8.count)
+      var sawDigit = false
+      for b in text.utf8 {
+        if b == 44 { continue }  // ','
+        if b == 32 || b == 9 || b == 10 || b == 13 {
+          if !sawDigit && bytes.isEmpty { continue }
+          continue
+        }
+        if b >= 48 && b <= 57 { sawDigit = true }
+        bytes.append(b)
+      }
+      guard sawDigit else { return nil }
+      return parseInt(String(decoding: bytes, as: UTF8.self))
     }
 
     /// Whether `a` goes before `b`: numbers as numbers, else text. A cell
@@ -2351,8 +2382,8 @@ public struct TableView: HTMLContent {
       let keyA = sortKey(a, column: column)
       let keyB = sortKey(b, column: column)
       if keyA.valued != keyB.valued { return keyA.valued }
-      let numA = parseInt(keyA.text)
-      let numB = parseInt(keyB.text)
+      let numA = parseFormattedInt(keyA.text)
+      let numB = parseFormattedInt(keyB.text)
       let cmp: Int
       if let a = numA, let b = numB {
         cmp = a < b ? -1 : (a > b ? 1 : 0)
@@ -2480,7 +2511,7 @@ public struct TableView: HTMLContent {
           // Show and animate the chevron morph for the active sort column
           icon.setAttribute(data("active"), true)
           if let chevron = AnimatedUpDownChevronFactory.from(element: icon) {
-            chevron.morph(toExpanded: !isAscending)
+            chevron.morph(toExpanded: isAscending)
           }
         } else {
           // Hide inactive columns and reset to collapsed (down-pointing)
@@ -2501,7 +2532,12 @@ public struct TableView: HTMLContent {
       let sortData = "\(columnID):\(directionStr)"
       let event = CustomEvent(type: "table-sort-change", detail: sortData)
       self.table.dispatchEvent(event)
-      TableInstance.updateZebraStriping(for: self.table)
+      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
+      if !isServerPaginated {
+        self.goToPage(1)
+      } else {
+        TableInstance.updateZebraStriping(for: self.table)
+      }
     }
 
     private func goToPage(_ page: Int) {

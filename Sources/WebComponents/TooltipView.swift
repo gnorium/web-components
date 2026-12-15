@@ -450,34 +450,34 @@ public struct TooltipView: HTMLContent {
       selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='left-end'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='right-end'] > .tooltip-content") {
         CSS.Property("bottom", Self.inTrigger)
       }
-      // The bubble reaches back across its gap to the trigger: an unseen
-      // strip as wide (or tall) as the bubble, so the pointer on its way
-      // from the trigger to a link in the bubble never leaves both (WCAG
-      // 2.1 SC 1.4.13, hoverable). It takes the bubble's pointer events:
-      // none until it shows.
-      selector("& .tooltip-content::before") {
+      // Unhydrated CSS-only triggers keep a thin gap bridge so :hover can
+      // reach the bubble before WASM hydrates. Hydrated portaled tooltips
+      // (`[data-portal='true']`) use safe-triangle pointer aim instead—never
+      // an invisible full-width strip underneath that would block hovering
+      // neighboring bars or controls.
+      selector("&.tooltip-trigger:not([data-portal='true']) > .tooltip-content::before") {
         content("\"\"")
         position(.absolute)
       }
-      selector("&[data-placement^='bottom'] .tooltip-content::before") {
+      selector("&.tooltip-trigger:not([data-portal='true'])[data-placement^='bottom'] > .tooltip-content::before") {
         bottom(perc(100))
         left(0)
         right(0)
         height(spacing8)
       }
-      selector("&[data-placement^='top'] .tooltip-content::before") {
+      selector("&.tooltip-trigger:not([data-portal='true'])[data-placement^='top'] > .tooltip-content::before") {
         top(perc(100))
         left(0)
         right(0)
         height(spacing8)
       }
-      selector("&[data-placement^='left'] .tooltip-content::before") {
+      selector("&.tooltip-trigger:not([data-portal='true'])[data-placement^='left'] > .tooltip-content::before") {
         left(perc(100))
         top(0)
         bottom(0)
         width(spacing8)
       }
-      selector("&[data-placement^='right'] .tooltip-content::before") {
+      selector("&.tooltip-trigger:not([data-portal='true'])[data-placement^='right'] > .tooltip-content::before") {
         right(perc(100))
         top(0)
         bottom(0)
@@ -494,24 +494,28 @@ public struct TooltipView: HTMLContent {
         borderLeft(px(6), .solid, backgroundColorTransparent)
         borderRight(px(6), .solid, backgroundColorTransparent)
         borderBottom(px(6), .solid, backgroundColorInverted)
+        CSS.Property("clip-path", "polygon(50% 0, 100% 100%, 0 100%)")
       }
       selector("&[data-placement='top'] .tooltip-content::after", "&[data-placement='top-start'] .tooltip-content::after", "&[data-placement='top-end'] .tooltip-content::after") {
         top(perc(100))
         borderLeft(px(6), .solid, backgroundColorTransparent)
         borderRight(px(6), .solid, backgroundColorTransparent)
         borderTop(px(6), .solid, backgroundColorInverted)
+        CSS.Property("clip-path", "polygon(0 0, 100% 0, 50% 100%)")
       }
       selector("&[data-placement='left'] .tooltip-content::after", "&[data-placement='left-start'] .tooltip-content::after", "&[data-placement='left-end'] .tooltip-content::after") {
         left(perc(100))
         borderTop(px(6), .solid, backgroundColorTransparent)
         borderBottom(px(6), .solid, backgroundColorTransparent)
         borderLeft(px(6), .solid, backgroundColorInverted)
+        CSS.Property("clip-path", "polygon(0 0, 100% 50%, 0 100%)")
       }
       selector("&[data-placement='right'] .tooltip-content::after", "&[data-placement='right-start'] .tooltip-content::after", "&[data-placement='right-end'] .tooltip-content::after") {
         right(perc(100))
         borderTop(px(6), .solid, backgroundColorTransparent)
         borderBottom(px(6), .solid, backgroundColorTransparent)
         borderRight(px(6), .solid, backgroundColorInverted)
+        CSS.Property("clip-path", "polygon(0 50%, 100% 0, 100% 100%)")
       }
       // The arrow sits where the hydration puts it—over the trigger's
       // center, clear of the corner radius—and until then where the bubble
@@ -1251,12 +1255,10 @@ public struct TooltipView: HTMLContent {
       // Its trigger moved out from under a still pointer (user, 2026-11-17:
       // a stream pushed it down, and no leave is heard till the pointer
       // moves): hidden, unless pinned, focused by keyboard, headed for, or
-      // the pointer is on the bubble (including its `::before` bridge strip
-      // across the gap, which triggers `content`'s `pointerenter` and stops
-      // `aimFrom` before the pointer reaches `content`'s border box).
+      // the pointer is directly over the bubble's own rendered box.
       if !pinned, !openedByFocus, aimFrom == nil, let box, let pointer = Self.pointer,
         !Self.holds(box, pointer),
-        !(content?.getBoundingClientRect().map { Self.holdsReach(trigger: anchorRect() ?? box, bubble: $0, pointer) } ?? false)
+        !(content?.getBoundingClientRect().map { Self.holds($0, pointer) } ?? false)
       {
         hideTooltip()
         return
@@ -1282,37 +1284,20 @@ public struct TooltipView: HTMLContent {
         && point.y >= box.top - 1 && point.y <= box.top + box.height + 1
     }
 
-    private static func holdsReach(trigger t: DOM.Rect, bubble b: DOM.Rect, _ point: (x: Double, y: Double)) -> Bool {
-      var left = b.left
-      var top = b.top
-      var right = b.left + b.width
-      var bottom = b.top + b.height
-      if bottom <= t.top {
-        bottom += Self.gap
-      } else if top >= t.top + t.height {
-        top -= Self.gap
-      } else if right <= t.left {
-        right += Self.gap
-      } else {
-        left -= Self.gap
-      }
-      return point.x >= left - 1 && point.x <= right + 1 && point.y >= top - 1 && point.y <= bottom + 1
-    }
-
     /// Follows the pointer from where it left the trigger, keeping the
     /// bubble while it heads there (`Geometry.aims`). The leave itself
     /// must head there from the trigger's center: a pointer that left
     /// away from the bubble, and moves no further, hides it at once.
     private func aim(from point: (x: Double, y: Double)) {
       stopAiming()
-      guard isVisible, let t = trigger.getBoundingClientRect() else { return }
+      guard isVisible, let t = anchorRect() ?? trigger.getBoundingClientRect() else { return }
       guard heads(x: point.x, y: point.y, from: (t.left + t.width / 2, t.top + t.height / 2)) else {
         hideTooltip()
         return
       }
       aimFrom = point
       aimListener = document.addEventListener(.pointermove) { [self] (event: Event) in
-        guard let from = self.aimFrom, let t = self.trigger.getBoundingClientRect() else { return }
+        guard let from = self.aimFrom, let t = self.anchorRect() ?? self.trigger.getBoundingClientRect() else { return }
         // From the leave point, or from the trigger's center: a leave
         // reports whole pixels and the next move fractional ones, so the
         // first move can sit a fraction off the leave point's apex.

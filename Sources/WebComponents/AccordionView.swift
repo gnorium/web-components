@@ -630,6 +630,7 @@ public struct AccordionView: HTMLContent {
 
     init(accordion: DOM.Element) {
       self.accordion = accordion
+      self.everConnected = accordion.isConnected
       // Hydration can run again after a fragment or split view arrives. Mark
       // the live accordion so a second controller cannot bind another click
       // handler and race its chevron, content height, and details state.

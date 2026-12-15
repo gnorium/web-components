@@ -182,7 +182,7 @@ public struct ComboboxView: HTMLContent {
           placeholder: placeholder,
           value: text,
           type: .text,
-          status: status == .error ? .error : .default,
+          status: { if case .error = status { return .error }; return .default }(),
           disabled: disabled,
           required: required,
           startIcon: startIcon,

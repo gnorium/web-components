@@ -199,7 +199,7 @@ public struct ButtonView: HTMLContent {
   @CSSBuilder
   static func phoneStepRowCSS(_ rows: String..., fixed: Bool = false) -> [CSSOM.CSSRule] {
     media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
-      selector(rows.map { "\(phoneStep) & \($0)" }.joined(separator: ", ")) {
+      selector(stringJoin(rows.map { "\(phoneStep) & \($0)" }, separator: ", ")) {
         if fixed {
           blockSize(ButtonSize.medium.minSize).important()
         } else {
@@ -219,7 +219,7 @@ public struct ButtonView: HTMLContent {
   @CSSBuilder
   static func phoneStepFieldCSS(_ fields: String...) -> [CSSOM.CSSRule] {
     media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
-      selector(fields.map { "\(phoneStep) & \($0)" }.joined(separator: ", ")) {
+      selector(stringJoin(fields.map { "\(phoneStep) & \($0)" }, separator: ", ")) {
         paddingBlock(ButtonSize.medium.padding).important()
       }
     }
