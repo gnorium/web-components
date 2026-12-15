@@ -132,6 +132,9 @@
     public let sheet: DOM.Element
     /// Called as it closes.
     public var onClose: (() -> Void)?
+    /// Incremented on every open, pop, and close so delayed close-completion
+    /// reparenting never races with a subsequent open/pop.
+    private var closeGeneration = 0
     /// What it covers; nil for the screen.
     private var host: DOM.Element?
     /// What opened it, which has the focus again when it closes.
@@ -223,6 +226,7 @@
     /// its ring shown when it was opened from the keyboard. Open already, it
     /// moves.
     public func open(over host: DOM.Element?, opener: DOM.Element?, fromKeyboard: Bool = false) {
+      closeGeneration += 1
       if let previous = self.host {
         var same = false
         if let host { same = previous.id == host.id }
@@ -264,6 +268,7 @@
     /// (only a click, a tap or a key opens one, user, 2026-11-01). Open
     /// already, it moves.
     public func pop(at box: DOM.Rect, opener: DOM.Element?, follows: Bool, fromKeyboard: Bool = false) {
+      closeGeneration += 1
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
       let container = opener?.closest("dialog[open]") ?? document.body
@@ -342,9 +347,12 @@
     /// it was closed from the keyboard.
     public func close(fromKeyboard: Bool) {
       popGeneration += 1
+      closeGeneration += 1
+      let generation = closeGeneration
       opening = false
       SheetMotion.close(sheet)
       host?.removeAttribute(data("sheet-covered"))
+      host = nil
       opener?.setAttribute("aria-expanded", "false")
       // A popover the focus never entered leaves it where it is.
       var refocuses = true
@@ -357,6 +365,15 @@
       if refocuses { opener?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard)) }
       anchor = nil
       onClose?()
+      // Restore reparented singleton sheets back to `document.body` once the
+      // close transition settles so destroying a transient host pane or modal
+      // never destroys the sheet with it.
+      _ = window.setTimeout(SheetMotion.duration + 20) { [self] in
+        guard self.closeGeneration == generation, !self.isOpen else { return }
+        if self.moving.parentElement?.id != document.body.id {
+          document.body.appendChild(self.moving)
+        }
+      }
     }
 
     private func click(_ event: Event) {

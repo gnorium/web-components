@@ -402,6 +402,9 @@ public struct ComboboxView: HTMLContent {
         color(colorSubtle)
         borderBlockStart(borderWidthBase, .solid, borderColorSubtle)
       }
+      descendant(".combobox-note[data-hidden='true']") {
+        display(.none)
+      }
       ButtonView.phoneStepRowCSS(".combobox-option", ".combobox-note")
     }
   }
@@ -989,17 +992,21 @@ public struct ComboboxView: HTMLContent {
     }
 
     /// A search's suggestions, in the list in place of its own.
+    /// `own` options and `ownNote` stay connected in the DOM hidden via
+    /// `data-hidden="true"` so `loader.js`'s microtask `scheduleForgetDetachedChildren`
+    /// never destroys their handles when search results are shown.
     private func show(_ answer: DOM.Element) {
       setActive(-1)
-      for option in shown { option.remove() }
-      // Only forget dynamic search options and notes; `own` options and `ownNote`
-      // are kept detached in memory and re-attached by `showOwn()`.
-      for option in results { option.forgetIfDetached() }
+      for option in results {
+        option.remove()
+        option.forgetIfDetached()
+      }
       if let oldNote = resultNote {
         oldNote.remove()
         oldNote.forgetIfDetached()
       }
-      ownNote?.remove()
+      for option in own { option.setAttribute(data("hidden"), true) }
+      ownNote?.setAttribute(data("hidden"), true)
       resultNote = nil
       let prefix = stringJoin([listbox.getAttribute("id") ?? "", "-result-"], separator: "")
       var found: [DOM.Element] = []
@@ -1038,8 +1045,7 @@ public struct ComboboxView: HTMLContent {
       }
       resultNote = nil
       results = []
-      for option in own { listbox.appendChild(option) }
-      if let ownNote { putNote(ownNote) }
+      ownNote?.setAttribute(data("hidden"), false)
       shown = own
       filter("")
     }
