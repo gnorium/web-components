@@ -48,6 +48,8 @@
     /// has met it anywhere already has it cached, and nobody fetches a second
     /// copy under an unversioned name.
     public static func ensure(_ owner: String) {
+      // Single bundled stylesheet already linked in <head>: every component's CSS is loaded.
+      guard document.querySelector("link[href*='/style-sheets/all.css']") == nil else { return }
       let marker = "gnorium-style-sheet-\(owner)"
       guard document.querySelector("#\(marker)") == nil else { return }
       // Already linked by the server render of this page: nothing to do.

@@ -1574,6 +1574,7 @@ public struct TableView: HTMLContent {
 
     private func setTableWidth(_ width: Double) {
       tableTable.setAttribute("width", intToString(Int(ceil(width))))
+      EdgeFadeViewHydration.scheduleRefresh()
     }
 
     /// Whether the column `header` heads is as wide as its heading: its

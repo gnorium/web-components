@@ -265,7 +265,6 @@
           selector("&:not(.alert-inline):has(.alert-dismiss) .alert-icon") { height(`var`("--alert-dismiss-size") as CSS.Length) }
           selector("&:not(.alert-inline):has(.alert-dismiss) .alert-content") { minHeight(`var`("--alert-dismiss-size") as CSS.Length) }
           selector("&:not(.alert-inline)") {
-            minHeight(px(64))
             padding(spacing16)
             borderWidth(borderWidthBase)
             borderStyle(.solid)
@@ -721,13 +720,12 @@
       let inline = alertEl.classList.contains("alert-inline")
       let finishedPadding = inline ? "8px" : "16px"
       let finishedInlinePadding = inline ? "8px" : "16px"
-      let finishedMinHeight = inline ? "0px" : "64px"
       // The stylesheet normally puts padding on .alert-view. Safari resolves
       // that flex shell as a line-height box before it applies the padding, so
       // dynamic alerts hold the shell's padding at zero and give it to the
       // inner panel. This keeps one stable outer height timeline.
       alertEl.style.setProperty("box-sizing", "border-box")
-      alertEl.style.setProperty("min-height", finishedMinHeight)
+      alertEl.style.setProperty("min-height", "0px")
       alertEl.style.setProperty("padding", "0px")
       motionContent.style.setProperty("padding-inline", finishedInlinePadding)
       motionContent.style.setProperty("padding-block", finishedPadding)
@@ -770,9 +768,7 @@
 
           _ = setTimeout(motionDuration + 50) {
             guard !stringEquals(alertEl.getAttribute(data("dismissing")) ?? "", "true"), alertEl.isConnected else { return }
-            // Restore the final minimum before releasing the explicit height;
-            // both are the same measured endpoint, so this is not a new frame.
-            alertEl.style.setProperty("min-height", finishedMinHeight)
+            _ = alertEl.style.removeProperty("min-height")
             _ = alertEl.style.removeProperty("height")
             _ = alertEl.style.removeProperty("overflow")
             _ = alertEl.style.removeProperty("transition")
