@@ -264,8 +264,13 @@
           }
           selector("&:not(.alert-inline):has(.alert-dismiss) .alert-icon") { height(`var`("--alert-dismiss-size") as CSS.Length) }
           selector("&:not(.alert-inline):has(.alert-dismiss) .alert-content") { minHeight(`var`("--alert-dismiss-size") as CSS.Length) }
+          // A single line matches the large fields and record accordions:
+          // 22 + 12 on each side + two borders. More lines and dismiss
+          // targets grow the row naturally. Motion moves this same inset
+          // onto the panel, so hydration cannot change its height.
+          let boxedInset = spacing12
           selector("&:not(.alert-inline)") {
-            padding(spacing16)
+            padding(boxedInset)
             borderWidth(borderWidthBase)
             borderStyle(.solid)
             borderRadius(borderRadiusBase)
@@ -289,7 +294,9 @@
           selector("&.alert-inline .alert-icon") {
             display(.inlineFlex)
             height(lineHeightSmall22)
-            verticalAlign(.middle)
+            // Like a line-height thumbnail, sit within the line box. Aligning
+            // its center to the type's x-height adds space to the first line.
+            verticalAlign(.top)
             paddingInlineEnd(spacing8)
           }
           selector("&.alert-inline .alert-content") { display(.inline) }
@@ -314,8 +321,7 @@
             width(perc(100))
             minWidth(0)
             boxSizing(.borderBox)
-            // 16px every side, as a dialog's edges.
-            padding(spacing16)
+            padding(boxedInset)
           }
           selector("&.alert-motion.alert-inline .alert-motion-content") { padding(spacing8) }
           // A moving inline alert's panel is the line's block, not a row

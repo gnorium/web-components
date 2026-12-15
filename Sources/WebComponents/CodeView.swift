@@ -25,16 +25,20 @@
     /// Reflow (`[data-reflow='true']`), when a long line wraps as plain
     /// text does, its continuation at column 0 and unnumbered.
     let lined: Bool
+    /// A reader's hidden XML still has exact text and numbered lines in
+    /// HTML. Its syntax is painted over those lines when they first show.
+    let colorLinesOnReveal: Bool
 
     public init(
       _ text: String, language: String = "xml", showLineNumbers: Bool = true, editableLabel: String? = nil,
-      lined: Bool = false
+      lined: Bool = false, colorLinesOnReveal: Bool = false
     ) {
       self.text = text
       self.language = language
       self.showLineNumbers = showLineNumbers
       self.editableLabel = editableLabel
       self.lined = lined
+      self.colorLinesOnReveal = colorLinesOnReveal
     }
 
     /// Read-only syntax is included in the HTML so it does not depend on
@@ -82,14 +86,15 @@
     @HTMLBuilder
     private func linedContent(_ all: [(text: String, indent: Int)]) -> [DOM.Node] {
       var offset = 0
-      let units = editableLabel == nil ? Array(text.utf16) : []
-      let tokens = editableLabel == nil ? syntaxTokens : []
+      let paintsHere = editableLabel == nil && !colorLinesOnReveal
+      let units = paintsHere ? Array(text.utf16) : []
+      let tokens = paintsHere ? syntaxTokens : []
       var tokenCursor = 0
       for (index, line) in all.enumerated() {
         let value = line.text + (index < all.count - 1 ? "\n" : "")
         let end = offset + value.utf16.count
         span {
-          if editableLabel == nil {
+          if paintsHere {
             colored(offset..<end, units: units, tokens: tokens, tokenCursor: &tokenCursor)
           } else {
             DOM.Node.text(value)
@@ -163,6 +168,8 @@
               .addingAttribute("aria-multiline", "true")
               .ariaLabel(editableLabel)
               .data("code-editing", "true")
+          } else if colorLinesOnReveal && syntax != nil {
+            numbered
           } else {
             numbered.data("code-colored", "true")
           }

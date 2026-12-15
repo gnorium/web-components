@@ -1578,7 +1578,8 @@ public enum TEISentenceSelection {
                 // The page's code formatted, one element a line (`shownCode`),
                 // its surface as its <facsimile> as its diff shows it (user,
                 // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
-                CodeView(code, showLineNumbers: false, lined: true)
+                CodeView(code, showLineNumbers: false, lined: true,
+                  colorLinesOnReveal: !highlights.isEmpty || index != (self.page ?? 0))
               }
             }
             .class("tei-page-raw")
@@ -1613,7 +1614,7 @@ public enum TEISentenceSelection {
               // switch is on (user, 2026-10-07): two switches, four layers.
               if let translated {
                 div {
-                  CodeView(translated.page.markup, showLineNumbers: false, lined: true)
+                  CodeView(translated.page.markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true)
                 }
                 .class("tei-page-raw")
                 .data("layer", "translated-markup")

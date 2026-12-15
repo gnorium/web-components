@@ -88,6 +88,9 @@ public struct DropdownView: HTMLContent {
   let `class`: String
   let buttonWeight: ButtonView.ButtonWeight
   let buttonSize: ButtonView.ButtonSize
+  /// A navigation control follows another view's position. Choosing the
+  /// current item keeps it selected. It is never a value to post.
+  let navigation: Bool
   let fullWidth: Bool
   let dropdownWidth: CSS.Length?
   let menuWidth: CSS.Length?
@@ -166,7 +169,8 @@ public struct DropdownView: HTMLContent {
     listURL: String? = nil,
     note: String? = nil,
     multiple: Bool = false,
-    selectedValues: [String] = []
+    selectedValues: [String] = [],
+    navigation: Bool = false
   ) {
     self.id = id
     self.name = name
@@ -197,6 +201,7 @@ public struct DropdownView: HTMLContent {
     self.note = note
     self.multiple = multiple
     self.selectedValues = selectedValues
+    self.navigation = navigation
   }
 
   /// Whether `value` is chosen: one of `selectedValues` when several may
@@ -258,7 +263,7 @@ public struct DropdownView: HTMLContent {
         let hidden = input()
           .type(.hidden)
           .id(id)
-          .name(name)
+          .name(navigation ? "" : name)
           .value(multiple ? stringJoin(selectedValues, separator: ",") : (selectedValue ?? ""))
           .required(required)
           .disabled(disabled)
@@ -285,7 +290,7 @@ public struct DropdownView: HTMLContent {
           ? (chosenNames.isEmpty ? placeholder : EnglishList.joined(chosenNames))
           : (selectedOption?.display ?? placeholder)
         // Trigger button
-        let triggerButton = ButtonView(
+        var triggerButton = ButtonView(
             label: "",
             weight: buttonWeight,
             size: buttonSize,
@@ -349,6 +354,7 @@ public struct DropdownView: HTMLContent {
           .id("\(id)-trigger")
           .ariaHaspopup("listbox")
           .ariaExpanded(false)
+        if navigation && !disabled { triggerButton = triggerButton.ariaControls("\(id)-options") }
         div {
           if !stringIsEmpty(labelText) {
             triggerButton.ariaLabelledby("\(id)-label")
@@ -378,15 +384,19 @@ public struct DropdownView: HTMLContent {
           // The site's search box; the menu's own hydration drives it
           // (filtering, arrows, Enter, focus on open, clearing on close).
           // Medium whatever the dropdown's size: 40 tall, its text 16px.
-          div {
-            SearchInputView(
-              size: .medium, placeholder: "Search", class: "dropdown-search-input", standalone: false)
-          }
-          .class("dropdown-search-input-wrapper")
-          .data("dropdown-search", true)
+          // Short lists of destinations fit at once. Longer lists keep
+          // the same search and keyboard interaction as a form field.
+          if !navigation || options.count > 8 {
+            div {
+              SearchInputView(
+                size: .medium, placeholder: "Search", class: "dropdown-search-input", standalone: false)
+            }
+            .class("dropdown-search-input-wrapper")
+            .data("dropdown-search", true)
 
-          // Options list
-          div {
+            // Options list
+          }
+          let list = div {
             options.map { option -> DOM.Node in
               let isSelected = isChosen(option.value)
               var item = div {
@@ -430,6 +440,7 @@ public struct DropdownView: HTMLContent {
               .data("stacked", optionLayout == .stacked)
               .data("hidden", false)
               .data("depth", option.depth.map { "\($0)" } ?? "")
+              if navigation { item = item.role(.option).ariaSelected(isSelected) }
               for (attr, attrVal) in option.data {
                 item = item.data(attr, attrVal)
               }
@@ -443,6 +454,11 @@ public struct DropdownView: HTMLContent {
           }
           .class("dropdown-options-list")
           .data("dropdown-options-list", true)
+          if navigation {
+            list.id("\(id)-options").role(.listbox).ariaLabelledby("\(id)-trigger")
+          } else {
+            list
+          }
 
           // Its list or a search on its way from the server, or failed:
           // said under the options it shows (`OptionsStatusView`). A
@@ -468,6 +484,7 @@ public struct DropdownView: HTMLContent {
     .data("search-url", searchURL ?? "")
     .data("list-url", listURL ?? "")
     .data("multiple", multiple)
+    .data("navigation", navigation)
     .style {
       // This dropdown's own sizes, per instance: the shared rules below
       // read them, and are keyed by the data attributes on the root.
@@ -934,6 +951,7 @@ public struct DropdownView: HTMLContent {
     private(set) var rootID: Int32 = 0
     /// Whether several options may be chosen (`DropdownView.multiple`).
     private var multiple = false
+    private var navigation = false
     private var searchTimer: Int32 = 0
     /// Which query is the latest: an answer overtaken by a later one is
     /// dropped.
@@ -987,6 +1005,7 @@ public struct DropdownView: HTMLContent {
       searchURL = root?.getAttribute(data("search-url")) ?? ""
       listURL = root?.getAttribute(data("list-url")) ?? ""
       multiple = stringEquals(root?.getAttribute(data("multiple")) ?? "", "true")
+      navigation = stringEquals(root?.getAttribute(data("navigation")) ?? "", "true")
       // One that loads or searches its list from the server can be asked for
       // an option it does not list yet (`DropdownHydration.option`).
       if !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) { DropdownHydration.searching.append(self) }
@@ -1130,6 +1149,22 @@ public struct DropdownView: HTMLContent {
       selectedText?.scrollLeft = 0
     }
 
+    /// A pager can move outside the menu's destinations. In that case
+    /// show the current label without falsely selecting a destination.
+    fileprivate func reflect(_ value: String, label: String) {
+      guard navigation, let field = hiddenInput as? HTML.HTMLInputElement else { return }
+      if !stringEquals(field.value, value) {
+        field.value = value
+        markChosen()
+      }
+      if let selectedText, !stringIsEmpty(label), !stringEquals(selectedText.getAttribute(.title) ?? "", label) {
+        selectedText.textContent = label
+        selectedText.setAttribute(.title, label)
+        selectedText.setAttribute(data("selected"), true)
+        selectedText.scrollLeft = 0
+      }
+    }
+
     /// Every option of a chosen value marked chosen in the menu, its own
     /// or a search's (a value can be both: a listed language a search
     /// found), every other not.
@@ -1138,6 +1173,7 @@ public struct DropdownView: HTMLContent {
         let isIn = isChosen(opt.getAttribute(data("value")) ?? "")
         if isIn { _ = opt.classList.add("is-selected") } else { _ = opt.classList.remove("is-selected") }
         opt.setAttribute(data("selected"), isIn)
+        if navigation { opt.setAttribute("aria-selected", isIn ? "true" : "false") }
       }
     }
 
@@ -1225,7 +1261,7 @@ public struct DropdownView: HTMLContent {
     }
 
     private func bindEvents() {
-      guard let trigger, let searchInput else { return }
+      guard let trigger, searchInput != nil || navigation else { return }
 
       bindRequiredValidation()
 
@@ -1258,7 +1294,7 @@ public struct DropdownView: HTMLContent {
       // server's 400 page instead of an error on the field. So the form is
       // checked here, on the one element that can actually be focused.
       // Search functionality
-      _ = searchInput.addEventListener(.input) { [self] _ in
+      _ = searchInput?.addEventListener(.input) { [self] _ in
         self.filterOptions()
       }
 
@@ -1322,8 +1358,8 @@ public struct DropdownView: HTMLContent {
     /// move its highlight, Enter chooses, Escape closes, Tab closes and lets
     /// focus move on.
     private func pressed(_ event: Event) {
-      guard self.isOpen, self.isConnected, let searchInput = self.searchInput else { return }
-      if !event.metaKey && !event.ctrlKey && !event.altKey && stringIsAlphanumeric(event.key) {
+      guard self.isOpen, self.isConnected else { return }
+      if let searchInput, !event.metaKey && !event.ctrlKey && !event.altKey && stringIsAlphanumeric(event.key) {
         searchInput.focus()
       } else if stringEquals(event.key, "Tab") {
         self.closeDropdown()
@@ -1481,6 +1517,10 @@ public struct DropdownView: HTMLContent {
     }
 
     private func filterOptions() {
+      if highlightIndex >= 0, highlightIndex < allOptions.count {
+        allOptions[highlightIndex].setAttribute(data("highlighted"), false)
+      }
+      highlightIndex = -1
       guard let searchInput else { return }
 
       let searchValue = (searchInput as? HTML.HTMLInputElement)?.value ?? ""
@@ -1508,7 +1548,6 @@ public struct DropdownView: HTMLContent {
           option.setAttribute(data("hidden"), "true")
         }
       }
-      highlightIndex = -1
     }
 
     /// Asks the server for the options matching `query`, shortly: each key
@@ -1788,6 +1827,11 @@ public struct DropdownView: HTMLContent {
       let currentVal = (hiddenInput as? HTML.HTMLInputElement)?.value ?? ""
       
       if stringEquals(currentVal, value) {
+        if navigation {
+          closeDropdown()
+          (trigger?.querySelector("button") ?? trigger)?.focus(DOM.FocusOptions(preventScroll: true))
+          return
+        }
         // Chosen again: toggled off, required or not (user, 2026-11-18:
         // cleared to choose another; a required one left empty is the
         // submit guard's to flag). One that submits its form on change
@@ -1818,6 +1862,7 @@ public struct DropdownView: HTMLContent {
       }
 
       closeDropdown()
+      if navigation { (trigger?.querySelector("button") ?? trigger)?.focus(DOM.FocusOptions(preventScroll: true)) }
 
       // Submit the closest form if the dropdown was configured to do so. The
       // flag is on the view's root, above the container this instance holds.
@@ -1963,6 +2008,13 @@ public struct DropdownView: HTMLContent {
 
     public init() {
       hydrateAllDropdowns()
+    }
+
+    /// Reflect a position without sending a second change event.
+    public static func reflect(_ value: String, label: String, in view: DOM.Element) {
+      let match = fragments.first { $0.rootID == view.id }
+        ?? instance?.instances.first { $0.rootID == view.id }
+      match?.reflect(value, label: label)
     }
 
     private init(binding: Bool) {}
