@@ -198,7 +198,7 @@ public struct InfoChipView: HTMLContent {
         : "info-chip-view info-chip-\(chipColor.rawValue) info-chip-\(weight.rawValue)\(sizeClass) \(`class`)"
     )
     .data("label-font-weight", labelFontWeight.value)
-    .style {
+    .styleSheet {
       selector("&") {
         display(.inlineFlex)
         alignItems(.center)

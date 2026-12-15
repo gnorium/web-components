@@ -123,7 +123,7 @@ public struct LinkView: HTMLContent {
       if let title { control = control.title(title) }
       if let ariaLabel { control = control.ariaLabel(ariaLabel) }
       for (name, value) in data { control = control.data(name, value) }
-      return control.style { linkStyle() }
+      return control.styleSheet { linkStyle() }
     }
     let safeURL = Self.isSafeURL(url, externalOnly: external)
     var link = a {
@@ -158,7 +158,7 @@ public struct LinkView: HTMLContent {
       }
     }
 
-    return link.style { linkStyle() }
+    return link.styleSheet { linkStyle() }
   }
 
   /// Strict URL allowlist for `<a href>` / `<img src>` attributes (WASM-safe,

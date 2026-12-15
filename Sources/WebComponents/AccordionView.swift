@@ -195,7 +195,7 @@ public struct AccordionView: HTMLContent {
         .data("header-direction", headerDirection == .row ? "row" : "column")
         .data("title-font-size", titleFontSize.value)
         .data("title-font-weight", titleFontWeight.value)
-        .style {
+        .styleSheet {
           selector("&") {
             display(.flex)
             flex(1)
@@ -247,7 +247,7 @@ public struct AccordionView: HTMLContent {
             .ariaLabel(actionButtonLabel)
             .data("always-visible", actionAlwaysVisible)
             .data("visible", actionAlwaysVisible || isOpen)
-            .style {
+            .styleSheet {
               selector("&") {
                 alignItems(.center)
                 justifyContent(.center)
@@ -287,7 +287,7 @@ public struct AccordionView: HTMLContent {
             )
           }
           .class("accordion-expand-icon")
-          .style {
+          .styleSheet {
             selector("&") {
               display(.inlineFlex)
               alignItems(.center)
@@ -297,7 +297,7 @@ public struct AccordionView: HTMLContent {
           }
         }
         .class("accordion-controls")
-        .style {
+        .styleSheet {
           selector("&") {
             display(.flex)
             alignItems(.center)
@@ -310,7 +310,7 @@ public struct AccordionView: HTMLContent {
       .class("accordion-summary")
       .data("separation", separation.value)
       .data("size", size.rawValue)
-      .style {
+      .styleSheet {
         selector("&") {
           display(.flex)
           alignItems(.flexStart)
@@ -372,7 +372,7 @@ public struct AccordionView: HTMLContent {
           .class("accordion-content")
           .data("separation", separation.value)
       .data("size", size.rawValue)
-          .style {
+          .styleSheet {
             selector("&") {
               fontFamily(typographyFontSans)
               fontSize(fontSizeMedium16)
@@ -408,7 +408,7 @@ public struct AccordionView: HTMLContent {
           }
       }
       .class("accordion-content-clip")
-      .style {
+      .styleSheet {
         selector("&") {
           display(.block)
           minWidth(0)
@@ -453,7 +453,7 @@ public struct AccordionView: HTMLContent {
     .data("motion", "idle")
     .class("accordion-details")
     .id(id)
-    .style {
+    .styleSheet {
       selector("&[data-motion='closing'] > .accordion-content-clip > .accordion-content", "&[data-motion='enter-from'] > .accordion-content-clip > .accordion-content") {
         opacity(0)
         pointerEvents(.none)
@@ -476,7 +476,7 @@ public struct AccordionView: HTMLContent {
         hr()
           .class("accordion-divider")
           .ariaHidden(true)
-          .style {
+          .styleSheet {
             selector("&") {
               height(borderWidthBase)
               backgroundColor(borderColorSubtle)
@@ -490,7 +490,7 @@ public struct AccordionView: HTMLContent {
     .data("separation", separation.value)
       .data("size", size.rawValue)
     if disabled { root = root.data("disabled", true) }
-    return root.style {
+    return root.styleSheet {
       selector("&") {
         display(.block)
         position(.relative)

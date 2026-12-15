@@ -95,7 +95,7 @@ public struct ToggleButtonView: HTMLContent {
             .class("button-icon")
             .ariaHidden(true)
             .data("size", size.rawValue)
-            .style {
+            .styleSheet {
               selector("&") {
                 display(.flex)
                 alignItems(.center)
@@ -115,7 +115,7 @@ public struct ToggleButtonView: HTMLContent {
           span { trailingIcon }
             .class("toggle-button-trailing-icon")
             .ariaHidden(true)
-            .style {
+            .styleSheet {
               selector("&") {
                 display(.flex)
                 alignItems(.center)
@@ -134,7 +134,7 @@ public struct ToggleButtonView: HTMLContent {
     .data("indicate-selection", indicateSelection)
     .ariaPressed(modelValue)
     .ariaExpanded(ariaExpanded ?? false)
-    .style {
+    .styleSheet {
       selector("&") {
         flexShrink(0)
       }

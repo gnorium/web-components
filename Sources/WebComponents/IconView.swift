@@ -107,6 +107,8 @@ public struct IconView: HTMLContent {
       // token resolves; its width follows the icon.
       height(size)
       if square { width(size) }
+    }
+    .styleSheet {
       selector("&") {
         display(.flex)
         alignItems(.center)

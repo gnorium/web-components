@@ -260,7 +260,7 @@ public struct TooltipView: HTMLContent {
         root = root.ariaLabel("More information")
       }
     }
-    return root.style {
+    return root.styleSheet {
       selector("&") {
         position(.relative)
         display(.inlineFlex)

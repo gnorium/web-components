@@ -543,7 +543,7 @@ public struct ButtonView: HTMLContent {
         .data("full-width", fullWidth ? "true" : "false")
         .data("justify-content", contentJustifyContent.rawValue)
         .data("font-weight", fontWeightKey)
-        .style {
+        .styleSheet {
           selector("&") {
             // Base—common props only—fontWeight/color via data-attributes below (cacheable)
             alignItems(.center)
@@ -1427,7 +1427,7 @@ public struct ButtonView: HTMLContent {
         .data("justify-content", contentJustifyContent.rawValue)
         .data("font-weight", fontWeightKey)
         .disabled(disabled)
-        .style {
+        .styleSheet {
           selector("&") {
             // Base—common per-instance props (static superset via data-attributes below)
             alignItems(.center)
