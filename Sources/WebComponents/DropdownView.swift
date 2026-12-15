@@ -384,18 +384,13 @@ public struct DropdownView: HTMLContent {
           // The site's search box; the menu's own hydration drives it
           // (filtering, arrows, Enter, focus on open, clearing on close).
           // Medium whatever the dropdown's size: 40 tall, its text 16px.
-          // Short lists of destinations fit at once. Longer lists keep
-          // the same search and keyboard interaction as a form field.
-          if !navigation || options.count > 8 {
-            div {
-              SearchInputView(
-                size: .medium, placeholder: "Search", class: "dropdown-search-input", standalone: false)
-            }
-            .class("dropdown-search-input-wrapper")
-            .data("dropdown-search", true)
-
-            // Options list
+          div {
+            SearchInputView(
+              size: .medium, placeholder: "Search", class: "dropdown-search-input", standalone: false)
           }
+          .class("dropdown-search-input-wrapper")
+          .data("dropdown-search", true)
+
           let list = div {
             options.map { option -> DOM.Node in
               let isSelected = isChosen(option.value)
@@ -571,22 +566,6 @@ public struct DropdownView: HTMLContent {
           insetInlineStart(0).important()
           insetInlineEnd(0).important()
         }
-        // Placed over the page from a scrollport: its field's width, as a
-        // phone's menu is.
-        descendant(".dropdown-menu[data-placement='fixed']") {
-          width((`var`("--dropdown-placed-width") as CSS.Length)).important()
-          insetInlineStart((`var`("--dropdown-placed-start") as CSS.Length)).important()
-          insetInlineEnd(.auto).important()
-        }
-      }
-      // Placed over the page from a scrollport (`place()`): fixed at its
-      // field's place on the screen, which the page writes as it moves.
-      descendant(".dropdown-menu[data-placement='fixed']") {
-        position(.fixed)
-        top((`var`("--dropdown-placed-top") as CSS.Length))
-        insetInlineStart((`var`("--dropdown-placed-start") as CSS.Length))
-        insetInlineEnd(.auto)
-        minWidth((`var`("--dropdown-placed-width") as CSS.Length))
       }
       // Matches LabelView, which every FieldView label uses: a dropdown in a
       // form is a form field and its label has to look like one.
@@ -895,7 +874,9 @@ public struct DropdownView: HTMLContent {
         descendant(".is-open") {
           zIndex(zIndexDropdown).important()
         }
-        descendant(".dropdown-trigger:focus-visible") {
+        // Keep both pixels of the field ring while the button is hovered.
+        // Plain and quiet ButtonView states normally clear their border.
+        descendant(".button-view.dropdown-trigger[data-weight]:focus-visible") {
           borderColor(borderColorBlueFocus).important()
           outline(borderWidthBase, .solid, borderColorBlueFocus).important()
           outlineOffset(px(0)).important()
@@ -1261,7 +1242,7 @@ public struct DropdownView: HTMLContent {
     }
 
     private func bindEvents() {
-      guard let trigger, searchInput != nil || navigation else { return }
+      guard let trigger, searchInput != nil else { return }
 
       bindRequiredValidation()
 
@@ -1341,11 +1322,6 @@ public struct DropdownView: HTMLContent {
       _ = document.addEventListener(.keydown, { event in
         for dropdown in opened { dropdown.pressed(event) }
       }, capture: true)
-      let follow: @Sendable (Event) -> Void = { _ in
-        for dropdown in opened { dropdown.repositionIfPlaced() }
-      }
-      _ = document.addEventListener(Event.scroll, follow, capture: true, passive: true)
-      _ = window.addEventListener("resize", follow, capture: false, passive: true)
     }
 
     /// A click anywhere while its menu is open: outside it, it closes.
@@ -1434,7 +1410,6 @@ public struct DropdownView: HTMLContent {
       menu?.setAttribute(data("open"), true)
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "true")
       _ = container?.classList.add("is-open")
-      place()
       morphChevron()
       highlightIndex = -1
       // Typing goes to the menu's search at once, not to the field that had
@@ -1458,7 +1433,6 @@ public struct DropdownView: HTMLContent {
       menu?.setAttribute(data("open"), false)
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
-      unplace()
       morphChevron()
       (searchInput as? HTML.HTMLInputElement)?.value = ""
       filterOptions()  // Reset filter
@@ -1466,54 +1440,6 @@ public struct DropdownView: HTMLContent {
 
     private func morphChevron() {
       chevronInstance?.setState(expanded: isOpen, animated: true)
-    }
-
-    // MARK: - In a scrollport
-
-    /// A dropdown in a scrollport—a box that scrolls sideways, as a deep
-    /// tree does (`OutlinerView`), marked `data-scrollport`—would have its
-    /// menu cut off at the box's edge, or scrolled inside it. There the open
-    /// menu is placed over the page instead, under its field (fixed, at the
-    /// field's place on the screen, at least its width), and kept there as
-    /// anything scrolls or the window resizes. Anywhere else it hangs from
-    /// the field as its stylesheet says.
-    private func place(adjustScroll: Bool = true) {
-      guard let menu, let container, let _ = container.closest("[data-scrollport='true']"),
-        let rect = container.getBoundingClientRect()
-      else { return }
-      menu.setAttribute(data("placement"), "fixed")
-      menu.setStyleProperty("--dropdown-placed-top", stringJoin([intToString(Int(rect.bottom)), "px"], separator: ""))
-      menu.setStyleProperty("--dropdown-placed-width", stringJoin([intToString(Int(rect.width)), "px"], separator: ""))
-      // From the field's start: its left, or its right where the line runs
-      // right to left.
-      let rightToLeft = stringEquals(container.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
-      let start = rightToLeft ? window.innerWidth - rect.right : rect.left
-      menu.setStyleProperty("--dropdown-placed-start", stringJoin([intToString(Int(start)), "px"], separator: ""))
-      // A menu hanging from its field scrolls with the page, so an option
-      // below the screen's foot is scrolled to; a placed one stays put, so
-      // the page is scrolled up to bring its foot on screen, as far as the
-      // field's top allows. The scroll listener places it again.
-      if adjustScroll, let box = menu.getBoundingClientRect() {
-        let overflow = box.bottom + 16 - window.innerHeight
-        if overflow > 0 {
-          let room = rect.top - 16
-          window.scrollTo(window.scrollX, window.scrollY + (overflow < room ? overflow : max(room, 0)))
-        }
-      }
-    }
-
-    private func repositionIfPlaced() {
-      guard isOpen else { return }
-      place(adjustScroll: false)
-    }
-
-    /// Back to hanging from its field.
-    private func unplace() {
-      guard let menu else { return }
-      menu.removeAttribute(data("placement"))
-      for property in ["--dropdown-placed-top", "--dropdown-placed-width", "--dropdown-placed-start"] {
-        menu.setStyleProperty(property, "")
-      }
     }
 
     private func filterOptions() {

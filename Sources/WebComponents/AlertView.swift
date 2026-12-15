@@ -247,11 +247,8 @@
           selector("&:has(.alert-dismiss)") {
             gridTemplateColumns("auto minmax(0, 1fr) auto")
           }
-          // With a close button, a large one in a boxed alert (a medium one in
-          // an inline alert), its target is the row's first line: the mark
-          // and the content's first line stand level with its center. The
-          // button steps down on a phone (`ButtonView.phoneStep`), so does
-          // the row.
+          // The mark, text and close glyph share the first line. The close
+          // button keeps its full hit area within the surrounding padding.
           selector("&") { customProperty("--alert-dismiss-size", ButtonView.ButtonSize.large.minSize.value) }
           selector("&.alert-inline") { customProperty("--alert-dismiss-size", ButtonView.ButtonSize.medium.minSize.value) }
           media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
@@ -262,13 +259,12 @@
               customProperty("--alert-dismiss-size", ButtonView.smallMinSize.value)
             }
           }
-          selector("&:not(.alert-inline):has(.alert-dismiss) .alert-icon") { height(`var`("--alert-dismiss-size") as CSS.Length) }
-          selector("&:not(.alert-inline):has(.alert-dismiss) .alert-content") { minHeight(`var`("--alert-dismiss-size") as CSS.Length) }
-          // A single line matches the large fields and record accordions:
-          // 22 + 12 on each side + two borders. More lines and dismiss
-          // targets grow the row naturally. Motion moves this same inset
-          // onto the panel, so hydration cannot change its height.
-          let boxedInset = spacing12
+          let boxedInset = spacing16
+          selector("&:not(.alert-inline) .alert-icon") { height(lineHeightMedium26) }
+          selector("&:not(.alert-inline) .alert-content") { lineHeight(lineHeightMedium26) }
+          selector("&:not(.alert-inline) button.alert-dismiss") {
+            CSS.Property("margin-block", "calc((\(lineHeightMedium26.value) - var(--alert-dismiss-size)) / 2)")
+          }
           selector("&:not(.alert-inline)") {
             padding(boxedInset)
             borderWidth(borderWidthBase)
@@ -654,7 +650,7 @@
       let motionContent = document.createElement(.div)
       motionContent.className = "alert-motion-content"
       motionContent.style.setProperty("display", "flex")
-      motionContent.style.setProperty("align-items", "center")
+      motionContent.style.setProperty("align-items", "flex-start")
       motionContent.style.setProperty("gap", "var(--spacing-8)")
       motionContent.style.setProperty("width", "100%")
       motionContent.style.setProperty("min-width", "0")
@@ -725,7 +721,6 @@
       guard let motionContent = alertEl.querySelector(".alert-motion-content") else { return }
       let inline = alertEl.classList.contains("alert-inline")
       let finishedPadding = inline ? "8px" : "16px"
-      let finishedInlinePadding = inline ? "8px" : "16px"
       // The stylesheet normally puts padding on .alert-view. Safari resolves
       // that flex shell as a line-height box before it applies the padding, so
       // dynamic alerts hold the shell's padding at zero and give it to the
@@ -733,7 +728,7 @@
       alertEl.style.setProperty("box-sizing", "border-box")
       alertEl.style.setProperty("min-height", "0px")
       alertEl.style.setProperty("padding", "0px")
-      motionContent.style.setProperty("padding-inline", finishedInlinePadding)
+      motionContent.style.setProperty("padding-inline", finishedPadding)
       motionContent.style.setProperty("padding-block", finishedPadding)
       // A server-rendered alert waits closed (`alert-motion-pending`) until
       // now; measured open in the same task, it never paints open first.

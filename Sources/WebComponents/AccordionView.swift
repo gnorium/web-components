@@ -63,9 +63,8 @@ public struct AccordionView: HTMLContent {
   let actionAlwaysVisible: Bool
   let actionButtonLabel: String
   let separation: Separation
-  /// How high its header stands: `.medium`, 16 round its title's line;
-  /// `.small`, 12, a framed one as high as a field (48), for one that
-  /// stands among fields (a choice's Information; user, 2026-11-11).
+  /// Standard boxes have 16 around a 26-point line, like alerts and
+  /// notices. Compact and minimal headers use the shorter line.
   let size: Size
 
   public enum Size: String, Sendable {
@@ -283,7 +282,7 @@ public struct AccordionView: HTMLContent {
             AnimatedRightDownChevronView(
               id: "accordion-\(id)",
               expanded: isOpen,
-              // Beside the title: its 22px line.
+              // Center the 22px mark on the title's first line.
               size: lineHeightSmall22
             )
           }
@@ -336,6 +335,13 @@ public struct AccordionView: HTMLContent {
           alignContent(.center)
         }
         selector("&:not([data-separation='minimal'])") { padding(spacing16) }
+        // Only the immediate header. A nested minimal summary keeps its own line.
+        selector("&[data-size='medium']:not([data-separation='minimal']) > .accordion-header-wrapper > .accordion-title") {
+          lineHeight(lineHeightMedium26)
+        }
+        selector("&[data-size='medium']:not([data-separation='minimal']) > .accordion-controls") {
+          height(lineHeightMedium26)
+        }
         selector("&[data-size='small']:not([data-separation='minimal'])") { padding(spacing12) }
         // Nested one border-width inside the card's radius, so the hover
         // wash follows the corner exactly now that no inset separates them.

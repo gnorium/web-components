@@ -1578,8 +1578,12 @@ public enum TEISentenceSelection {
                 // The page's code formatted, one element a line (`shownCode`),
                 // its surface as its <facsimile> as its diff shows it (user,
                 // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
+                // A scan's zones can add tens of thousands of syntax
+                // spans. Ship the numbered XML intact and paint its tokens
+                // in the same first-visible order as a quote or translation.
                 CodeView(code, showLineNumbers: false, lined: true,
-                  colorLinesOnReveal: !highlights.isEmpty || index != (self.page ?? 0))
+                  colorLinesOnReveal: page.textBlock != nil || !page.zones.isEmpty
+                    || !highlights.isEmpty || index != (self.page ?? 0))
               }
             }
             .class("tei-page-raw")
