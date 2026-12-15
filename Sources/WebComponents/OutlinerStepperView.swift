@@ -66,24 +66,24 @@ import EmbeddedSwiftUtilities
       let lower = noun.lowercased()
       return div {
         PaginationView(
-          size: .large, kind: "outliner-stepper", ariaLabel: "Where a new \(lower) goes",
+          size: .medium, kind: "outliner-stepper", ariaLabel: "Where a new \(lower) goes",
           previousAriaLabel: "Previous place", nextAriaLabel: "Next place", previousDisabled: true, nextDisabled: true,
           class: "outliner-stepper-add"
         ) {
           held(
             ButtonView(
-              label: place, icon: IconView.add, buttonColor: .gray, weight: .subtle, size: .large, disabled: true,
+              label: place, icon: IconView.add, buttonColor: .gray, weight: .subtle, size: .medium, disabled: true,
               type: .button, ariaLabel: "Add \(lower) 1.", class: "outliner-stepper-button",
               labelFontWeight: fontWeightSemiBold))
         }
         PaginationView(
-          size: .large, kind: "outliner-stepper", ariaLabel: "Which \(lower) goes",
+          size: .medium, kind: "outliner-stepper", ariaLabel: "Which \(lower) goes",
           previousAriaLabel: "Previous \(lower)", nextAriaLabel: "Next \(lower)",
           previousDisabled: true, nextDisabled: true, class: "outliner-stepper-remove"
         ) {
           held(
             ButtonView(
-              label: place, icon: IconView.subtract, buttonColor: .gray, weight: .subtle, size: .large,
+              label: place, icon: IconView.subtract, buttonColor: .gray, weight: .subtle, size: .medium,
               disabled: true, type: .button, ariaLabel: "Remove \(lower)", class: "outliner-stepper-button",
               labelFontWeight: fontWeightSemiBold))
           // A removed node's: the same button, restoring it.

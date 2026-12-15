@@ -239,13 +239,13 @@
       content?.setAttribute("aria-modal", "true")
       if let host {
         demoteFromTopLayer()
-        if !host.contains(moving) { host.appendChild(moving) }
+        if !moving.isConnected || !host.contains(moving) { host.appendChild(moving) }
         host.setAttribute(data("sheet-covered"), "true")
         sheet.setAttribute(data("placement"), "pane")
         sheet.style.setProperty("top", "\(Int(host.scrollTop))px")
       } else {
         let container = opener?.closest("dialog[open]") ?? document.body
-        if moving.parentElement?.id != container.id { container.appendChild(moving) }
+        if !moving.isConnected || moving.parentElement?.id != container.id { container.appendChild(moving) }
         sheet.setAttribute(data("placement"), "viewport")
         sheet.style.setProperty("top", "0px")
         promoteToTopLayer()
@@ -272,7 +272,7 @@
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
       let container = opener?.closest("dialog[open]") ?? document.body
-      if moving.parentElement?.id != container.id { container.appendChild(moving) }
+      if !moving.isConnected || moving.parentElement?.id != container.id { container.appendChild(moving) }
       sheet.setAttribute(data("placement"), "popover")
       content?.setAttribute("aria-modal", "false")
       promoteToTopLayer()
@@ -366,11 +366,15 @@
       anchor = nil
       onClose?()
       // Restore reparented singleton sheets back to `document.body` once the
-      // close transition settles so destroying a transient host pane or modal
-      // never destroys the sheet with it.
+      // close transition settles (or right away if its current container was
+      // already detached) so destroying a transient host pane or modal never
+      // leaves the singleton orphaned off-document.
+      if !moving.isConnected {
+        document.body.appendChild(moving)
+      }
       _ = window.setTimeout(SheetMotion.duration + 20) { [self] in
         guard self.closeGeneration == generation, !self.isOpen else { return }
-        if self.moving.parentElement?.id != document.body.id {
+        if !self.moving.isConnected || self.moving.parentElement?.id != document.body.id {
           document.body.appendChild(self.moving)
         }
       }
