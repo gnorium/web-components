@@ -187,24 +187,40 @@
       }
       // A popover stays by what it stands beside: placed again as the page
       // or a pane scrolls (closed when it stood by a point), never on a
-      // scroll inside it.
-      _ = document.addEventListener(.scroll, { [self] event in
+      // scroll inside it. Passive + rAF-coalesced so scrolling stays off the main thread.
+      final class ScrollState: @unchecked Sendable { var queued = false }
+      let scrollState = ScrollState()
+      _ = document.addEventListener("scroll", { [self] event in
         guard self.isPopover else { return }
         if let target = event.target, let _ = target.closest(".dialog-sheet") { return }
-        if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
-          self.anchor = box
-          self.place()
+        if self.followsOpener {
+          if scrollState.queued { return }
+          scrollState.queued = true
+          _ = window.requestAnimationFrame { [self] in
+            scrollState.queued = false
+            guard self.isPopover, self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() else {
+              return
+            }
+            self.anchor = box
+            self.place()
+          }
         } else {
           self.close(fromKeyboard: false)
         }
-      }, capture: true)
-      _ = window.addEventListener(.resize) { [self] _ in
+      }, capture: true, passive: true)
+      _ = window.addEventListener("resize", { [self] _ in
         guard self.isPopover else { return }
-        if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
-          self.anchor = box
+        if scrollState.queued { return }
+        scrollState.queued = true
+        _ = window.requestAnimationFrame { [self] in
+          scrollState.queued = false
+          guard self.isPopover else { return }
+          if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
+            self.anchor = box
+          }
+          self.place()
         }
-        self.place()
-      }
+      }, capture: false, passive: true)
     }
 
     public var isOpen: Bool { SheetMotion.isOpen(sheet) }

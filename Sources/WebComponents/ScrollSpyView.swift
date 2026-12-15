@@ -14,6 +14,7 @@
     private var ticking: Bool = false
     private let linkSelector = "a.scroll-spy-view"
     private var cachedLinks: [DOM.Element] = []
+    private var lastActiveHref: String? = nil
 
     public static func hydrateIfPresent() {
       guard document.querySelector("a.scroll-spy-view") != nil else { return }
@@ -28,15 +29,15 @@
 
       updateActiveLink()
 
-      window.addEventListener(.scroll) { [self] _ in
+      _ = window.addEventListener("scroll", { [self] _ in
         if !self.ticking {
           self.ticking = true
-          window.requestAnimationFrame {
+          _ = window.requestAnimationFrame {
             self.updateActiveLink()
             self.ticking = false
           }
         }
-      }
+      }, capture: false, passive: true)
     }
 
     private func updateActiveLink() {
@@ -57,6 +58,9 @@
           activeHref = href
         }
       }
+
+      if let last = lastActiveHref, stringEquals(last, activeHref) { return }
+      lastActiveHref = activeHref
 
       for link in cachedLinks {
         let href = link.getAttribute(.href) ?? ""

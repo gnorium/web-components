@@ -71,9 +71,12 @@ public func edgeFadeView(_ selectors: String...) -> [CSSOM.CSSRule] {
     customProperty("--edge-fade-end", sizeEdgeFade.value)
   }
   selector(edgeFadeViewSelectors(selectors, "")) {
+    overflow(.hidden)
+    scrollbarWidth(.none)
+  }
+  selector(edgeFadeViewSelectors(selectors, "[data-overflowing='true']:not([data-edge-fade-expanded='true'])")) {
     overflowX(.auto)
     overflowY(.hidden)
-    scrollbarWidth(.none)
   }
   selector(edgeFadeViewSelectors(selectors, "::-webkit-scrollbar")) {
     display(.none).important()
@@ -212,6 +215,7 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
   public final class EdgeFadeViewHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: EdgeFadeViewHydration?
     nonisolated(unsafe) static var refreshQueued = false
+    nonisolated(unsafe) static var expandedBox: DOM.Element?
     /// What a tap already means something on: a box in one, or holding one,
     /// opens only on a tap in its fade.
     static let controls =
@@ -223,9 +227,12 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     public static func hydrateIfPresent() {
       if let _ = instance { return }
       instance = EdgeFadeViewHydration()
+      // Avoid observing "style" or "characterData" on document.body: layout/text
+      // tweaks (LogoView align, UnicodeGrid, tooltips, SSE ticks) otherwise trigger
+      // full-document layout rescans on every frame.
       document.body.observeMutations(
-        childList: true, subtree: true, characterData: true,
-        attributeFilter: ["class", "style", "hidden", "open", "data-state"]
+        childList: true, subtree: true, characterData: false,
+        attributeFilter: ["class", "hidden", "open"]
       ) {
         EdgeFadeViewHydration.scheduleRefresh()
       }
@@ -242,13 +249,6 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       // An input's value is no node: typing is heard as typing. Left, an
       // input scrolls back to its start, a frame later.
       _ = document.addEventListener("input", { event in EdgeFadeViewHydration.scrolled(event) }, capture: true, passive: true)
-      // A disabled input scrolls under no wheel and no swipe of its own:
-      // its control's are passed to it (user, 2026-11-12).
-      _ = document.addEventListener("wheel", { event in EdgeFadeViewHydration.wheel(event) }, capture: true, passive: false)
-      _ = document.addEventListener("touchstart", { event in EdgeFadeViewHydration.touched(event) }, capture: true, passive: true)
-      _ = document.addEventListener("touchmove", { event in EdgeFadeViewHydration.swiped(event) }, capture: true, passive: true)
-      _ = document.addEventListener("touchend", { _ in EdgeFadeViewHydration.swipe = nil }, capture: true, passive: true)
-      _ = document.addEventListener("touchcancel", { _ in EdgeFadeViewHydration.swipe = nil }, capture: true, passive: true)
       _ = document.addEventListener("focusout", { _ in EdgeFadeViewHydration.scheduleRefresh() }, capture: true, passive: true)
       // A size that moves (a sidebar opening, a drawer sliding in) is
       // measured on the frame its class or style turned, at its first
@@ -287,13 +287,34 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       let boxes = document.querySelectorAll("[data-edge-fade-view]")
       var overflowing: [Bool] = []
       var edges: [(start: Bool, end: Bool)] = []
+      overflowing.reserveCapacity(boxes.count)
+      edges.reserveCapacity(boxes.count)
       for box in boxes {
-        overflowing.append(isExpanded(box) ? isOverflowing(box) : box.scrollWidth > box.clientWidth)
-        edges.append(hiddenEdges(box))
+        let over = isExpanded(box) ? isOverflowing(box) : box.scrollWidth > box.clientWidth
+        overflowing.append(over)
+        edges.append(over ? hiddenEdges(box) : (false, false))
       }
       for (index, box) in boxes.enumerated() {
         mark(box, overflowing: overflowing[index])
         markEdges(box, edges[index])
+      }
+      bindDisabledInputs()
+    }
+
+    /// Binds sideways wheel and touch scrolling directly to disabled input
+    /// wrappers rather than `document`, keeping compositor-thread scrolling
+    /// enabled everywhere else on the page.
+    static func bindDisabledInputs() {
+      for input in document.querySelectorAll("input[data-edge-fade-view]:disabled") {
+        guard let control = input.parentElement, !control.hasAttribute(data("edge-fade-wheel-bound")) else {
+          continue
+        }
+        _ = control.setAttribute(data("edge-fade-wheel-bound"), "true")
+        _ = control.addEventListener("wheel", { event in EdgeFadeViewHydration.wheel(event) }, capture: false, passive: false)
+        _ = control.addEventListener("touchstart", { event in EdgeFadeViewHydration.touched(event) }, capture: false, passive: true)
+        _ = control.addEventListener("touchmove", { event in EdgeFadeViewHydration.swiped(event) }, capture: false, passive: true)
+        _ = control.addEventListener("touchend", { _ in EdgeFadeViewHydration.swipe = nil }, capture: false, passive: true)
+        _ = control.addEventListener("touchcancel", { _ in EdgeFadeViewHydration.swipe = nil }, capture: false, passive: true)
       }
     }
 
@@ -418,9 +439,12 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       if let selection = window.getSelection(), !selection.isCollapsed { return }
       let target = event.target
       let box = target?.closest("[data-edge-fade-view='expand'][data-edge-fade-expanded]")
-      for open in document.querySelectorAll("[data-edge-fade-view='expand'][data-edge-fade-expanded='true']") {
-        if let box, box.id == open.id { continue }
-        setExpanded(open, false)
+      if let open = expandedBox {
+        if !open.isConnected {
+          expandedBox = nil
+        } else if box == nil || box?.id != open.id {
+          setExpanded(open, false)
+        }
       }
       guard let box else { return }
       let expanded = isExpanded(box)
@@ -455,7 +479,10 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
 
     static func setExpanded(_ box: DOM.Element, _ expanded: Bool) {
       _ = box.setAttribute(data("edge-fade-expanded"), expanded ? "true" : "false")
-      if !expanded {
+      if expanded {
+        expandedBox = box
+      } else {
+        if let open = expandedBox, open.id == box.id { expandedBox = nil }
         mark(box, overflowing: box.scrollWidth > box.clientWidth)
         markEdges(box, hiddenEdges(box))
       }

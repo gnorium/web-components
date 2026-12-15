@@ -928,7 +928,6 @@ public struct TableView: HTMLContent {
       }
       selector("& .table-group-child", "& .batch-group-child") {
         transition((.transform, .opacity), transitionDurationMedium, transitionTimingFunctionSystem)
-        willChange(.transform, .opacity)
       }
       selector("& .table-group-child td", "& .batch-group-child td") {
         position(.relative)
@@ -937,7 +936,6 @@ public struct TableView: HTMLContent {
       }
       selector("& .lemma-history-sub-row", "& .table-sub-row") {
         transition((.transform, .opacity), transitionDurationMedium, transitionTimingFunctionSystem)
-        willChange(.transform, .opacity)
       }
       selector("& .lemma-history-sub-row td", "& .table-sub-row td") {
         position(.relative)
@@ -1075,8 +1073,7 @@ public struct TableView: HTMLContent {
       }
       descendant(".table-inner-wrapper") {
         position(.relative)
-        transform(translateZ(0))
-        overflow(.hidden)
+        CSS.Property("overflow", "clip")
         border(borderWidthBase, .solid, borderColorSubtle)
         borderRadius(borderRadiusBase)
         backgroundColor(backgroundColorBase)
@@ -1668,16 +1665,80 @@ public struct TableView: HTMLContent {
     /// Column widths begin with their server-provided values, but a heading is
     /// never expendable metadata. Grow a column when its heading needs more
     /// room; body values may still truncate inside that established geometry.
+    /// Measures all headers in one offscreen container so initial hydration
+    /// incurs a single layout pass rather than O(N) synchronous reflows.
     private func fitHeaderLabels() {
       guard let tableWidth = self.table.getBoundingClientRect()?.width, tableWidth > 0 else { return }
       let headers = Array(self.table.querySelectorAll("thead th"))
         .filter { !$0.classList.contains("table-th-spacer") }
-      var total: Double = 0
+      guard !headers.isEmpty else { return }
+
+      var currentWidths: [Double] = []
+      currentWidths.reserveCapacity(headers.count)
       for header in headers {
-        let currentWidth = Double(header.getBoundingClientRect()?.width ?? 0)
-        // A column that fits its heading is exactly its heading's width.
+        currentWidths.append(Double(header.getBoundingClientRect()?.width ?? 0))
+      }
+
+      let measureDiv = document.createElement(.div)
+      measureDiv.className = "\(table.className) table-measure-root"
+      let tempTable = document.createElement(.table)
+      tempTable.className = "\(tableTable.className) table-measure-table"
+      let tempThead = document.createElement("thead")
+      if let liveThead = table.querySelector("thead") {
+        tempThead.className = liveThead.className
+      }
+      let tempTr = document.createElement(.tr)
+      if let liveTr = headers[0].parentElement {
+        tempTr.className = liveTr.className
+      }
+
+      var tempCells: [DOM.Element] = []
+      var detachList: [DOM.Element] = []
+      tempCells.reserveCapacity(headers.count)
+      for header in headers {
+        let tempCell = document.createElement(header.tagName)
+        tempCell.className = "\(header.className) table-measure-cell"
+        tempCell.innerHTML = header.innerHTML
+        for el in tempCell.querySelectorAll("[id]") { el.removeAttribute("id") }
+        for input in tempCell.querySelectorAll("input") { input.removeAttribute("name") }
+        if let sortButton = tempCell.querySelector(".table-sort-button") {
+          let replacement = document.createElement(.div)
+          replacement.className = "\(sortButton.className) table-measure-sort-button"
+          replacement.innerHTML = sortButton.innerHTML
+          if let parent = sortButton.parentElement {
+            parent.insertBefore(replacement, sortButton)
+            sortButton.remove()
+            detachList.append(sortButton)
+            detachList.append(replacement)
+          }
+        }
+        tempTr.appendChild(tempCell)
+        tempCells.append(tempCell)
+      }
+
+      tempThead.appendChild(tempTr)
+      tempTable.appendChild(tempThead)
+      measureDiv.appendChild(tempTable)
+
+      let parent = table.parentElement ?? document.body
+      parent.appendChild(measureDiv)
+      var measuredWidths: [Double] = []
+      measuredWidths.reserveCapacity(tempCells.count)
+      for tempCell in tempCells {
+        measuredWidths.append(Double(tempCell.getBoundingClientRect()?.width ?? 0))
+      }
+      measureDiv.remove()
+      for node in detachList { node.forgetIfDetached() }
+      for node in tempCells { node.forgetIfDetached() }
+      tempTr.forgetIfDetached()
+      tempThead.forgetIfDetached()
+      tempTable.forgetIfDetached()
+      measureDiv.forgetIfDetached()
+
+      var total: Double = 0
+      for (index, header) in headers.enumerated() {
         let fittedWidth = fitsHeader(header)
-          ? measureCellContent(header) : max(currentWidth, measureCellContent(header))
+          ? measuredWidths[index] : max(currentWidths[index], measuredWidths[index])
         setColumnWidth(for: header, width: fittedWidth)
         total += fittedWidth
       }

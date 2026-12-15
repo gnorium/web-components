@@ -53,32 +53,69 @@ extension HTMLElementBuildable {
     }
 
     public static func hydrate(in root: DOM.Element) {
+      var rows: [DOM.Element] = []
       for row in root.querySelectorAll("[data-wrap-stacked]") {
         guard !stringEquals(row.dataset["wrap-stacked-hydrated"] ?? "false", "true") else { continue }
         row.setAttribute(data("wrap-stacked-hydrated"), "true")
-        let measure: @Sendable () -> Void = {
-          guard row.isConnected else { return }
-          let rowWidth = row.clientWidth
-          // Hidden container (e.g. closed accordion/menu): wait for its ResizeObserver callback once shown.
-          guard rowWidth > 0 else { return }
-          row.setAttribute(data("wrap-stacked"), "false")
-          let gap = parseDouble(stringRemoveSuffix(window.getComputedStyle(row).getPropertyValue("column-gap"), "px")) ?? 0
-          let children = row.querySelectorAll(":scope > *")
-          var visibleCount = 0
-          var required = 0.0
-          for child in children {
-            if child.hasAttribute("hidden") { continue }
-            guard let rect = child.getBoundingClientRect(), rect.width > 0 else { continue }
-            visibleCount += 1
-            required += rect.width
+        rows.append(row)
+        final class RowState: @unchecked Sendable { var queued = false }
+        let state = RowState()
+        row.observeResize { _, _ in
+          if state.queued { return }
+          state.queued = true
+          _ = window.requestAnimationFrame {
+            state.queued = false
+            WrapToStackHydration.measureSingle(row)
           }
-          if visibleCount > 1 { required += gap * Double(visibleCount - 1) }
-          row.setAttribute(data("wrap-stacked"), required > rowWidth + wrapToStackSubpixelTolerance ? "true" : "false")
         }
-        row.observeResize { _, _ in measure() }
-        for child in row.querySelectorAll(":scope > *") { child.observeResize { _, _ in measure() } }
-        measure()
       }
+      guard !rows.isEmpty else { return }
+
+      // Two-pass batched initial measure: unstack all visible rows, perform one
+      // read pass across every row, then write final states (1 reflow vs 2N).
+      var visibleRows: [(row: DOM.Element, width: Double)] = []
+      visibleRows.reserveCapacity(rows.count)
+      for row in rows {
+        let width = row.clientWidth
+        if width > 0 { visibleRows.append((row, width)) }
+      }
+      guard !visibleRows.isEmpty else { return }
+
+      for entry in visibleRows {
+        entry.row.setAttribute(data("wrap-stacked"), "false")
+      }
+      var stacked: [Bool] = []
+      stacked.reserveCapacity(visibleRows.count)
+      for entry in visibleRows {
+        stacked.append(exceedsWidth(entry.row, rowWidth: entry.width))
+      }
+      for (index, entry) in visibleRows.enumerated() {
+        entry.row.setAttribute(data("wrap-stacked"), stacked[index] ? "true" : "false")
+      }
+    }
+
+    private static func measureSingle(_ row: DOM.Element) {
+      guard row.isConnected else { return }
+      let rowWidth = row.clientWidth
+      guard rowWidth > 0 else { return }
+      row.setAttribute(data("wrap-stacked"), "false")
+      let shouldStack = exceedsWidth(row, rowWidth: rowWidth)
+      row.setAttribute(data("wrap-stacked"), shouldStack ? "true" : "false")
+    }
+
+    private static func exceedsWidth(_ row: DOM.Element, rowWidth: Double) -> Bool {
+      let gap = parseDouble(stringRemoveSuffix(window.getComputedStyle(row).getPropertyValue("column-gap"), "px")) ?? 0
+      let children = row.querySelectorAll(":scope > *")
+      var visibleCount = 0
+      var required = 0.0
+      for child in children {
+        if child.hasAttribute("hidden") { continue }
+        guard let rect = child.getBoundingClientRect(), rect.width > 0 else { continue }
+        visibleCount += 1
+        required += rect.width
+      }
+      if visibleCount > 1 { required += gap * Double(visibleCount - 1) }
+      return required > rowWidth + wrapToStackSubpixelTolerance
     }
   }
 #endif

@@ -171,6 +171,7 @@
     public func hydrate() {
       let elements = document.querySelectorAll("time.local-time-view")
       for element in elements {
+        if stringEquals(element.getAttribute(data("localised")) ?? "", "true") { continue }
         guard let iso = element.getAttribute("datetime") else { continue }
         let format = element.getAttribute(data("format")) ?? ""
         // The exact instant: to the second, with the reader's zone.
@@ -179,6 +180,7 @@
           element.textContent = text
           element.setAttribute("title", text)
           element.closest("td")?.setAttribute("title", text)
+          element.setAttribute(data("localised"), "true")
           continue
         }
         // A table's "on" or "at" cell: the day or the time alone, in the
@@ -191,12 +193,14 @@
             : TimeOfDay(hour: moment.hours, minute: moment.minutes).text12
           element.textContent = text
           element.closest("td")?.setAttribute("title", text)
+          element.setAttribute(data("localised"), "true")
           continue
         }
         guard let localString = formatLocalDate(iso) else { continue }
         element.textContent = localString
         element.setAttribute("title", localString)
         element.closest("td")?.setAttribute("title", localString)
+        element.setAttribute(data("localised"), "true")
       }
       // A stamp inside a sentence: the two halves around it are given as
       // attributes, so the sentence is rebuilt rather than parsed. When the
