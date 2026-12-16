@@ -113,43 +113,46 @@ final class NamedColorsTests: XCTestCase {
 
   func testIncreasedContrastSubtleFillsCarryBaseTextAtSevenToOne() {
     for scheme in [NamedColors.Scheme.lightMoreContrast, .darkMoreContrast] {
+      let base = NamedColors.neutral(.glyphGray, scheme)
       for name in NamedColors.names {
-        let subtle = NamedColors.moreContrastSubtle(name, scheme)
-        XCTAssertGreaterThanOrEqual(NamedColors.contrast(subtle, scheme.baseText), 7, "\(name) \(scheme) subtle")
+        let subtle = NamedColors.subtle(name, scheme)
+        XCTAssertGreaterThanOrEqual(NamedColors.contrast(subtle, base), 7, "\(name) \(scheme) subtle")
       }
     }
   }
 
-  /// The default subtle fills (user, 2026-10-14): the color at 20% over the
-  /// page in gamma-encoded P3, precomputed—no color-mix—written inside P3;
-  /// gray's achromatic. Prints each with its clip.
-  func testDefaultSubtleFillsAreTheColorAtTwentyPercent() {
-    XCTAssertEqual(NamedColors.subtleShare, 0.2)
-    for scheme in [NamedColors.Scheme.light, .dark] {
+  /// Colored fills match the contrast of Neutral Fill 2. Increased contrast
+  /// changes the text while keeping the same light or dark fill.
+  func testNamedSubtleFillsMatchNeutralFillTwo() {
+    let target = NamedColors.apca(NamedColors.neutralRamp(.light)[.fillTertiary]!, on: 255)
+    for scheme in NamedColors.Scheme.allCases {
+      let standard: NamedColors.Scheme = scheme.isDark ? .dark : .light
       let page = scheme.isDark ? 0.0 : 1.0
       for name in NamedColors.names {
         let subtle = NamedColors.subtle(name, scheme)
-        let c = NamedColors.displayP3(NamedColors.color(name, scheme)), back = NamedColors.displayP3(subtle)
-        for (v, w) in [(c.r, back.r), (c.g, back.g), (c.b, back.b)] {
-          XCTAssertEqual(w, 0.2 * v + 0.8 * page, accuracy: 0.001, "\(name) \(scheme)")
+        XCTAssertEqual(NamedColors.cssP3(subtle), NamedColors.cssP3(NamedColors.subtle(name, standard)))
+        XCTAssertGreaterThanOrEqual(
+          NamedColors.contrast(subtle, NamedColors.neutral(.glyphGraySecondary, scheme)),
+          scheme.isMoreContrast ? 7 : 4.5, "\(name) \(scheme)")
+        if name == "gray" {
+          // The sRGB to OKLCH matrix leaves a tiny chroma on equal RGB channels.
+          XCTAssertEqual(subtle.c, 0, accuracy: 1e-7)
+          XCTAssertEqual(NamedColors.hex(subtle), NamedColors.hex(NamedColors.neutral(.fillTertiary, standard)))
+        } else {
+          XCTAssertTrue(NamedColors.inDisplayP3(subtle, tolerance: 1e-12), "\(name) \(scheme)")
+          XCTAssertEqual(abs(NamedColors.APCA.sapcP3(subtle, background: page)), target, accuracy: 0.03, "\(name) \(scheme)")
         }
-        if name == "gray" { XCTAssertEqual(subtle.c, 0); continue }
-        XCTAssertTrue(NamedColors.inDisplayP3(subtle, tolerance: 1e-12), "\(name) \(scheme)")
-        print("SUBTLE \(scheme) \(name) \(NamedColors.cssP3(subtle)) clip \(NamedColors.hex(subtle))")
       }
     }
   }
 
-  /// The sRGB values (each name's clip) and the increased-contrast subtle fills, written for CSS as
-  /// oklch(), stay inside sRGB and render the same 8-bit color as the
-  /// computed one (user, 2026-10-11).
+  /// An sRGB fallback must render the same 8-bit color as the clip of its P3 fill.
   func testTheSRGBValuesRoundTripToTheSameBytes() {
     for scheme in NamedColors.Scheme.allCases {
       // Every name's sRGB value: the clip's 8 bits.
       var colors = NamedColors.names.map { ($0, NamedColors.oklch(NamedColors.rgb(NamedColors.color($0, scheme)))) }
       colors += NamedColors.names.map {
-        ("\($0) subtle", scheme.isMoreContrast
-          ? NamedColors.moreContrastSubtle($0, scheme) : NamedColors.oklch(NamedColors.rgb(NamedColors.subtle($0, scheme))))
+        ("\($0) subtle", NamedColors.oklch(NamedColors.rgb(NamedColors.subtle($0, scheme))))
       }
       for (name, color) in colors {
         let css = NamedColors.css(color)
