@@ -92,7 +92,7 @@
       var tokenCursor = 0
       for (index, line) in all.enumerated() {
         let value = line.text + (index < all.count - 1 ? "\n" : "")
-        let end = offset + value.utf16.count
+        let end = paintsHere ? offset + value.utf16.count : offset
         span {
           if paintsHere {
             colored(offset..<end, units: units, tokens: tokens, tokenCursor: &tokenCursor)
@@ -102,7 +102,6 @@
         }
           .class("code-line")
           .addingAttribute(CodeLines.numberAttribute, "\(index + 1)")
-          .style { customProperty("--indent", "\(line.indent)") }
         offset = end
       }
     }

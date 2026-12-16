@@ -24,6 +24,21 @@ final class HeaderToggleButtonViewTests: XCTestCase {
     return String(out[start.lowerBound...])
   }
 
+  func testCodeLinesKeepTheirOwnNumbersAndLiteralIndentation() {
+    let xml = "<root>\n\t  𐐀 &amp; ſ\n\n</root>\n"
+    for deferred in [true, false] {
+      let html = CodeView(xml, showLineNumbers: false, lined: true, colorLinesOnReveal: deferred).build().render()
+      XCTAssertFalse(html.contains("--indent"))
+      XCTAssertEqual(html.components(separatedBy: "class=\"code-line\"").count - 1, 5)
+      for number in 1...5 {
+        XCTAssertTrue(html.contains("data-code-number=\"\(number)\""))
+      }
+      XCTAssertTrue(html.contains("\t  𐐀"))
+      XCTAssertTrue(html.contains("&amp;amp;"))
+      XCTAssertFalse(html.contains("<root>"))
+    }
+  }
+
   func testAPagesXMLNeverHoldsTheHeader() throws {
     for editable in [false, true] {
       let code = try raw(TEIView(teiXml: Self.document, editable: editable).build().render())
