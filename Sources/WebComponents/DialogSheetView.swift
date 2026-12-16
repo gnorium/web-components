@@ -69,7 +69,10 @@
           flexDirection(.column)
           gap(spacing16)
           flex(1)
+          width(perc(100))
+          minWidth(0)
           minHeight(0)
+          boxSizing(.borderBox)
           paddingInline(spacing16)
         }
         descendant(".dialog-sheet-header") {
@@ -77,6 +80,7 @@
           alignItems(.flexStart)
           justifyContent(.spaceBetween)
           gap(spacing12)
+          minWidth(0)
           flexShrink(0)
         }
         descendant(".dialog-sheet-title") {
@@ -85,7 +89,11 @@
         }
         descendant(".dialog-sheet-body") {
           flex(1)
+          width(perc(100))
+          minWidth(0)
           minHeight(0)
+          boxSizing(.borderBox)
+          overflowX(.hidden)
           overflowY(.auto)
         }
         descendant(".dialog-sheet-body:empty") {
