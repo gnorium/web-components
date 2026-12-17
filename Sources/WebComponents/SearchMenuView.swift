@@ -773,7 +773,7 @@
         self.closeMenu()
       }
 
-      typeahead.addEventListener("submit") { [self] event in
+      typeahead.addEventListener("typeahead-submit") { [self] event in
         let query = decodeSearchDetail(event.detail)
 
         if stringIsEmpty(query) {

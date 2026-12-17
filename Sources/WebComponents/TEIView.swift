@@ -89,6 +89,12 @@ public enum TEISentenceSelection {
     /// page read alone from a long book's stored pages (`TestamentView`'s
     /// `page(_:service:firstIndex:)`) is drawn at its place in the book.
     let firstIndex: Int
+    /// Explicit 0-based book indices for each entry in `parsedPages`, when
+    /// only a non-contiguous or sub-book window of pages is supplied.
+    let pageIndices: [Int]?
+    /// Defer rendering read-only Raw XML (`tei-page-raw`) until the reader's
+    /// XML toggle is activated, fetching it on demand via `pagesURL?part=raw`.
+    let lazyRaw: Bool
     /// Pre-parsed pages when the caller has already parsed `teiXml` with the
     /// same `highlights` and word-marking settings (`TestamentView`).
     private let parsedPages: [TEIPage]?
@@ -144,8 +150,9 @@ public enum TEISentenceSelection {
     public init(
       teiXml: String, editable: Bool = false, translation: Translation? = nil,
       highlights: [String: [TEIHighlight]] = [:], labelsPages: Bool = false, glossURL: String? = nil,
-      marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0, direction: String? = nil,
-      editsCode: Bool = false, parsedPages: [TEIPage]? = nil
+      marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0,
+      pageIndices: [Int]? = nil, direction: String? = nil,
+      editsCode: Bool = false, parsedPages: [TEIPage]? = nil, lazyRaw: Bool = false
     ) {
       self.editsCode = editsCode
       self.marksWords = marksWords
@@ -153,6 +160,8 @@ public enum TEISentenceSelection {
       self.page = page
       self.drawn = drawn
       self.firstIndex = firstIndex
+      self.pageIndices = pageIndices
+      self.lazyRaw = lazyRaw
       self.parsedPages = parsedPages
       self.teiXml = teiXml
       self.editable = editable
@@ -160,6 +169,19 @@ public enum TEISentenceSelection {
       self.highlights = highlights
       self.labelsPages = labelsPages
       self.glossURL = glossURL
+    }
+
+    /// Renders a single page's read-only Raw XML code view (for on-demand `?part=raw` fetches).
+    public static func rawCodeView(page: TEIPage, in teiXml: String) -> DOM.Node {
+      let surface = TEIFacsimile.surface(of: page, in: teiXml)
+      let code = TEIFacsimile.headed(
+        TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: surface)
+      return CodeView(code, showLineNumbers: false, lined: true, colorLinesOnReveal: true).build()
+    }
+
+    /// Renders a single translated page's read-only Raw XML code view.
+    public static func translatedRawCodeView(markup: String) -> DOM.Node {
+      CodeView(markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true).build()
     }
 
     public var pages: [TEIPage] {
@@ -1471,15 +1493,18 @@ public enum TEISentenceSelection {
 
     public func build() -> DOM.Node {
       let pages = self.pages
+      let defersRaw = lazyRaw && !editable && !editsCode
       // Read only the single rendered surface on a 1-page windowed render;
-      // otherwise read the facsimile once for all pages.
+      // skip facsimile extraction altogether when Raw XML is deferred.
       let singleSurface: (index: Int, surface: String)? =
-        if let only = self.page, drawn.isEmpty, pages.indices.contains(only) {
+        if defersRaw {
+          nil
+        } else if let only = self.page, drawn.isEmpty, pages.indices.contains(only) {
           (only, TEIFacsimile.surface(of: pages[only], in: teiXml))
         } else {
           nil
         }
-      let surfaces = singleSurface == nil ? TEIFacsimile.surfaces(of: pages, in: teiXml) : []
+      let surfaces = (defersRaw || singleSurface != nil) ? [] : TEIFacsimile.surfaces(of: pages, in: teiXml)
       // Record pages register an empty reader before fetching its contents:
       // formula styles are registered then, even with no formula yet.
       _ = TEIMathView(TEIMath(display: false, content: [])).build()
@@ -1546,48 +1571,57 @@ public enum TEISentenceSelection {
             // header: that is its viewer's Header pane's alone (user,
             // 2026-10-21), never in a page's XML.
             // Edited or read, the same text (`shownCode`): the page as it is
-            // stored, formatted.
-            let pageSurface = singleSurface?.index == index ? (singleSurface?.surface ?? "") : surfaces[index]
-            let code = TEIFacsimile.headed(
-              TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: pageSurface)
-            div {
-              if editable {
-                // A form of its own, so the page can be sent to be read back
-                // as it is being edited—its image and its code.
-                form {
-                  input()
-                    .type(.hidden)
-                    .name("frame")
-                    .value(Self.serviceID(ofFacsimile: page.facsimileURL))
+            // stored, formatted. Deferred on windowed read-only views until
+            // the XML switch is toggled.
+            let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
+            if defersRaw {
+              div {}
+                .class("tei-page-raw")
+                .data("layer", "markup")
+                .data("raw-lazy", true)
+            } else {
+              let pageSurface = singleSurface?.index == index ? (singleSurface?.surface ?? "") : surfaces[index]
+              let code = TEIFacsimile.headed(
+                TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: pageSurface)
+              div {
+                if editable {
+                  // A form of its own, so the page can be sent to be read back
+                  // as it is being edited—its image and its code.
+                  form {
+                    input()
+                      .type(.hidden)
+                      .name("frame")
+                      .value(Self.serviceID(ofFacsimile: page.facsimileURL))
+                    CodeEditorView(
+                      id: "tei-page-raw-\(realIndex)",
+                      name: "markup",
+                      // Its surface too, edited as any of its code (user,
+                      // 2026-10-16); never its header.
+                      value: code,
+                      ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)",
+                      lined: true
+                    )
+                  }
+                  .class("tei-page-edit")
+                } else if editsCode {
                   CodeEditorView(
-                    id: "tei-page-raw-\(index + firstIndex)",
-                    name: "markup",
-                    // Its surface too, edited as any of its code (user,
-                    // 2026-10-16); never its header.
-                    value: code,
-                    ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)",
-                    lined: true
-                  )
+                    id: "tei-page-code-\(realIndex)", name: "", value: code,
+                    ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)", lined: true)
+                } else {
+                  // The page's code formatted, one element a line (`shownCode`),
+                  // its surface as its <facsimile> as its diff shows it (user,
+                  // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
+                  // A scan's zones can add tens of thousands of syntax
+                  // spans. Ship the numbered XML intact and paint its tokens
+                  // in the same first-visible order as a quote or translation.
+                  CodeView(code, showLineNumbers: false, lined: true,
+                    colorLinesOnReveal: page.textBlock != nil || !page.zones.isEmpty
+                      || !highlights.isEmpty || index != (self.page ?? 0))
                 }
-                .class("tei-page-edit")
-              } else if editsCode {
-                CodeEditorView(
-                  id: "tei-page-code-\(index + firstIndex)", name: "", value: code,
-                  ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)", lined: true)
-              } else {
-                // The page's code formatted, one element a line (`shownCode`),
-                // its surface as its <facsimile> as its diff shows it (user,
-                // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
-                // A scan's zones can add tens of thousands of syntax
-                // spans. Ship the numbered XML intact and paint its tokens
-                // in the same first-visible order as a quote or translation.
-                CodeView(code, showLineNumbers: false, lined: true,
-                  colorLinesOnReveal: page.textBlock != nil || !page.zones.isEmpty
-                    || !highlights.isEmpty || index != (self.page ?? 0))
               }
+              .class("tei-page-raw")
+              .data("layer", "markup")
             }
-            .class("tei-page-raw")
-            .data("layer", "markup")
 
             // The translation, set by the very reader that sets the
             // markup above: the same lines, the same classes.
@@ -1617,16 +1651,23 @@ public enum TEISentenceSelection {
               // The translation's own code, under Raw while its language
               // switch is on (user, 2026-10-07): two switches, four layers.
               if let translated {
-                div {
-                  CodeView(translated.page.markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true)
+                if defersRaw {
+                  div {}
+                    .class("tei-page-raw")
+                    .data("layer", "translated-markup")
+                    .data("raw-lazy", true)
+                } else {
+                  div {
+                    CodeView(translated.page.markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true)
+                  }
+                  .class("tei-page-raw")
+                  .data("layer", "translated-markup")
                 }
-                .class("tei-page-raw")
-                .data("layer", "translated-markup")
               }
             }
           }
           .class("tei-page")
-          .id("tei-page-\(index + firstIndex)")
+          .id("tei-page-\((pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex))")
           // What pairs this markup with a canvas. The viewer matches on it.
           .data("service-id", Self.serviceID(ofFacsimile: page.facsimileURL))
           // The page's own label, its `pb`'s `n`: the viewer's footer names
@@ -1660,7 +1701,7 @@ public enum TEISentenceSelection {
             .data("scan-em", Self.scanEmData(of: page))
             // Its place in the document, from 0: what the reader turns to and
             // a roster names it by, where not every page is drawn.
-            .data("page-index", index + firstIndex)
+            .data("page-index", (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex))
             .data("active", index == (self.page ?? 0) ? "true" : "false")
         }
       }

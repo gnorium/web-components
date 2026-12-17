@@ -297,6 +297,7 @@
       if let form = formElement {
         _ = form.addEventListener(.submit) { [self] event in
           event.preventDefault()
+          event.stopPropagation()
           self.handleSubmit()
         }
       }
@@ -415,10 +416,15 @@
         clearTimeout(timer)
         debounceTimer = nil
       }
+      let liveQuery = (inputElement as? HTML.HTMLInputElement)?.value ?? currentQuery
+      currentQuery = liveQuery
       if selectedIndex >= 0 && selectedIndex < menuItems.count {
         selectResult(index: selectedIndex)
       } else {
-        let event = CustomEvent(type: "submit", detail: currentQuery)
+        // Never reuse the native DOM "submit" event name: a bubbling form
+        // SubmitEvent lacks CustomEvent.detail and would fall back to the WASM
+        // callback ID in listeners on the typeahead wrapper.
+        let event = CustomEvent(type: "typeahead-submit", detail: liveQuery)
         typeaheadSearchElement.dispatchEvent(event)
       }
     }
