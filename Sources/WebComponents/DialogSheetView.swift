@@ -188,6 +188,13 @@
       _ = document.addEventListener(.click) { [self] event in
         self.click(event)
       }
+      if let closeButton = sheet.querySelector(".dialog-sheet-close") {
+        _ = closeButton.addEventListener(.click) { [self] event in
+          guard self.isOpen else { return }
+          event.stopPropagation()
+          self.close(fromKeyboard: false)
+        }
+      }
       _ = document.addEventListener(.keydown) { [self] event in
         self.key(event)
       }

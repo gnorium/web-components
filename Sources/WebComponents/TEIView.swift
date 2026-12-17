@@ -112,6 +112,9 @@ public enum TEISentenceSelection {
     /// ("w12.31"), or on a calibrated page the word's first zone
     /// ("p3-wz12"); what a quote's chosen words are stored by (`wordIds`).
     private var wordIDs: [TEIWordPlace: String] = [:]
+    /// The smallest enclosing `<phr>` index of each word on the page
+    /// (`data-phrase`), so clicking any member highlights the whole phrase.
+    private var phrases: [TEIWordPlace: Int] = [:]
     /// The measure of the type area the page being set is set in, in its em
     /// (`TEIPageTypeArea.measure`; 0 where it has none): how far a line placed
     /// by its zone runs reflowed (`reflowStyle`).
@@ -583,6 +586,13 @@ public enum TEISentenceSelection {
       }
       view.lemmas = lemmas
       view.wordIDs = ids
+      var phraseMap: [TEIWordPlace: Int] = [:]
+      let pagePhrases = TEIRenderer.phrases(of: page)
+      // Assign largest phrases first so nested smaller phrases win (matching `TEIRenderer.phrase(of:at:)`).
+      for (index, phrase) in pagePhrases.enumerated().sorted(by: { $0.element.words.count > $1.element.words.count }) {
+        for place in phrase.words { phraseMap[place] = index }
+      }
+      view.phrases = phraseMap
       return view
     }
 
@@ -707,6 +717,7 @@ public enum TEISentenceSelection {
           if let sentence = sentences[word] { element.addingAttribute("data-sentence", "\(sentence)") }
           if let lemma = lemmas[word] { element.addingAttribute("data-lemma", lemma) }
           if let id = wordIDs[word] { element.addingAttribute("data-word-id", id) }
+          if let phrase = phrases[word] { element.addingAttribute("data-phrase", "\(phrase)") }
         }
         return [node]
       }
@@ -801,6 +812,7 @@ public enum TEISentenceSelection {
         if let sentence = sentences[word] { attributes.append(("data-sentence", "\(sentence)")) }
         if let lemma = lemmas[word] { attributes.append(("data-lemma", lemma)) }
         if let id = wordIDs[word] { attributes.append(("data-word-id", id)) }
+        if let phrase = phrases[word] { attributes.append(("data-phrase", "\(phrase)")) }
         if let highlight = runs.first?.highlight { attributes.append(("data-highlight", highlight.rawValue)) }
         return TEIMathView.Token(attributes: attributes, content: [DOM.Text(runs.map(\.text).joined())])
       }.build()
@@ -2736,6 +2748,7 @@ public enum TEISentenceSelection {
         }
         selector(
           "& .tei-word[role='button']:hover", "& .tei-word:focus-visible", "& .tei-word[aria-expanded='true']",
+          "& .tei-word[data-gloss-active='true']",
           "& [data-gloss-element]:hover", "& [data-gloss-element]:focus-visible",
           "& [data-gloss-element][aria-expanded='true']", "& .tei-noted:hover", "& .tei-noted:focus-visible",
           "& .tei-noted[aria-expanded='true']"
