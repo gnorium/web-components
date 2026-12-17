@@ -73,7 +73,6 @@
           minWidth(0)
           minHeight(0)
           boxSizing(.borderBox)
-          paddingInline(spacing16)
         }
         descendant(".dialog-sheet-header") {
           display(.flex)
@@ -82,6 +81,7 @@
           gap(spacing12)
           minWidth(0)
           flexShrink(0)
+          paddingInline(spacing16)
         }
         descendant(".dialog-sheet-title") {
           flex(1)
@@ -93,6 +93,11 @@
           minWidth(0)
           minHeight(0)
           boxSizing(.borderBox)
+          // Keep inline padding inside the scroller so outer 1px rings
+          // (`.outliner-marker::after`, focus outlines) are never clipped
+          // at the start edge and content pills stay clear of the scrollbar.
+          paddingInline(spacing16)
+          paddingBlock(borderWidthBase)
           overflowX(.hidden)
           overflowY(.auto)
         }
