@@ -159,6 +159,19 @@
     /// Whether its popover follows its opener as the page scrolls (it was
     /// anchored to it); else a scroll closes it.
     private var followsOpener = false
+    /// Whether the currently open popover is positioned natively via CSS Anchor
+    /// Positioning (zero JS/WASM work on scroll).
+    private var cssAnchored = false
+    /// Element currently carrying `anchor-name: --dialog-sheet-anchor`.
+    private var anchoredOpener: DOM.Element?
+    /// Native CSS Anchor Positioning feature detection (runs once per page).
+    private static let supportsCSSAnchor: Bool = {
+      let probe = document.createElement("div")
+      probe.style.setProperty("position-area", "block-end")
+      probe.style.setProperty("anchor-name", "--dialog-sheet-probe")
+      return !stringIsEmpty(probe.style.getPropertyValue("position-area"))
+        && !stringIsEmpty(probe.style.getPropertyValue("anchor-name"))
+    }()
     /// Whether the click that opened the popover is still on its way up:
     /// that click is never one outside it.
     private var opening = false
@@ -212,13 +225,16 @@
       let scrollState = ScrollState()
       _ = document.addEventListener("scroll", { [self] event in
         guard self.isPopover else { return }
+        if self.cssAnchored { return }
         if let target = event.target, let _ = target.closest(".dialog-sheet") { return }
         if self.followsOpener {
           if scrollState.queued { return }
           scrollState.queued = true
           _ = window.requestAnimationFrame { [self] in
             scrollState.queued = false
-            guard self.isPopover, self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() else {
+            guard self.isPopover, !self.cssAnchored, self.followsOpener, let opener = self.opener,
+              let box = opener.getBoundingClientRect()
+            else {
               return
             }
             self.anchor = box
@@ -229,12 +245,12 @@
         }
       }, capture: true, passive: true)
       _ = window.addEventListener("resize", { [self] _ in
-        guard self.isPopover else { return }
+        guard self.isPopover, !self.cssAnchored else { return }
         if scrollState.queued { return }
         scrollState.queued = true
         _ = window.requestAnimationFrame { [self] in
           scrollState.queued = false
-          guard self.isPopover else { return }
+          guard self.isPopover, !self.cssAnchored else { return }
           if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
             self.anchor = box
           }
@@ -270,6 +286,7 @@
       }
       self.host = host
       anchor = nil
+      clearCSSAnchor()
       _ = sheet.style.removeProperty("left")
       _ = sheet.style.removeProperty("right")
       content?.setAttribute("aria-modal", "true")
@@ -314,6 +331,16 @@
       promoteToTopLayer()
       anchor = box
       followsOpener = follows
+      clearCSSAnchor()
+      if follows, let opener, Self.supportsCSSAnchor {
+        opener.style.setProperty("anchor-name", "--dialog-sheet-anchor")
+        anchoredOpener = opener
+        cssAnchored = true
+        sheet.setAttribute(data("anchored"), "true")
+        _ = sheet.style.removeProperty("top")
+        _ = sheet.style.removeProperty("left")
+        _ = sheet.style.removeProperty("right")
+      }
       popGeneration += 1
       let generation = popGeneration
       opening = true
@@ -326,9 +353,18 @@
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
-      place()
+      if !cssAnchored { place() }
       sheet.querySelector(".dialog-sheet-close")?.focus(
         DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
+    }
+
+    private func clearCSSAnchor() {
+      if let previous = anchoredOpener {
+        _ = previous.style.removeProperty("anchor-name")
+        anchoredOpener = nil
+      }
+      cssAnchored = false
+      sheet.removeAttribute(data("anchored"))
     }
 
     /// Promotes a viewport/popover sheet into the browser top layer so it
@@ -351,6 +387,7 @@
     /// Places a popover again beside its box, as large as it now is (what
     /// it holds may have arrived since it opened).
     public func place() {
+      if cssAnchored { return }
       guard let box = anchor, let panel = sheet.querySelector(".sheet-panel"),
         let size = panel.getBoundingClientRect()
       else { return }
@@ -400,6 +437,7 @@
       }
       if refocuses { opener?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard)) }
       anchor = nil
+      clearCSSAnchor()
       onClose?()
       // Restore reparented singleton sheets back to `document.body` once the
       // close transition settles (or right away if its current container was

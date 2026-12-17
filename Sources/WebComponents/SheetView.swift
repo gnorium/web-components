@@ -128,6 +128,19 @@
           width(.auto)
           height(.auto)
         }
+        // Native CSS Anchor Positioning for opener-tethered popovers
+        // (gated client-side on `data-anchored='true'` only when the browser
+        // supports `position-area` and `anchor-name`): compositor-locked
+        // scrolling with zero WASM scroll-listener jiggle and automatic edge flips.
+        selector("&[data-placement='popover'][data-anchored='true']") {
+          CSS.Property("position-anchor", "--dialog-sheet-anchor")
+          CSS.Property("position-area", "block-end span-inline-end")
+          CSS.Property("position-try-fallbacks", "flip-block, flip-inline, flip-block flip-inline")
+          CSS.Property("position-visibility", "anchors-visible")
+          CSS.Property("inset", "auto")
+          CSS.Property("margin", "0")
+          CSS.Property("margin-block", "8px")
+        }
         descendant(".sheet-backdrop") {
           position(.absolute)
           inset(0)
