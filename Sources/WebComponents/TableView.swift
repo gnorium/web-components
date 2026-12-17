@@ -910,6 +910,7 @@ public struct TableView: HTMLContent {
         flexDirection(.column)
         gap(spacing16)
         minHeight(0)
+        CSS.Property("isolation", "isolate")
       }
       selector("&.table-empty tbody tr:hover", "&.table-pending tbody tr:hover") { backgroundColor(.transparent).important() }
       selector("&.table-empty tbody tr:active", "&.table-pending tbody tr:active") { backgroundColor(.transparent).important() }

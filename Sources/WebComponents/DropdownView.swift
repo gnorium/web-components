@@ -871,7 +871,7 @@ public struct DropdownView: HTMLContent {
         pseudoClass(.focusWithin) {
           zIndex(zIndexDropdown).important()
         }
-        descendant(".is-open") {
+        selector("&.is-open") {
           zIndex(zIndexDropdown).important()
         }
         // Keep both pixels of the field ring while the button is hovered.
