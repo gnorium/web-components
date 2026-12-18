@@ -20,12 +20,18 @@ import WebTypes
 /// the chevron was left a narrow strip on a phone. The chevron never starts a
 /// line: a no-break space holds it to the context.
 public struct BreadcrumbLabelView: HTMLContent {
-  let context: String
+  let contexts: [String]
   let text: String
   let `class`: String
 
   public init(context: String, text: String, class: String = "") {
-    self.context = context
+    self.contexts = stringIsEmpty(context) ? [] : [context]
+    self.text = text
+    self.`class` = `class`
+  }
+
+  public init(contexts: [String], text: String, class: String = "") {
+    self.contexts = contexts
     self.text = text
     self.`class` = `class`
   }
@@ -35,11 +41,13 @@ public struct BreadcrumbLabelView: HTMLContent {
     // readable as text ("English computer", not "Englishcomputer") for
     // copying and for a screen reader, which skips the chevron.
     span {
-      span { context }
-        .class("breadcrumb-label-context")
-      "\u{00A0}"
-      BreadcrumbSeparatorView()
-      " "
+      for segment in contexts where !stringIsEmpty(segment) {
+        span { segment }
+          .class("breadcrumb-label-context")
+        "\u{00A0}"
+        BreadcrumbSeparatorView()
+        " "
+      }
       span { text }
         .class("breadcrumb-label-text")
     }

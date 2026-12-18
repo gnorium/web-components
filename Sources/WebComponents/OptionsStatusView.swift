@@ -46,17 +46,15 @@ public struct OptionsStatusView: HTMLContent {
     .data("state", Self.name(of: .idle))
     .style {
       // A one-line option's row (48), its line on the options' 8 inset:
-      // the wait's ring in its middle, the failure's message at its start.
-      // Each only while its list says so (`data-state`).
+      // the wait's ring and the failure's message both at its start, aligned
+      // with the text above and option rows. Each only while its list says so (`data-state`).
       selector("& > .options-status-loading", "& > .options-status-failed") {
         display(.none)
         alignItems(.center)
+        justifyContent(.flexStart)
         padding(spacing8)
         minHeight(ButtonView.ButtonSize.large.minSize)
         boxSizing(.borderBox)
-      }
-      child(".options-status-loading") {
-        justifyContent(.center)
       }
       selector("&[data-state='busy'] > .options-status-loading", "&[data-state='failed'] > .options-status-failed") {
         display(.flex)

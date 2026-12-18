@@ -312,6 +312,9 @@ public struct ComboboxView: HTMLContent {
         cursor(cursorNotAllowed)
       }
       // The list, as a dropdown's menu: under the field, as wide as it.
+      // Scroll on the menu itself (matching `DropdownView`) so `.combobox-note`
+      // sits at the very bottom of the scroll rather than consuming 48px of
+      // the 300px viewport on row 1.
       descendant(".combobox-menu") {
         position(.absolute)
         top(perc(100))
@@ -323,20 +326,20 @@ public struct ComboboxView: HTMLContent {
         borderRadius(borderRadiusBase)
         zIndex(zIndexDropdown)
         display(.none)
-        overflow(.hidden)
+        maxHeight(px(300))
+        overflowY(.auto)
+        overflowX(.hidden)
       }
       descendant(".combobox-menu[data-open='true']") {
         display(.block)
+      }
+      selector("&[data-has-visible-limit='true'] .combobox-menu") {
+        maxHeight(`var`("--combobox-visible-limit-height") as CSS.Length)
       }
       descendant(".combobox-listbox") {
         listStyle(.none)
         margin(0)
         padding(0)
-        maxHeight(px(300))
-        overflowY(.auto)
-      }
-      selector("&[data-has-visible-limit='true'] .combobox-listbox") {
-        maxHeight(`var`("--combobox-visible-limit-height") as CSS.Length)
       }
       descendant(".combobox-option") {
         display(.flex)
@@ -368,6 +371,15 @@ public struct ComboboxView: HTMLContent {
         whiteSpace(.normal)
         overflowWrap(.anywhere)
       }
+      descendant(".combobox-option-display-text .breadcrumb-label-context") {
+        color(colorSubtle)
+      }
+      descendant(".combobox-option-alt-text .breadcrumb-separator-view") {
+        color(colorSubtle)
+      }
+      descendant(".combobox-option .breadcrumb-separator-view .chevron-right-icon-view") {
+        height(fontSizeMedium16).important()
+      }
       descendant(".combobox-option[data-depth='0'] .combobox-option-display-text") {
         fontWeight(fontWeightSemiBold)
       }
@@ -393,6 +405,8 @@ public struct ComboboxView: HTMLContent {
         color(colorOnSolid).important()
       }
       descendant(".combobox-note") {
+        display(.flex)
+        alignItems(.center)
         padding(spacing8)
         minHeight(ButtonView.ButtonSize.large.minSize)
         boxSizing(.borderBox)
@@ -413,14 +427,28 @@ public struct ComboboxView: HTMLContent {
   public static func option(_ option: Option, id: String, chosen: Bool) -> DOM.Node {
     li {
       span {
-        if let context = option.context {
+        if !option.contextSegments.isEmpty {
+          BreadcrumbLabelView(contexts: option.contextSegments, text: option.display)
+        } else if let context = option.context {
           BreadcrumbLabelView(context: context, text: option.display)
         } else {
           option.display
         }
       }
       .class("combobox-option-display-text")
-      if let alt = option.altDisplay, !stringIsEmpty(alt) {
+      if !option.metaSegments.isEmpty {
+        span {
+          for (index, segment) in option.metaSegments.enumerated() {
+            if index > 0 {
+              "\u{00A0}"
+              BreadcrumbSeparatorView()
+              " "
+            }
+            segment
+          }
+        }
+        .class("combobox-option-alt-text")
+      } else if let alt = option.altDisplay, !stringIsEmpty(alt) {
         span { alt }
           .class("combobox-option-alt-text")
       }
@@ -433,6 +461,8 @@ public struct ComboboxView: HTMLContent {
     .data("value", option.value)
     .data("display", option.display)
     .data("context", option.context ?? "")
+    .data("context-segments", stringJoin(option.contextSegments, separator: "\u{1F}"))
+    .data("meta-segments", stringJoin(option.metaSegments, separator: "\u{1F}"))
     .data("alt-display", option.altDisplay ?? "")
     .data("depth", option.depth.map { intToString($0) } ?? "")
     .data("chosen", chosen)

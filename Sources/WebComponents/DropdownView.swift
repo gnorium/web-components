@@ -17,8 +17,16 @@ public struct DropdownView: HTMLContent {
     /// is, with BreadcrumbView's chevron between: "English › computer"
     /// (BreadcrumbLabelView). The closed dropdown shows it the same way.
     public let context: String?
+    /// Multiple leading context segments joined by `BreadcrumbSeparatorView`
+    /// chevrons (e.g. `["Biblio-records", "English"]`). Overrides `context`
+    /// when non-empty.
+    public let contextSegments: [String]
     public let display: String
     public let altDisplay: String?
+    /// Structured second-row segments joined by `BreadcrumbSeparatorView`
+    /// chevrons (e.g. `["Play", "William Shakespeare", "2"]` from
+    /// `RecordLabelView.metas`). Overrides `altDisplay` when non-empty.
+    public let metaSegments: [String]
     /// Lowercase form of display, for mid-sentence use (e.g. tooltip text). Pre-computed server-side to avoid WASI string ops.
     public let displayLower: String?
     /// Its level in a grouped list: 0 a group's head (itself a choice, the
@@ -35,14 +43,16 @@ public struct DropdownView: HTMLContent {
     public let data: [(String, String)]
 
     public init(
-      value: String, context: String? = nil, display: String, altDisplay: String? = nil,
-      displayLower: String? = nil, depth: Int? = nil, number: String? = nil,
+      value: String, context: String? = nil, contextSegments: [String] = [], display: String, altDisplay: String? = nil,
+      metaSegments: [String] = [], displayLower: String? = nil, depth: Int? = nil, number: String? = nil,
       data: [(String, String)] = []
     ) {
       self.value = value
       self.context = context
+      self.contextSegments = contextSegments
       self.display = display
       self.altDisplay = altDisplay
+      self.metaSegments = metaSegments
       self.displayLower = displayLower
       self.depth = depth
       self.number = number
