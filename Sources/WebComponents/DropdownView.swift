@@ -23,6 +23,10 @@ public struct DropdownView: HTMLContent {
     public let contextSegments: [String]
     public let display: String
     public let altDisplay: String?
+    /// Optional record/node kind prefix shown on row 2 separated by a middle
+    /// dot (`Biblio-record · Play`, `Lexico-record · Article`, `Node`), keeping
+    /// `context`/`contextSegments` strictly for `Language`.
+    public let kind: String
     /// Structured second-row segments joined by `BreadcrumbSeparatorView`
     /// chevrons (e.g. `["Play", "William Shakespeare", "2"]` from
     /// `RecordLabelView.metas`). Overrides `altDisplay` when non-empty.
@@ -43,11 +47,12 @@ public struct DropdownView: HTMLContent {
     public let data: [(String, String)]
 
     public init(
-      value: String, context: String? = nil, contextSegments: [String] = [], display: String, altDisplay: String? = nil,
-      metaSegments: [String] = [], displayLower: String? = nil, depth: Int? = nil, number: String? = nil,
-      data: [(String, String)] = []
+      value: String, kind: String = "", context: String? = nil, contextSegments: [String] = [], display: String,
+      altDisplay: String? = nil, metaSegments: [String] = [], displayLower: String? = nil, depth: Int? = nil,
+      number: String? = nil, data: [(String, String)] = []
     ) {
       self.value = value
+      self.kind = kind
       self.context = context
       self.contextSegments = contextSegments
       self.display = display

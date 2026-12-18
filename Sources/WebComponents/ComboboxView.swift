@@ -436,8 +436,14 @@ public struct ComboboxView: HTMLContent {
         }
       }
       .class("combobox-option-display-text")
-      if !option.metaSegments.isEmpty {
+      if !stringIsEmpty(option.kind) || !option.metaSegments.isEmpty {
         span {
+          if !stringIsEmpty(option.kind) {
+            option.kind
+            if !option.metaSegments.isEmpty {
+              "\u{00A0}\u{00B7}\u{00A0}"
+            }
+          }
           for (index, segment) in option.metaSegments.enumerated() {
             if index > 0 {
               "\u{00A0}"
@@ -460,6 +466,7 @@ public struct ComboboxView: HTMLContent {
     .data("combobox-option", true)
     .data("value", option.value)
     .data("display", option.display)
+    .data("kind", option.kind)
     .data("context", option.context ?? "")
     .data("context-segments", stringJoin(option.contextSegments, separator: "\u{1F}"))
     .data("meta-segments", stringJoin(option.metaSegments, separator: "\u{1F}"))

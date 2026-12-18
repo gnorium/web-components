@@ -28,6 +28,7 @@ import WebTypes
 /// row, which is the link itself). With no `context`, the title alone: a
 /// term with no record.
 public struct RecordLabelView: HTMLContent {
+  let kind: String
   let context: String
   let text: String
   /// The meta row's segments, a path as the first row is: class, then
@@ -98,7 +99,11 @@ public struct RecordLabelView: HTMLContent {
     return out
   }
 
-  public init(context: String, text: String, meta: [String], url: String = "", class: String = "", edgeFade: Bool = false) {
+  public init(
+    kind: String = "", context: String, text: String, meta: [String], url: String = "", class: String = "",
+    edgeFade: Bool = false
+  ) {
+    self.kind = kind
     self.context = context
     self.text = text
     self.meta = meta
@@ -108,8 +113,11 @@ public struct RecordLabelView: HTMLContent {
   }
 
   /// One record alone (a gloss's title): its class, a meta row of one.
-  public init(context: String, text: String, meta: String, url: String = "", class: String = "", edgeFade: Bool = false) {
-    self.init(context: context, text: text, meta: [meta], url: url, class: `class`, edgeFade: edgeFade)
+  public init(
+    kind: String = "", context: String, text: String, meta: String, url: String = "", class: String = "",
+    edgeFade: Bool = false
+  ) {
+    self.init(kind: kind, context: context, text: text, meta: [meta], url: url, class: `class`, edgeFade: edgeFade)
   }
 
   public func build() -> DOM.Node {
@@ -133,8 +141,17 @@ public struct RecordLabelView: HTMLContent {
       // A path as the first row is: class › voice names › homograph number,
       // the same small chevron between them. None: no row (a quote's
       // gloss is headed by its words alone).
-      if !meta.isEmpty {
+      // Optional kind prefix (`Biblio-record · Play`, `Lexico-record · Noun › Voice`),
+      // keeping line 1 as pure `Language › Title` with zero extra height.
+      if !stringIsEmpty(kind) || !meta.isEmpty {
         let metaNode = span {
+          if !stringIsEmpty(kind) {
+            span { kind }
+              .class("record-label-kind")
+            if !meta.isEmpty {
+              "\u{00A0}\u{00B7}\u{00A0}"
+            }
+          }
           for (index, segment) in meta.enumerated() {
             if index > 0 {
               "\u{00A0}"
