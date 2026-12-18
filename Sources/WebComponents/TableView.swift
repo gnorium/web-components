@@ -1353,7 +1353,7 @@ public struct TableView: HTMLContent {
       selector("& .table-empty-state-content") {
         position(.sticky)
         left(px(0))
-        CSS.Property("width", "100cqi")
+        width(cqi(100))
         flexShrink(0)
         boxSizing(.borderBox)
         padding(spacing24)
