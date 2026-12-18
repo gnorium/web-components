@@ -726,6 +726,10 @@ public struct TooltipView: HTMLContent {
     private var host: DOM.Element?
     private let placement: TooltipView.Placement
     private var isVisible: Bool = false
+    /// Trigger viewport origin captured right after `place()`, so unrelated
+    /// inner scroll containers (e.g. a streaming thinking block) never dismiss
+    /// a tooltip whose trigger has not moved.
+    private var shownAnchor: (left: Double, top: Double)?
     /// Where the pointer left the trigger, while it is on its way to the
     /// bubble (`Geometry.aims`), and the pointermove listener that follows
     /// it there.
@@ -1095,11 +1099,22 @@ public struct TooltipView: HTMLContent {
         for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
       }
       // Capturing on `document` catches both window scroll and inner scroll
-      // containers (`scroll` does not bubble).
+      // containers (`scroll` does not bubble). Only dismiss when the trigger
+      // itself moved on screen (leaving bubbles open while unrelated inner
+      // panes scroll or stream).
       _ = document.addEventListener(
         Event.scroll,
-        { _ in
-          for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
+        { event in
+          let target = event.target
+          for tooltip in shown where tooltip.isVisible {
+            if let target, tooltip.content?.contains(target) == true { continue }
+            if let anchor = tooltip.shownAnchor, let rect = tooltip.trigger.getBoundingClientRect() {
+              let dx = rect.left - anchor.left
+              let dy = rect.top - anchor.top
+              if dx <= 1.0 && dx >= -1.0 && dy <= 1.0 && dy >= -1.0 { continue }
+            }
+            tooltip.dismiss()
+          }
         },
         capture: true,
         passive: true
@@ -1363,6 +1378,9 @@ public struct TooltipView: HTMLContent {
         }
       }
       place()
+      if let rect = trigger.getBoundingClientRect() {
+        shownAnchor = (rect.left, rect.top)
+      }
       host?.setAttribute(data("visible"), true)
       trigger.setAttribute(data("visible"), true)
       if let bubbleID = content.getAttribute("id"), !stringIsEmpty(bubbleID) {
@@ -1390,6 +1408,7 @@ public struct TooltipView: HTMLContent {
         host.removeAttribute("popover")
       }
       isVisible = false
+      shownAnchor = nil
       Self.shown.removeAll { $0.number == number }
 
       // Dispatch hide event
