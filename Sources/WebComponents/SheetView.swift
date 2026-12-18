@@ -138,8 +138,8 @@
           CSS.Property("position-try-fallbacks", "flip-block, flip-inline, flip-block flip-inline")
           CSS.Property("position-visibility", "anchors-visible")
           CSS.Property("inset", "auto")
-          CSS.Property("margin", "0")
-          CSS.Property("margin-block", "8px")
+          margin(0)
+          marginBlock(spacing8)
         }
         descendant(".sheet-backdrop") {
           position(.absolute)
