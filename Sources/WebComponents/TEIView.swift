@@ -2261,6 +2261,7 @@ public enum TEISentenceSelection {
         selector("& .tei-page-text:not([data-reflow='true'] *)") {
           whiteSpace(.nowrap)
           overflowX(.auto)
+          CSS.Property("isolation", "isolate")
         }
         // A page set in its work's type area (`TEIPage.typeArea`, user,
         // 2026-10-14): 1em the work's body type, the renderer's 16px; the
@@ -2488,6 +2489,7 @@ public enum TEISentenceSelection {
           borderWidth(borderWidthBase)
           borderColor("currentcolor")
           color(colorBase)
+          CSS.Property("isolation", "isolate")
         }
         selector("& .tei-box[data-rend~='align(center)']") { alignSelf(.center) }
         selector("& .tei-box[data-rend~='align(right)']") { alignSelf(.flexEnd) }
@@ -2719,6 +2721,11 @@ public enum TEISentenceSelection {
         // meet on a fraction of a pixel a hairline of the page shows
         // between their grounds (user, 2026-11-11), so each ground runs a
         // pixel under the next and takes no room for it.
+        // In facsimile (non-reflow) mode, each highlight sits on one line; its
+        // ground paints on `::before` at `z-index: -1` inside `.tei-page-text`'s
+        // isolated stacking context (`isolation: isolate`), so every highlight
+        // across every line paints strictly underneath all text ink and never
+        // clips descenders (such as `g`/`y`/`p`) on the line above.
         descendant(".tei-highlight") {
           backgroundColor(backgroundColorVioletSubtle)
           color(.inherit)
@@ -2726,6 +2733,24 @@ public enum TEISentenceSelection {
           marginInlineEnd(calc("-1 * \(borderWidthBase.value)"))
         }
         descendant(".tei-highlight[data-highlight='title']") {
+          backgroundColor(backgroundColorMagentaSubtle)
+        }
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight") {
+          position(.relative)
+          backgroundColor(.transparent)
+          paddingInlineEnd(0)
+          marginInlineEnd(0)
+        }
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight::before") {
+          CSS.Property("content", "\"\"")
+          position(.absolute)
+          inset(0)
+          CSS.Property("inset-inline-end", "calc(-1 * \(borderWidthBase.value))")
+          zIndex(-1)
+          backgroundColor(backgroundColorVioletSubtle)
+          pointerEvents(.none)
+        }
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight[data-highlight='title']::before") {
           backgroundColor(backgroundColorMagentaSubtle)
         }
         // A word that opens its details: the printed page's own type, the
