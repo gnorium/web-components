@@ -290,7 +290,9 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       overflowing.reserveCapacity(boxes.count)
       edges.reserveCapacity(boxes.count)
       for box in boxes {
-        let over = isExpanded(box) ? isOverflowing(box) : box.scrollWidth > box.clientWidth
+        // Ignore <= 1px subpixel rounding deltas between scrollWidth and clientWidth
+        // (matching `hiddenEdges`'s fractional-pixel tolerance).
+        let over = isExpanded(box) ? isOverflowing(box) : box.scrollWidth > box.clientWidth + 1
         overflowing.append(over)
         edges.append(over ? hiddenEdges(box) : (false, false))
       }
@@ -325,7 +327,7 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       guard let box = event.target, !stringIsEmpty(box.tagName), box.hasAttribute(data("edge-fade-view")) else {
         return
       }
-      if !isExpanded(box) { mark(box, overflowing: box.scrollWidth > box.clientWidth) }
+      if !isExpanded(box) { mark(box, overflowing: box.scrollWidth > box.clientWidth + 1) }
       markEdges(box, hiddenEdges(box))
     }
 

@@ -45,9 +45,14 @@
                   .ariaCurrent(.page)
               } else if let url = item.url {
                 LinkView(url: url, class: "breadcrumb-link", title: item.text) {
-                  span { item.label ?? DOM.Text(item.text ?? "") }
-                    .class("breadcrumb-label")
-                    .data("edge-fade-view", "expand")
+                  if let label = item.label {
+                    span { label }
+                      .class("breadcrumb-graphic")
+                  } else {
+                    span { DOM.Text(item.text ?? "") }
+                      .class("breadcrumb-label")
+                      .data("edge-fade-view", "expand")
+                  }
                 }
               } else {
                 span { item.label ?? DOM.Text(item.text ?? "") }
@@ -114,7 +119,13 @@
         }
         descendant(".breadcrumb-link") {
           display(.flex).important()
+          alignItems(.center)
           minWidth(0)
+        }
+        descendant(".breadcrumb-graphic") {
+          display(.inlineFlex)
+          alignItems(.center)
+          flexShrink(0)
         }
         descendant(".breadcrumb-current") {
           color(colorBase)
