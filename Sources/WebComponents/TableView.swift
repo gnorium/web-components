@@ -681,19 +681,7 @@ public struct TableView: HTMLContent {
               .class("table-tbody")
             } else {
               tbody {
-                if isEmpty && hasEmptyState {
-                  tr {
-                    td {
-                      div {
-                        emptyStateContent
-                      }
-                      .class("table-empty-state-content")
-                    }
-                    .colspan(columns.count + (selectionMode != nil ? 1 : 0) + 1)
-                    .class("table-empty-state")
-                  }
-                  .class("table-empty-row")
-                } else {
+                if !(isEmpty && hasEmptyState) {
                   let stripes = visibleStripes()
                   for (rowIndex, row) in data.enumerated() {
                     let rowID = row.id ?? intToString(rowIndex)
@@ -861,6 +849,12 @@ public struct TableView: HTMLContent {
           .class(
             showVerticalBorders ? "table-table table-table-borders-vertical" : "table-table"
           )
+          if isEmpty && hasEmptyState && !hasCustomTbody {
+            div {
+              emptyStateContent
+            }
+            .class("table-empty-state-content")
+          }
         }
         .class("table-scroll")
       }
@@ -1080,6 +1074,7 @@ public struct TableView: HTMLContent {
         backgroundColor(backgroundColorBase)
         width(perc(100))
         display(.flex)
+        flexDirection(.column)
         minHeight(0)
       }
       descendant(".table-scroll") {
@@ -1101,6 +1096,7 @@ public struct TableView: HTMLContent {
         flexShrink(0)
       }
       selector("&.table-empty .table-scroll") {
+        flexDirection(.column)
         alignItems(.flexStart)
         CSS.Property("container-type", "inline-size")
       }
@@ -1351,15 +1347,14 @@ public struct TableView: HTMLContent {
         borderInlineEndWidth(px(0))
         padding(px(0))
       }
-      // Keep native table/colgroup geometry on empty tables so default column
-      // widths and drag resizing work identically when empty; stick the empty
-      // content to the visible scrollport width (`100cqi`) so it stays centered
-      // even when columns scroll horizontally.
-      selector("& .table-tbody td.table-empty-state > .table-empty-state-content") {
+      // Empty state sits inside `.table-scroll` (column flex with `container-type: inline-size`)
+      // as a sticky `100cqi` band so it stays dead-center with zero clipping while any
+      // horizontal scrollbar stays cleanly at the bottom of the table frame.
+      selector("& .table-empty-state-content") {
         position(.sticky)
-        insetInlineStart(0)
+        left(px(0))
         CSS.Property("width", "100cqi")
-        maxWidth(perc(100))
+        flexShrink(0)
         boxSizing(.borderBox)
         padding(spacing24)
         display(.flex)
@@ -1368,7 +1363,10 @@ public struct TableView: HTMLContent {
         alignItems(.center)
         justifyContent(.center)
         textAlign(.center)
-        marginInline(.auto)
+        minHeight(px(128))
+        color(colorSubtle)
+        fontFamily(typographyFontSans)
+        fontSize(fontSizeMedium16)
       }
       // Override the standard 44px body cell cap (`max-height: 44px`) so the
       // native table cell fills the empty table body cleanly.

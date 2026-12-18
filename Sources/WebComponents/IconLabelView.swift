@@ -34,7 +34,9 @@ public struct IconLabelView: HTMLContent {
 
   public func build() -> DOM.Node {
     span {
-      mark
+      span { mark }
+        .class("icon-label-mark")
+        .ariaHidden(true)
       span { text }
         .class("icon-label-text")
     }
@@ -51,6 +53,17 @@ public struct IconLabelView: HTMLContent {
         // label sat above center (an accordion's Pedigree header). Its line
         // height is its parent's, so top keeps it on the line.
         verticalAlign(.top)
+      }
+      // Fixed 1em centered mark box so tight-cropped 1024-grid icons of
+      // varying aspect ratios (e.g. narrow FileText vs square Layers) align
+      // every label onto one straight vertical line.
+      descendant(".icon-label-mark") {
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+        CSS.Property("flex", "0 0 1em")
+        width(em(1))
+        height(em(1))
       }
     }
     .build()
