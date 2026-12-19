@@ -133,7 +133,7 @@ public struct ToggleButtonView: HTMLContent {
     .data("toggle-button", "true")
     .data("full-width", fullWidth)
     .data("indicate-selection", indicateSelection)
-    .ariaPressed(modelValue)
+    .data("pressed", modelValue)
     .styleSheet {
       selector("&") {
         flexShrink(0)
@@ -154,36 +154,36 @@ public struct ToggleButtonView: HTMLContent {
       // that merely toggles WHAT it does, not how it looks) was having its
       // white-on-blue label overridden back to colorBase regardless, which
       // read as black text on a blue pill.
-      selector("&[data-indicate-selection='true'][aria-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *)") {
+      selector("&[data-indicate-selection='true'][data-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *)") {
         color(colorBase).important()
       }
-      selector("&[data-indicate-selection='true'][aria-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-label") {
+      selector("&[data-indicate-selection='true'][data-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-label") {
         color(colorBase).important()
       }
-      selector("&[data-indicate-selection='true'][aria-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-icon") {
+      selector("&[data-indicate-selection='true'][data-pressed='false'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-icon") {
         color(colorBase).important()
       }
 
       // On: solid blue pill (ColorScheme selected / “Light”).
-      selector("&[data-indicate-selection='true'][aria-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *)") {
+      selector("&[data-indicate-selection='true'][data-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *)") {
         backgroundColor(backgroundColorBlue).important()
         borderColor(backgroundColorBlue).important()
         color(colorOnSolid).important()
       }
-      selector("&[data-indicate-selection='true'][aria-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-label") {
+      selector("&[data-indicate-selection='true'][data-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-label") {
         color(colorOnSolid).important()
       }
-      selector("&[data-indicate-selection='true'][aria-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-icon") {
+      selector("&[data-indicate-selection='true'][data-pressed='true'] .button-view:not(:disabled):not(:where([data-disabled-region='true']) *) .button-icon") {
         color(colorOnSolid).important()
       }
       selector(
-        "&[data-indicate-selection='true'][aria-pressed='true'] .button-view:hover:not(:disabled):not(:where([data-disabled-region='true']) *)"
+        "&[data-indicate-selection='true'][data-pressed='true'] .button-view:hover:not(:disabled):not(:where([data-disabled-region='true']) *)"
       ) {
         backgroundColor(backgroundColorBlueHover).important()
         borderColor(borderColorBlueHover).important()
       }
       selector(
-        "&[data-indicate-selection='true'][aria-pressed='true'] .button-view:active:not(:disabled):not(:where([data-disabled-region='true']) *)"
+        "&[data-indicate-selection='true'][data-pressed='true'] .button-view:active:not(:disabled):not(:where([data-disabled-region='true']) *)"
       ) {
         backgroundColor(backgroundColorBlueActive).important()
         borderColor(borderColorBlueActive).important()
@@ -219,8 +219,8 @@ public struct ToggleButtonView: HTMLContent {
     init(button: DOM.Element) {
       self.button = button
 
-      if let ariaPressed = button.getAttribute("aria-pressed") {
-        modelValue = stringEquals(ariaPressed, "true")
+      if let pressed = button.getAttribute(data("pressed")) {
+        modelValue = stringEquals(pressed, "true")
       }
 
       bindEvents()
@@ -235,12 +235,12 @@ public struct ToggleButtonView: HTMLContent {
     }
 
     private func toggle() {
-      if let ariaPressed = button.getAttribute("aria-pressed") {
-        modelValue = stringEquals(ariaPressed, "true")
+      if let pressed = button.getAttribute(data("pressed")) {
+        modelValue = stringEquals(pressed, "true")
       }
 
       modelValue.toggle()
-      button.setAttribute(.ariaPressed, modelValue ? true : false)
+      button.setAttribute(data("pressed"), modelValue ? "true" : "false")
       button.querySelector("button")?.setAttribute(.ariaPressed, modelValue ? true : false)
 
       let event = CustomEvent(type: "toggle-button-update", detail: modelValue ? "true" : "false", bubbles: true)
