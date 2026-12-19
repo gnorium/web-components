@@ -183,10 +183,9 @@ public struct PaginationView: HTMLContent {
       } else {
         div {
           if let inputID {
-            input()
+            let field = input()
               .type(.number)
               .id(inputID)
-              .name("page")
               .value("\(safePage)")
               .class("page-box")
               .min(1)
@@ -194,10 +193,14 @@ public struct PaginationView: HTMLContent {
               .ariaLabel(inputAriaLabel)
               .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
               .addingAttribute("size", "\(digitCount)")
+            if stringIsEmpty(kind) {
+              field.name("page")
+            } else {
+              field
+            }
           } else {
-            input()
+            let field = input()
               .type(.number)
-              .name("page")
               .value("\(safePage)")
               .class("page-box")
               .min(1)
@@ -205,6 +208,11 @@ public struct PaginationView: HTMLContent {
               .ariaLabel(inputAriaLabel)
               .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
               .addingAttribute("size", "\(digitCount)")
+            if stringIsEmpty(kind) {
+              field.name("page")
+            } else {
+              field
+            }
           }
 
           if chrome {

@@ -234,10 +234,12 @@ public struct LabelView: HTMLContent {
         selector(
           "&[data-disabled='true'] > .label-text",
           "&[data-disabled='true'] > .label-text .label-icon",
-          "&[data-disabled='true'] > .label-text .label-optional-flag",
           "&[data-disabled='true'] > .label-description"
         ) {
           color(colorDisabled)
+        }
+        selector("&[data-disabled='true'] > .label-text .label-optional-flag") {
+          display(.none)
         }
       }
   }

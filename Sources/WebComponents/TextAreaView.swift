@@ -363,6 +363,13 @@ public struct TextAreaView: HTMLContent {
         minWidth(lineHeightSmall22)
         height(lineHeightSmall22)
       }
+      descendant(".text-area-start-control > *") {
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+        height(perc(100))
+        lineHeight(0)
+      }
       // Its end control where an end icon stands, a line high and wide,
       // taking its own pointer.
       descendant(".text-area-end-control") {
