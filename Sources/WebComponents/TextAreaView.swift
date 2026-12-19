@@ -39,6 +39,9 @@ public struct TextAreaView: HTMLContent {
   let suffix: String?
   /// More classes on the suffix: what the page reads it as.
   let suffixClass: String
+  /// A control at the very start of the field, inside it and before its
+  /// prefix, on its first line (mirror of `endControl`). Empty for none.
+  let startControl: [DOM.Node]
   /// A control at the very end of the field, inside it and after its
   /// suffix, on its first line: a tree row's info (user, 2026-11-03), a
   /// line high and a line wide. Its own control: its own cursor and its
@@ -85,6 +88,7 @@ public struct TextAreaView: HTMLContent {
     prefixClass: String = "",
     suffix: String? = nil,
     suffixClass: String = "",
+    startControl: [DOM.Node] = [],
     endControl: [DOM.Node] = [],
     label: String = "",
     optional: Bool = false,
@@ -111,6 +115,7 @@ public struct TextAreaView: HTMLContent {
     self.prefixClass = prefixClass
     self.suffix = suffix
     self.suffixClass = suffixClass
+    self.startControl = startControl
     self.endControl = endControl
     self.endIcon = endIcon
     self.labelText = label
@@ -155,8 +160,9 @@ public struct TextAreaView: HTMLContent {
     if let _ = endIcon { hasEndIcon = true }
     let hasPrefix = if let _ = prefix { true } else { false }
     let hasSuffix = if let _ = suffix { true } else { false }
+    let hasStartControl = !startControl.isEmpty
     let hasEndControl = !endControl.isEmpty
-    let stateClass = "\(fullWidth ? "text-area-full-width " : "")\(disabled ? "text-area-disabled " : "")\(readonly ? "text-area-read-only " : "")\(status == .error ? "text-area-error " : "")\(autosize ? "text-area-autosize " : "")\(hasStartIcon ? "text-area-has-start-icon " : "")\(hasEndIcon ? "text-area-has-end-icon " : "")\(hasPrefix ? "text-area-has-prefix " : "")\(hasSuffix ? "text-area-has-suffix " : "")\(hasEndControl ? "text-area-has-end-control" : "")"
+    let stateClass = "\(fullWidth ? "text-area-full-width " : "")\(disabled ? "text-area-disabled " : "")\(readonly ? "text-area-read-only " : "")\(status == .error ? "text-area-error " : "")\(autosize ? "text-area-autosize " : "")\(hasStartIcon ? "text-area-has-start-icon " : "")\(hasEndIcon ? "text-area-has-end-icon " : "")\(hasPrefix ? "text-area-has-prefix " : "")\(hasSuffix ? "text-area-has-suffix " : "")\(hasStartControl ? "text-area-has-start-control " : "")\(hasEndControl ? "text-area-has-end-control" : "")"
     let textAreaClass = stringIsEmpty(`class`)
       ? "text-area-view \(stateClass)"
       : "text-area-view \(stateClass) \(`class`)"
@@ -166,6 +172,10 @@ public struct TextAreaView: HTMLContent {
         span { icon }
           .class("text-area-start-icon")
           .ariaHidden(true)
+      }
+      if hasStartControl {
+        div { startControl }
+          .class("text-area-start-control")
       }
       if let prefix {
         span { prefix }
@@ -280,6 +290,17 @@ public struct TextAreaView: HTMLContent {
       selector("&.text-area-has-prefix .text-area-input") {
         paddingInlineStart(calc(spacing12 + (`var`("--text-area-prefix-width") as CSS.Length) + spacing8)).important()
       }
+      selector("&.text-area-has-start-control .text-area-input") {
+        paddingInlineStart(calc(spacing12 + lineHeightSmall22 + spacing8)).important()
+      }
+      selector("&.text-area-has-start-control.text-area-has-prefix .text-area-input") {
+        paddingInlineStart(
+          calc(spacing12 + lineHeightSmall22 + spacing8 + (`var`("--text-area-prefix-width") as CSS.Length) + spacing8)
+        ).important()
+      }
+      selector("&.text-area-has-start-control .text-area-prefix") {
+        insetInlineStart(calc(borderWidthBase + spacing12 + lineHeightSmall22 + spacing8))
+      }
       // The value ends before its end control and its suffix, 8 from
       // each, on every line: each a column of its own, which no wrapped
       // line runs under.
@@ -328,6 +349,19 @@ public struct TextAreaView: HTMLContent {
       }
       selector("&.text-area-has-end-control .text-area-suffix") {
         insetInlineEnd(calc(borderWidthBase + spacing12 + lineHeightSmall22 + spacing8))
+      }
+      // Its start control mirrors its end control, a line high and wide,
+      // taking its own pointer before the prefix.
+      descendant(".text-area-start-control") {
+        position(.absolute)
+        top(calc(borderWidthBase + spacing12))
+        insetInlineStart(calc(borderWidthBase + spacing12))
+        zIndex(1)
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+        minWidth(lineHeightSmall22)
+        height(lineHeightSmall22)
       }
       // Its end control where an end icon stands, a line high and wide,
       // taking its own pointer.
