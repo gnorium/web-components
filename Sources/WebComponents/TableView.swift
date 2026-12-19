@@ -1735,14 +1735,27 @@ public struct TableView: HTMLContent {
       tempTable.forgetIfDetached()
       measureDiv.forgetIfDetached()
 
+      var anyHeaderChanged = false
       var total: Double = 0
+      var fittedWidths: [Double] = []
+      fittedWidths.reserveCapacity(headers.count)
       for (index, header) in headers.enumerated() {
-        let fittedWidth = fitsHeader(header)
-          ? measuredWidths[index] : max(currentWidths[index], measuredWidths[index])
-        setColumnWidth(for: header, width: fittedWidth)
-        total += fittedWidth
+        let shouldFit = fitsHeader(header)
+        let grows = measuredWidths[index] > currentWidths[index] + 0.5
+        if shouldFit || grows { anyHeaderChanged = true }
+        let fittedWidth = shouldFit ? measuredWidths[index] : max(currentWidths[index], measuredWidths[index])
+        fittedWidths.append(fittedWidth)
+        total += ceil(fittedWidth)
       }
-      setTableWidth(total)
+      // Leave fluid tables untouched when every header already fits; freezing
+      // fractional widths with `ceil()` plus the 16px trailing spacer overflows
+      // the scroll container by ~1–2px and forces horizontal/vertical bars.
+      guard anyHeaderChanged else { return }
+      for (index, header) in headers.enumerated() {
+        setColumnWidth(for: header, width: fittedWidths[index])
+      }
+      let spacerWidth = Double(tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0)
+      setTableWidth(total + ceil(spacerWidth))
     }
 
     public init(table: DOM.Element) {
