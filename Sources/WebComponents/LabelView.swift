@@ -238,7 +238,10 @@ public struct LabelView: HTMLContent {
         ) {
           color(colorDisabled)
         }
-        selector("&[data-disabled='true'] > .label-text .label-optional-flag") {
+        selector(
+          "&[data-disabled='true'] > .label-text .label-optional-flag",
+          ":where([data-disabled-region='true']) & .label-optional-flag"
+        ) {
           display(.none)
         }
       }
