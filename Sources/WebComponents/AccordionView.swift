@@ -507,28 +507,29 @@ public struct AccordionView: HTMLContent {
       // Its border subtle at rest (user, 2026-11-16: a fold edge, not a
       // button, like the thread spine and the sets' inner borders),
       // base under the pointer, as the thread spine's (user, 2026-11-16).
-      // Its edge band: 16 wide, centered on the border line, on every side.
-      // Under the pointer the whole border, round its corners, takes the
-      // base color, the pointer a hand.
+      // Its edge band: 8 wide, strictly inside the border on every side so
+      // clicking outside the card never folds it by mistake. Under the pointer
+      // the whole border, round its corners, takes the base color, the pointer
+      // a hand.
       selector("& > .accordion-edge") {
         position(.absolute)
         zIndex(1)
         cursor(.pointer)
       }
       selector("& > .accordion-edge[data-edge='top']", "& > .accordion-edge[data-edge='bottom']") {
-        insetInlineStart(-(spacing8 + borderWidthBase))
-        insetInlineEnd(-(spacing8 + borderWidthBase))
-        height(spacing16)
+        insetInlineStart(0)
+        insetInlineEnd(0)
+        height(spacing8)
       }
       selector("& > .accordion-edge[data-edge='start']", "& > .accordion-edge[data-edge='end']") {
-        insetBlockStart(-(spacing8 + borderWidthBase))
-        insetBlockEnd(-(spacing8 + borderWidthBase))
-        width(spacing16)
+        insetBlockStart(0)
+        insetBlockEnd(0)
+        width(spacing8)
       }
-      selector("& > .accordion-edge[data-edge='top']") { insetBlockStart(-(spacing8 + borderWidthBase)) }
-      selector("& > .accordion-edge[data-edge='bottom']") { insetBlockEnd(-(spacing8 + borderWidthBase)) }
-      selector("& > .accordion-edge[data-edge='start']") { insetInlineStart(-(spacing8 + borderWidthBase)) }
-      selector("& > .accordion-edge[data-edge='end']") { insetInlineEnd(-(spacing8 + borderWidthBase)) }
+      selector("& > .accordion-edge[data-edge='top']") { insetBlockStart(0) }
+      selector("& > .accordion-edge[data-edge='bottom']") { insetBlockEnd(0) }
+      selector("& > .accordion-edge[data-edge='start']") { insetInlineStart(0) }
+      selector("& > .accordion-edge[data-edge='end']") { insetInlineEnd(0) }
       selector("&[data-separation='outline']:has(> .accordion-edge:hover)") {
         borderColor(borderColorBase)
       }
