@@ -95,6 +95,10 @@ public enum TEISentenceSelection {
     /// Defer rendering read-only Raw XML (`tei-page-raw`) until the reader's
     /// XML toggle is activated, fetching it on demand via `pagesURL?part=raw`.
     let lazyRaw: Bool
+    /// Defer serializing `data-scan-layout`, `data-word-zones`, and
+    /// `data-element-zones` until Frame or Overlay is active, fetching them on
+    /// demand via `pagesURL?part=zones`.
+    let lazyZones: Bool
     /// Pre-parsed pages when the caller has already parsed `teiXml` with the
     /// same `highlights` and word-marking settings (`TestamentView`).
     private let parsedPages: [TEIPage]?
@@ -155,7 +159,8 @@ public enum TEISentenceSelection {
       highlights: [String: [TEIHighlight]] = [:], labelsPages: Bool = false, glossURL: String? = nil,
       marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0,
       pageIndices: [Int]? = nil, direction: String? = nil,
-      editsCode: Bool = false, parsedPages: [TEIPage]? = nil, lazyRaw: Bool = false
+      editsCode: Bool = false, parsedPages: [TEIPage]? = nil, lazyRaw: Bool = false,
+      lazyZones: Bool = false
     ) {
       self.editsCode = editsCode
       self.marksWords = marksWords
@@ -165,6 +170,7 @@ public enum TEISentenceSelection {
       self.firstIndex = firstIndex
       self.pageIndices = pageIndices
       self.lazyRaw = lazyRaw
+      self.lazyZones = lazyZones
       self.parsedPages = parsedPages
       self.teiXml = teiXml
       self.editable = editable
@@ -185,6 +191,17 @@ public enum TEISentenceSelection {
     /// Renders a single translated page's read-only Raw XML code view.
     public static func translatedRawCodeView(markup: String) -> DOM.Node {
       CodeView(markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true).build()
+    }
+
+    /// Renders a single page's deferred scan-layout and word-zone carrier
+    /// element (for on-demand `?part=zones` fetches).
+    public static func zonesCarrierView(page: TEIPage) -> DOM.Node {
+      div {}
+        .class("tei-page-zones")
+        .data("scan-layout", Self.scanLayoutData(of: page))
+        .data("word-zones", Self.wordZonesData(of: page))
+        .data("element-zones", Self.elementZonesData(of: page))
+        .build()
     }
 
     public var pages: [TEIPage] {
@@ -1506,6 +1523,7 @@ public enum TEISentenceSelection {
     public func build() -> DOM.Node {
       let pages = self.pages
       let defersRaw = lazyRaw && !editable && !editsCode
+      let defersZones = lazyZones && !editable && !editsCode
       // Read only the single rendered surface on a 1-page windowed render;
       // skip facsimile extraction altogether when Raw XML is deferred.
       let singleSurface: (index: Int, surface: String)? =
@@ -1527,7 +1545,7 @@ public enum TEISentenceSelection {
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
           let tabStop = glossURL == nil ? nil : Self.firstWord(of: page.lines)
-          let pageWords = TEIRenderer.words(of: page)
+          let pageWords = (wordsMarked || !defersZones) ? TEIRenderer.words(of: page) : []
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
@@ -1700,14 +1718,19 @@ public enum TEISentenceSelection {
           // the work's type area placed on its scan), which the overlay lays on
           // the rendered type area itself, whole.
           .data("text-block-derived", page.textBlock?.derived == true)
-          pageNode
-            // The scan's measured layout (blocks, lines, words) and the body's
-            // leading: the structure overlay and the word correspondence; each
-            // word's zones, which the correspondence reads; each copy-evidence
-            // element's zone, which opens its gloss on the scan.
-            .data("scan-layout", Self.scanLayoutData(of: page))
-            .data("word-zones", Self.wordZonesData(words: pageWords))
-            .data("element-zones", Self.elementZonesData(of: page))
+          // The scan's measured layout (blocks, lines, words) and the body's
+          // leading: the structure overlay and the word correspondence; each
+          // word's zones, which the correspondence reads; each copy-evidence
+          // element's zone, which opens its gloss on the scan. Deferred until
+          // Frame or Overlay is active when `defersZones` is true.
+          let zoned =
+            defersZones
+            ? pageNode.data("zones-lazy", true)
+            : pageNode
+              .data("scan-layout", Self.scanLayoutData(of: page))
+              .data("word-zones", Self.wordZonesData(words: pageWords))
+              .data("element-zones", Self.elementZonesData(of: page))
+          zoned
             .data("body-leading", Self.bodyLeadingData(of: page))
             // The em the page is set in, on its scan: the overlay's type scale.
             .data("scan-em", Self.scanEmData(of: page))
