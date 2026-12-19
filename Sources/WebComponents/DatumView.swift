@@ -39,9 +39,12 @@ public struct DatumView: HTMLContent {
   /// Whether the value is something sent out (white) rather than given
   /// (gray).
   let sent: Bool
+  /// Wraps long prose values across multiple lines instead of fading on one line.
+  let wraps: Bool
 
   public init(
     _ label: String, labelMarks: [DOM.Node] = [], class: String = "", id: String = "", sent: Bool = false,
+    wraps: Bool = false,
     @HTMLBuilder value: () -> [DOM.Node]
   ) {
     self.label = label
@@ -49,17 +52,20 @@ public struct DatumView: HTMLContent {
     self.class = `class`
     self.id = id
     self.sent = sent
+    self.wraps = wraps
     self.value = value()
   }
 
   /// The common case: a plain value.
   public init(
-    _ label: String, labelMarks: [DOM.Node] = [], value: String, class: String = "", id: String = "", sent: Bool = false
+    _ label: String, labelMarks: [DOM.Node] = [], value: String, class: String = "", id: String = "",
+    sent: Bool = false, wraps: Bool = false
   ) {
-    self.init(label, labelMarks: labelMarks, class: `class`, id: id, sent: sent) { value }
+    self.init(label, labelMarks: labelMarks, class: `class`, id: id, sent: sent, wraps: wraps) { value }
   }
 
   public func build() -> DOM.Node {
+    let textNode = div { value }.class("datum-text")
     let view = div {
       div {
         label
@@ -67,14 +73,13 @@ public struct DatumView: HTMLContent {
       }
       .class("datum-label")
       div {
-        div { value }
-          .class("datum-text")
-          .data("edge-fade-view", "expand")
+        wraps ? textNode : textNode.data("edge-fade-view", "expand")
       }
       .class("datum-value")
     }
     .class(stringIsEmpty(`class`) ? "datum-view" : "datum-view \(`class`)")
-    let tagged = sent ? view.data("sent", "true") : view
+    let sentTagged = sent ? view.data("sent", "true") : view
+    let tagged = wraps ? sentTagged.data("wraps", "true") : sentTagged
     return (stringIsEmpty(id) ? tagged : tagged.id(id))
     .style {
       // Its label a field's label's step above its box (user, 2026-11-01:
@@ -131,7 +136,12 @@ public struct DatumView: HTMLContent {
         // An empty value keeps its line, so its box is as tall as the others.
         minHeight(lineHeightSmall22)
       }
-      edgeFadeView("& .datum-text")
+      selector("&[data-wraps='true'] .datum-text") {
+        whiteSpace(.normal)
+        overflowWrap(.breakWord)
+        wordBreak(.normal)
+      }
+      edgeFadeView("&:not([data-wraps='true']) .datum-text")
     }
     .build()
   }
