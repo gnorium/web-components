@@ -121,7 +121,7 @@ public struct IconView: HTMLContent {
     }
 
     if let iconLabel = iconLabel {
-      return baseElement.ariaLabel(iconLabel)
+      return baseElement.role("img").ariaLabel(iconLabel)
     } else {
       return baseElement
     }

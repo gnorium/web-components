@@ -76,64 +76,64 @@ public struct ToggleButtonView: HTMLContent {
     let isIconOnly = iconOnly || (icon != nil && stringIsEmpty(label))
     let fullClass = stringIsEmpty(`class`) ? "toggle-button-view" : stringJoin(["toggle-button-view", `class`], separator: " ")
 
-    return div {
-      ButtonView(
-        label: "",
-        buttonColor: buttonColor,
-        weight: weight,
-        size: size,
-        disabled: disabled,
-        iconOnly: isIconOnly,
-        ariaLabel: ariaLabel ?? label,
-        fullWidth: fullWidth,
-        class: "",
-        labelFontWeight: self.labelFontWeight,
-        borderRadius: borderRadius
-      ) {
-        if let icon = icon {
-          span { icon }
-            .class("button-icon")
-            .ariaHidden(true)
-            .data("size", size.rawValue)
-            .styleSheet {
-              selector("&") {
-                display(.flex)
-                alignItems(.center)
-                justifyContent(.center)
-              }
-              selector("&[data-size='medium']") { height(ButtonView.ButtonSize.medium.iconSize) }
-              selector("&[data-size='large']") { height(ButtonView.ButtonSize.large.iconSize) }
+    var control = ButtonView(
+      label: "",
+      buttonColor: buttonColor,
+      weight: weight,
+      size: size,
+      disabled: disabled,
+      iconOnly: isIconOnly,
+      ariaLabel: ariaLabel ?? label,
+      fullWidth: fullWidth,
+      class: "",
+      labelFontWeight: self.labelFontWeight,
+      borderRadius: borderRadius
+    ) {
+      if let icon = icon {
+        span { icon }
+          .class("button-icon")
+          .ariaHidden(true)
+          .data("size", size.rawValue)
+          .styleSheet {
+            selector("&") {
+              display(.flex)
+              alignItems(.center)
+              justifyContent(.center)
             }
-        }
-
-        if !stringIsEmpty(label) {
-          span { label }
-            .class(isIconOnly ? "toggle-button-label-hidden" : "toggle-button-label")
-        }
-
-        if let trailingIcon {
-          span { trailingIcon }
-            .class("toggle-button-trailing-icon")
-            .ariaHidden(true)
-            .styleSheet {
-              selector("&") {
-                display(.flex)
-                alignItems(.center)
-                justifyContent(.center)
-              }
-            }
-        }
+            selector("&[data-size='medium']") { height(ButtonView.ButtonSize.medium.iconSize) }
+            selector("&[data-size='large']") { height(ButtonView.ButtonSize.large.iconSize) }
+          }
       }
-      // The state on the control itself, for assistive technology; the
-      // wrapper's copy below is what the styles and hosts read.
-      .ariaPressed(modelValue)
+
+      if !stringIsEmpty(label) {
+        span { label }
+          .class(isIconOnly ? "toggle-button-label-hidden" : "toggle-button-label")
+      }
+
+      if let trailingIcon {
+        span { trailingIcon }
+          .class("toggle-button-trailing-icon")
+          .ariaHidden(true)
+          .styleSheet {
+            selector("&") {
+              display(.flex)
+              alignItems(.center)
+              justifyContent(.center)
+            }
+          }
+      }
+    }
+    .ariaPressed(modelValue)
+    if let ariaExpanded { control = control.ariaExpanded(ariaExpanded) }
+
+    return div {
+      control
     }
     .class(fullClass)
     .data("toggle-button", "true")
     .data("full-width", fullWidth)
     .data("indicate-selection", indicateSelection)
     .ariaPressed(modelValue)
-    .ariaExpanded(ariaExpanded ?? false)
     .styleSheet {
       selector("&") {
         flexShrink(0)

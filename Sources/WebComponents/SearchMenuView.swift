@@ -553,6 +553,7 @@
     private var resultColorKey: String = "color"
     private var localStorageKey: String = "search-tab"
     private var isMenuOpen: Bool = false
+    private var lastInvoker: DOM.Element? = nil
     private var searchSequence: Int = 0
     private var menuTransitionGeneration: Int = 0
 
@@ -613,6 +614,14 @@
       // Close search when ellipsis menu opens (event from NavbarHydration)
       _ = document.addEventListener("ellipsis-menu-opened") { [self] _ in
         if self.isMenuOpen { self.closeMenu() }
+      }
+
+      // Replay an early Search click/tap made before client.wasm finished starting.
+      if let pending = document.documentElement.getAttribute("data-early-action"),
+        stringEquals(pending, "search")
+      {
+        document.documentElement.removeAttribute("data-early-action")
+        if !self.isMenuOpen { self.openMenu() }
       }
 
       // Hydrate search functionality (already done above)
@@ -1029,6 +1038,10 @@
     }
 
     private func openMenu() {
+      // Remember the invoker so dismissing Search restores focus instead of dropping it on <body>.
+      if let active = document.activeElement, active.closest("[data-search-menu='true']") == nil {
+        lastInvoker = active
+      }
       // Signal ellipsis menu to close (NavbarHydration listens)
       document.dispatchEvent(CustomEvent(type: "search-menu-opened", detail: "{}"))
 
@@ -1097,6 +1110,11 @@
           resultsMenu.innerHTML = ""
           setResultsMenuOpen(resultsMenu, false)
         }
+      }
+
+      if let invoker = lastInvoker {
+        lastInvoker = nil
+        invoker.focus()
       }
     }
   }

@@ -31,11 +31,11 @@
           ariaLabel: "Settings",
           class: "navbar-ellipsis-btn"
         )
+        .ariaExpanded(false)
+        .ariaControls("navbar-ellipsis-menu")
       }
       .class(`class`.isEmpty ? "ellipsis-menu-button-view" : "ellipsis-menu-button-view \(`class`)")
       .data("navbar-ellipsis", true)
-      .ariaExpanded(false)
-      .ariaControls("navbar-ellipsis-menu")
       .data("marked", marked)
       .style {
         selector("&") { position(.relative) }

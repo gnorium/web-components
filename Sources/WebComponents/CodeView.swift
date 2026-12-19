@@ -142,7 +142,7 @@
         // wrapped line would put the gutter out of step with it anyway. So the
         // lines do not wrap—they scroll, as they do in an editor—and the
         // gutter stays put while they do.
-        if showLineNumbers {
+        if showLineNumbers && !lined {
           span { Self.lineNumbers(of: text) }
             .class("code-gutter")
             .ariaHidden(true)
