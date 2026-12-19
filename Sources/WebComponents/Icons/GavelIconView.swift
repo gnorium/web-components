@@ -6,8 +6,8 @@ import HTMLBuilder
 import SVGBuilder
 import WebTypes
 
-/// Lucide's `gavel` (ISC; THIRD_PARTY_NOTICES.md): committed: the object went
-/// on to its next process (a status mark, blue). Lucide's own geometry
+/// Lucide's `gavel` (ISC; THIRD_PARTY_NOTICES.md): formerly the committed
+/// mark (replaced by `SignatureIconView`); currently unused. Lucide's own geometry
 /// (lucide-static 1.60.0), carried flat into the house box: the long edge 1024,
 /// the house stroke (`iconStrokeWidth`), round caps and joins, tight to the box
 /// (user, 2026-10-26). SERVER + CLIENT: client code renders it too.
