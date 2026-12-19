@@ -1009,7 +1009,7 @@
               text: textValue,
               subtext: subtextValue,
               voiceNames: voiceNamesValue,
-              type: searchResultValue(in: str, key: "type"),
+              type: searchResultValue(in: str, key: "class"),
               url: searchResultValue(in: str, key: "url"),
               homograph: homograph,
               color: color

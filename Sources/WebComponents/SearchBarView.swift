@@ -728,7 +728,7 @@
               text: text,
               language: language,
               voiceNames: searchResultValue(in: str, key: "voiceNames"),
-              type: searchResultValue(in: str, key: "type"),
+              type: searchResultValue(in: str, key: "class"),
               homograph: homograph,
               url: searchResultValue(in: str, key: "url")
             ))
