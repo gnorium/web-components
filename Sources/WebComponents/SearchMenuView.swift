@@ -621,7 +621,13 @@
         stringEquals(pending, "search")
       {
         document.documentElement.removeAttribute("data-early-action")
-        if !self.isMenuOpen { self.openMenu() }
+        if !self.isMenuOpen {
+          if self.lastInvoker == nil {
+            self.lastInvoker = document.querySelector("[data-search-trigger=\"true\"] button")
+              ?? document.querySelector("[data-search-trigger=\"true\"]")
+          }
+          self.openMenu()
+        }
       }
 
       // Hydrate search functionality (already done above)
