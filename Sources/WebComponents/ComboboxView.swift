@@ -798,8 +798,9 @@ public struct ComboboxView: HTMLContent {
           event.preventDefault()
           event.stopPropagation()
           close()
-        } else if !stringIsEmpty(text) {
-          // A second Escape clears the field; a dialog it stands in stays open.
+        } else if !stringIsEmpty(text), root.closest("dialog") == nil {
+          // Outside a dialog, a second Escape clears the field; inside a dialog
+          // Escape closes the dialog directly (one Escape per visible layer).
           event.preventDefault()
           event.stopPropagation()
           (field as? HTML.HTMLInputElement)?.value = ""

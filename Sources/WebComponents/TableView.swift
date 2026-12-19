@@ -1145,6 +1145,12 @@ public struct TableView: HTMLContent {
       // some of it and scrolls sideways, and on a phone a tap on it shows the
       // whole of it (EdgeFadeView.swift).
       edgeFadeView("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table td > span")
+      // Draw a single rectangular focus outline around a cell link (rather
+      // than fragmented per-line inline outlines when expanded/focused).
+      selector("& .table-table td > .table-cell-content > a.link-view:only-child") {
+        display(.inlineBlock)
+        maxWidth(perc(100))
+      }
       // A column that fits its heading: its values ask for no width of their
       // own (a table laid out by its content sizes the column by the heading
       // alone) and fill whatever the column has.
@@ -1212,6 +1218,14 @@ public struct TableView: HTMLContent {
         whiteSpace(.nowrap)
         minWidth(0)
         textAlign(.start)
+      }
+      selector(
+        "& .table-tbody td:has(> [data-edge-fade-expanded='true'])",
+        "& .table-tbody td:has(> [data-edge-fade-view='expand']:has(:focus-visible))"
+      ) {
+        height(.auto)
+        maxHeight(.none)
+        overflow(.visible)
       }
       selector("& [data-align='center']") { textAlign(.center) }
       selector("& [data-align='end']", "& [data-align='number']") { textAlign(.end) }
