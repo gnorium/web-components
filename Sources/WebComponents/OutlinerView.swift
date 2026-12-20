@@ -572,6 +572,24 @@ public enum OutlineNumberAdvance {
     /// nothing (`data-header-folds`): the chevron at its end (`outliner-fold`)
     /// and the item's rail fold it, so the header is no stop of the
     /// keyboard's either.
+    private static func stripDirectEdges(from nodes: [DOM.Node]) -> [DOM.Node] {
+      nodes.compactMap { node in
+        if let element = node as? DOM.Element {
+          if let classes = element.attributes.first(where: { $0.0 == "class" })?.1,
+            classes.split(separator: " ").contains("accordion-edge")
+          {
+            return nil
+          }
+          return element
+        }
+        if let fragment = node as? DOM.DocumentFragment {
+          fragment.children = stripDirectEdges(from: fragment.children)
+          return fragment
+        }
+        return node
+      }
+    }
+
     private static func markOwnAccordion(_ nodes: [DOM.Node]) -> Bool {
       for node in nodes {
         if let element = node as? DOM.Element {
@@ -580,6 +598,9 @@ public enum OutlineNumberAdvance {
           {
             element.attributes.append(("data-outliner-own-accordion", "true"))
             element.attributes.append(("data-header-folds", "false"))
+            // Tree nodes fold strictly by their side rail and marker disc,
+            // never by leftover invisible accordion border edges over their body/footer.
+            element.children = stripDirectEdges(from: element.children)
             if let summary = Self.summary(in: element.children) {
               summary.attributes.append(("tabindex", "-1"))
             }

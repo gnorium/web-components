@@ -25,6 +25,7 @@ public struct ToggleButtonView: HTMLContent {
   let fullWidth: Bool
   let ariaLabel: String?
   let ariaExpanded: Bool?
+  let title: String?
   let indicateSelection: Bool
   let size: ButtonView.ButtonSize
   var `class`: String
@@ -47,6 +48,7 @@ public struct ToggleButtonView: HTMLContent {
     fullWidth: Bool = false,
     ariaLabel: String? = nil,
     ariaExpanded: Bool? = nil,
+    title: String? = nil,
     indicateSelection: Bool = true,
     size: ButtonView.ButtonSize = .medium,
     class: String = "",
@@ -64,6 +66,7 @@ public struct ToggleButtonView: HTMLContent {
     self.fullWidth = fullWidth
     self.ariaLabel = ariaLabel
     self.ariaExpanded = ariaExpanded
+    self.title = title
     self.indicateSelection = indicateSelection
     self.size = size
     self.class = `class`
@@ -125,6 +128,7 @@ public struct ToggleButtonView: HTMLContent {
     }
     .ariaPressed(modelValue)
     if let ariaExpanded { control = control.ariaExpanded(ariaExpanded) }
+    if let title { control = control.title(title) }
 
     return div {
       control
