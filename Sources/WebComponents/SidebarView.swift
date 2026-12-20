@@ -109,6 +109,11 @@
         descendant(".sidebar-title") {
           whiteSpace(.nowrap)
         }
+        selector("& .sidebar-title .icon-label-mark", "& .sidebar-section-header .icon-label-mark") {
+          CSS.Property("flex", "0 0 1rem")
+          width(rem(1))
+          height(rem(1))
+        }
 
         descendant("li:first-child .sidebar-title") {
           media(minWidth(minWidthBreakpointDesktop)) {
