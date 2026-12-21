@@ -26,11 +26,11 @@ public struct PlayIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(46.55, 150), A(103.43, 103.43, 0, 0, 1, 202.1, 60.64), L(822.51, 422.54), A(103.43, 103.43, 0, 0, 1, 822.67, 601.36), L(202.1, 963.36), A(103.43, 103.43, 0, 0, 1, 46.55, 874), Z())
+      path().d(M(46.55, 80.62), L(793.72, 512), L(46.55, 943.38), Z())
     }
     .class(stringIsEmpty(`class`) ? "play-icon-view" : "play-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 921, 1024)
+    .viewBox(0, 0, 887, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

@@ -23,14 +23,14 @@ public struct MessageSquareMoreIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(977.45, 698.18), A(93.09, 93.09, 0, 0, 1, 884.36, 791.27), H(271.27), A(93.09, 93.09, 0, 0, 0, 205.45, 818.55), L(102.96, 921.04), A(33.05, 33.05, 0, 0, 1, 46.55, 897.68), V(139.64), A(93.09, 93.09, 0, 0, 1, 139.64, 46.55), H(884.36), A(93.09, 93.09, 0, 0, 1, 977.45, 139.64), Z())
-      path().d(M(279.51, 418.91), H(372.6))
-      path().d(M(465.69, 418.91), H(558.78))
-      path().d(M(651.87, 418.91), H(744.96))
+      path().d(M(911.12, 652.18), L(911.12, 738.58), L(255.7, 738.58), L(219.91, 738.59), L(99.49, 859.02), L(47.18, 911.28), L(47.13, 133.79), L(47.13, 47.39), L(824.72, 47.39), L(911.12, 47.39), Z())
+      path().d(M(263.35, 392.98), H(349.75))
+      path().d(M(436.15, 392.98), H(522.54))
+      path().d(M(608.94, 392.98), H(695.34))
     }
     .class(stringIsEmpty(`class`) ? "message-square-more-icon-view" : "message-square-more-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 978)
+    .viewBox(0, 0, 958, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
