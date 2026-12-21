@@ -11,7 +11,7 @@
   /// Lucide's `circle-question-mark` (ISC; THIRD_PARTY_NOTICES.md): Lucide's
   /// `circle-question-mark` (ISC; THIRD_PARTY_NOTICES.md). Lucide's own
   /// geometry (lucide-static 1.60.0), carried flat into the house box: the long
-  /// edge 1024, the house stroke (`iconStrokeWidth`), round caps and joins,
+  /// edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins,
   /// tight to the box (user, 2026-10-26).
   public struct CircleQuestionMarkIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -28,10 +28,8 @@
     public func build() -> DOM.Node {
       svg {
         circle().cx(512).cy(512).r(465.45)
-        path().d(
-          M(376.55, 372.36), A(139.64, 139.64, 0, 0, 1, 647.91, 418.91),
-          C(647.91, 512, 508.28, 558.55, 508.28, 558.55))
-        path().d(M(512, 744.73), L(512.47, 744.73))
+        path().d(M(376.55, 372.36), A(139.64, 139.64, 0, 0, 1, 647.91, 418.91), C(647.91, 512, 508.28, 558.55, 508.28, 558.55))
+        path().d(M(465.69, 744.73), H(558.78))
       }
       .class(stringIsEmpty(`class`) ? "circle-question-mark-icon-view" : "circle-question-mark-icon-view \(`class`)")
       .style { height(iconSize) }
@@ -40,8 +38,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

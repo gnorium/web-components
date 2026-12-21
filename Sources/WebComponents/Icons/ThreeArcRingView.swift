@@ -7,12 +7,11 @@ import HTMLBuilder
 import SVGBuilder
 import WebTypes
 
-/// Three equal rounded arcs around the house ring, split at the three vertices
-/// of an upright equilateral triangle (0°, 120°, 240°)—the negative-space
-/// twin of `ThereforeIconView`, with each visible gap equal to one regular
-/// dot diameter (`2 × iconStrokeWidth`, 186.18 in the 1024 box). Static mark
-/// for pending (and, in red, failed) global arbitration on a `Tribunal`. Its
-/// turning twin is `RotatingThreeArcRingView`.
+/// Three equal sharp arcs around the house ring, centered at 0°, 120°, and
+/// 240° (top arc crowning 12 o'clock) with 50% positive / 50% negative balance
+/// (60° arc, 60° gap, butt caps). Static mark for pending (and, in red, failed)
+/// global arbitration on a `Tribunal`. Its turning twin is
+/// `RotatingThreeArcRingView`.
 public struct ThreeArcRingView: HTMLContent {
   let iconSize: CSS.Length
   let `class`: String
@@ -28,15 +27,14 @@ public struct ThreeArcRingView: HTMLContent {
   /// Outer edge on the 1024 box, matching `DottedRingView` and `RingIconView`.
   static let radius: Double = 512 - iconStrokeWidth / 2
 
-  /// Three clockwise arcs with round caps; each path gap is `3 × iconStrokeWidth`
-  /// (`2 × iconStrokeWidth` visible gap + `2 × iconStrokeWidth / 2` cap extension).
+  /// Three clockwise 60° arcs separated by 60° gaps, with sharp butt caps.
   static let commands: [SVG.Path.Definition.Command] = [
-    M(649.55, 67.33),
-    A(radius, radius, 0, false, true, 965.87, 615.21),
-    M(828.32, 853.46),
-    A(radius, radius, 0, false, true, 195.68, 853.46),
-    M(58.13, 615.21),
-    A(radius, radius, 0, false, true, 374.45, 67.33),
+    M(279.27, 108.9),
+    A(radius, radius, 0, false, true, 744.73, 108.9),
+    M(977.45, 512),
+    A(radius, radius, 0, false, true, 744.73, 915.1),
+    M(279.27, 915.1),
+    A(radius, radius, 0, false, true, 46.55, 512),
   ]
 
   public func build() -> DOM.Node {
@@ -46,7 +44,7 @@ public struct ThreeArcRingView: HTMLContent {
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
-        .strokeLinecap(.round)
+        .strokeLinecap(.butt)
     }
     .class(
       stringIsEmpty(`class`) ? "three-arc-ring-view" : "three-arc-ring-view \(`class`)"

@@ -33,8 +33,7 @@ public struct RotatingRingSectorWithDiscView: HTMLContent {
       // These are siblings: neither the disc nor its ancestor ever rotates.
       circle().cx(512).cy(512).r(256).class("rotating-ring-sector-with-disc-core")
       path()
-        // A third of the ring: from the top, 120° clockwise, on the
-        // ring's radius (its outer edge on the box's).
+        // A third of the ring: 120° clockwise from the top, with butt caps.
         .d(
           M(512, 512 - Self.ringRadius),
           A(Self.ringRadius, Self.ringRadius, 0, false, true, 512 + Self.ringRadius * 0.8660254037844386, 512 + Self.ringRadius / 2))
@@ -42,6 +41,7 @@ public struct RotatingRingSectorWithDiscView: HTMLContent {
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
+        .strokeLinecap(.butt)
     }
     .class(
       stringIsEmpty(`class`)

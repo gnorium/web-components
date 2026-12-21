@@ -10,7 +10,7 @@ import WebTypes
 /// Lucide's `search` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `search` (ISC;
 /// THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26).
 public struct SearchIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -26,8 +26,8 @@ public struct SearchIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(977.45, 977.45), L(753, 753))
-      circle().cx(460.28).cy(460.28).r(413.74)
+      path().d(M(990.5, 990.5), L(762.94, 762.94))
+      circle().cx(466.15).cy(466.15).r(419.49)
     }
     .class(stringIsEmpty(`class`) ? "search-icon-view" : "search-icon-view \(`class`)")
     .style { height(iconSize) }
@@ -36,8 +36,8 @@ public struct SearchIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

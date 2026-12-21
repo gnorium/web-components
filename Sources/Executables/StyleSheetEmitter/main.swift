@@ -24,7 +24,7 @@ struct StyleSheetEmitter {
     _ = ButtonView(icon: IconView(icon: { s in SearchIconView(size: s) }, size: sizeIconSmall), size: .medium, ariaLabel: "search", class: "navbar-search-btn").build()
     _ = SearchBarView(openDialog: true, class: "home", placeholder: "Search", ariaLabel: "Search", searchField: "q", searchEndpoint: "/search/suggest", resultUrlBase: "/search").build()
     _ = TeXView("x", displayMode: true).build()
-    _ = RotatingSectorView().build()
+    _ = RotatingDiscSectorView().build()
     _ = RotatingRingSectorView().build()
     _ = RotatingDottedRingSectorView().build()
     _ = DottedRingView(size: sizeIconSmall).build()

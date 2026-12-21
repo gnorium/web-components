@@ -11,7 +11,7 @@
   /// Lucide's `arrow-up` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `arrow-up`
   /// (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static
   /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-  /// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct ArrowUpIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,8 +27,8 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(46.55, 512), L(512, 46.55), L(977.45, 512))
-        path().d(M(512, 977.45), L(512, 46.55))
+        path().d(M(33.45, 544.9), L(512, 66.36), L(990.55, 544.9))
+        path().d(M(512, 1023.45), L(512, 66.36))
       }
       .class(stringIsEmpty(`class`) ? "arrow-up-icon-view" : "arrow-up-icon-view \(`class`)")
       .style { height(iconSize) }
@@ -37,8 +37,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

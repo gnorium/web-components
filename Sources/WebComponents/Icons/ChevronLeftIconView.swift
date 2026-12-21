@@ -10,7 +10,7 @@ import EmbeddedSwiftUtilities
 /// Lucide's `chevron-left` (ISC; THIRD_PARTY_NOTICES.md): Lucide's
 /// `chevron-left` (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry
 /// (lucide-static 1.60.0), carried flat into the house box: the long edge 1024,
-/// the house stroke (`iconStrokeWidth`), round caps and joins, tight to the box
+/// the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box
 /// (user, 2026-10-26).
 public struct ChevronLeftIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -26,17 +26,17 @@ public struct ChevronLeftIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(512, 977.45), L(46.55, 512), L(512, 46.55))
+      path().d(M(544.35, 990.55), L(65.81, 512), L(544.35, 33.45))
     }
     .class(stringIsEmpty(`class`) ? "chevron-left-icon-view" : "chevron-left-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 558.55, 1024)
+    .viewBox(0, 0, 578, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

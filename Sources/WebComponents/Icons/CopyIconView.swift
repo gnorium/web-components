@@ -26,11 +26,8 @@ public struct CopyIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      rect().x(325.82).y(325.82).width(651.64).height(651.64).rx(93.09)
-      path().d(
-        M(139.64, 698.18), C(88.44, 698.18, 46.55, 656.29, 46.55, 605.09), L(46.55, 139.64),
-        C(46.55, 88.44, 88.44, 46.55, 139.64, 46.55), L(605.09, 46.55),
-        C(656.29, 46.55, 698.18, 88.44, 698.18, 139.64))
+      rect().x(325.82).y(325.82).width(651.64).height(651.64)
+      path().d(M(139.64, 698.18), C(88.44, 698.18, 46.55, 656.29, 46.55, 605.09), L(46.55, 139.64), C(46.55, 88.44, 88.44, 46.55, 139.64, 46.55), L(605.09, 46.55), C(656.29, 46.55, 698.18, 88.44, 698.18, 139.64))
     }
     .class(stringIsEmpty(`class`) ? "copy-icon-view" : "copy-icon-view \(`class`)")
     .style { height(iconSize) }
@@ -39,8 +36,8 @@ public struct CopyIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

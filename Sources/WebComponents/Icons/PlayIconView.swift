@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `play` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `play` (ISC;
 /// THIRD_PARTY_NOTICES.md), to play a replay on (user, 2026-10-21). Lucide's
 /// own geometry (lucide-static 1.60.0), carried flat into the house box: the
-/// long edge 1024, the house stroke (`iconStrokeWidth`), round caps and joins,
+/// long edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins,
 /// tight to the box (user, 2026-10-26). SERVER + CLIENT for PlayIconFactory:
 /// the replay's Pause/Play swaps it.
 public struct PlayIconView: HTMLContent {
@@ -26,20 +26,17 @@ public struct PlayIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(46.55, 150), A(103.43, 103.43, 0, 0, 1, 202.1, 60.64), L(822.51, 422.54),
-        A(103.43, 103.43, 0, 0, 1, 822.67, 601.36), L(202.1, 963.36),
-        A(103.43, 103.43, 0, 0, 1, 46.55, 874), Z())
+      path().d(M(46.55, 150), A(103.43, 103.43, 0, 0, 1, 202.1, 60.64), L(822.51, 422.54), A(103.43, 103.43, 0, 0, 1, 822.67, 601.36), L(202.1, 963.36), A(103.43, 103.43, 0, 0, 1, 46.55, 874), Z())
     }
     .class(stringIsEmpty(`class`) ? "play-icon-view" : "play-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 920.58, 1024)
+    .viewBox(0, 0, 921, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

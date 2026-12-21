@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `info` (ISC; THIRD_PARTY_NOTICES.md): information: a blue or gray
 /// alert, a tooltip's trigger. Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct InfoIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -27,7 +27,7 @@ public struct InfoIconView: HTMLContent {
     svg {
       circle().cx(512).cy(512).r(465.45)
       path().d(M(512, 698.18), L(512, 512))
-      path().d(M(512, 325.82), L(512.47, 325.82))
+      path().d(M(465.69, 325.82), H(558.78))
     }
     .class(stringIsEmpty(`class`) ? "info-icon-view" : "info-icon-view \(`class`)")
     .style { height(iconSize) }
@@ -36,8 +36,8 @@ public struct InfoIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

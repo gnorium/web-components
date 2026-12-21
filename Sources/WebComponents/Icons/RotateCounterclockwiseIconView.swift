@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `rotate-ccw` (ISC; THIRD_PARTY_NOTICES.md): Replay: run a recorded
 /// session again from its start; an action button's verb mark. Lucide's own
 /// geometry (lucide-static 1.60.0), carried flat into the house box: the long
-/// edge 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight
+/// edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight
 /// to the box (user, 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct RotateCounterclockwiseIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -25,9 +25,7 @@ public struct RotateCounterclockwiseIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(46.55, 512), A(465.45, 465.45, 0, 1, 0, 512, 46.55),
-        A(504.24, 504.24, 0, 0, 0, 163.43, 188.25), L(46.55, 305.13))
+      path().d(M(46.55, 512), A(465.45, 465.45, 0, 1, 0, 512, 46.55), A(504.24, 504.24, 0, 0, 0, 163.43, 188.25), L(46.55, 305.13))
       path().d(M(46.55, 46.55), L(46.55, 305.13), L(305.13, 305.13))
     }
     .class(stringIsEmpty(`class`) ? "rotate-counterclockwise-icon-view" : "rotate-counterclockwise-icon-view \(`class`)")
@@ -37,8 +35,8 @@ public struct RotateCounterclockwiseIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

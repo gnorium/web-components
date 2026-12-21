@@ -27,23 +27,19 @@ public struct MarkdownIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(112.37, 46.55), L(911.63, 46.55), A(65.82, 65.82, 0, 0, 1, 977.45, 112.37), L(977.45, 535.51),
-        A(65.82, 65.82, 0, 0, 1, 911.63, 601.33), L(112.37, 601.33),
-        A(65.82, 65.82, 0, 0, 1, 46.55, 535.51), L(46.55, 112.37),
-        A(65.82, 65.82, 0, 0, 1, 112.37, 46.55), Z())
+      path().d(M(112.37, 46.55), L(911.63, 46.55), L(977.45, 46.55), L(977.45, 535.51), L(977.45, 601.33), L(112.37, 601.33), L(46.55, 601.33), L(46.55, 112.37), L(46.55, 46.55), Z())
       path().d(M(211.1, 441.48), L(211.1, 206.4), L(352.15, 349.8), L(493.19, 206.4), L(493.19, 441.48))
       path().d(M(751.78, 206.4), L(751.78, 441.48), M(638.94, 328.64), L(751.78, 441.48), L(864.62, 328.64))
     }
     .class(stringIsEmpty(`class`) ? "markdown-icon-view" : "markdown-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 647.88)
+    .viewBox(0, 0, 1024, 648)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

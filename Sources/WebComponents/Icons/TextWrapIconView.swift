@@ -27,22 +27,20 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(718.87, 615.43), L(563.72, 770.59), L(718.87, 925.74))
-        path().d(
-          M(46.55, 408.57), L(796.44, 408.57), A(51.71, 51.71, 0, 0, 1, 796.44, 770.59),
-          L(563.72, 770.59))
-        path().d(M(46.55, 770.59), L(356.85, 770.59))
-        path().d(M(46.55, 46.55), L(977.45, 46.55))
+        path().d(M(705.79, 643.6), L(543.11, 806.28), L(705.79, 968.96))
+        path().d(M(0.86, 426.7), L(787.12, 426.7), A(54.22, 54.22, 0, 0, 1, 787.12, 806.28), L(543.11, 806.28))
+        path().d(M(0.86, 806.28), L(326.21, 806.28))
+        path().d(M(0.86, 47.12), L(976.91, 47.12))
       }
       .class(stringIsEmpty(`class`) ? "text-wrap-icon-view" : "text-wrap-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 972.28)
+      .viewBox(0, 0, 1024, 1002)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

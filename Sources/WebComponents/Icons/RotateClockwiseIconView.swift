@@ -11,7 +11,7 @@
   /// Lucide's `rotate-cw` (ISC; THIRD_PARTY_NOTICES.md): Circular reload /
   /// rerun mark. Lucide's own geometry (lucide-static 1.60.0), carried flat
   /// into the house box: the long edge 1024, the house stroke
-  /// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct RotateClockwiseIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,9 +27,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(
-          M(977.45, 512), A(465.45, 465.45, 0, 1, 1, 512, 46.55),
-          C(642.33, 46.55, 766.97, 98.26, 860.57, 188.25), L(977.45, 305.13))
+        path().d(M(977.45, 512), A(465.45, 465.45, 0, 1, 1, 512, 46.55), C(642.33, 46.55, 766.97, 98.26, 860.57, 188.25), L(977.45, 305.13))
         path().d(M(977.45, 46.55), L(977.45, 305.13), L(718.87, 305.13))
       }
       .class(stringIsEmpty(`class`) ? "rotate-clockwise-icon-view" : "rotate-clockwise-icon-view \(`class`)")
@@ -39,8 +37,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

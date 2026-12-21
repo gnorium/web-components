@@ -315,11 +315,11 @@ public struct InfoChipView: HTMLContent {
         display(.block)
       }
       // The sector is no view-box icon: a square of the icon's height.
-      descendant(".info-chip-icon > .rotating-sector-view") {
+      descendant(".info-chip-icon > .rotating-disc-sector-view") {
         width(lineHeightSmall22)
         height(lineHeightSmall22)
       }
-      selector("&.info-chip-large .info-chip-icon > .rotating-sector-view") {
+      selector("&.info-chip-large .info-chip-icon > .rotating-disc-sector-view") {
         width(sizeIconMedium)
         height(sizeIconMedium)
       }

@@ -9,7 +9,7 @@
   /// Lucide's `sun` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `sun` (ISC;
   /// THIRD_PARTY_NOTICES.md), for the light color scheme. Lucide's own geometry
   /// (lucide-static 1.60.0), carried flat into the house box: the long edge
-  /// 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight to
+  /// 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to
   /// the box (user, 2026-10-26).
   public struct SunIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -25,15 +25,15 @@
 
     public func build() -> DOM.Node {
       svg {
-        circle().cx(512).cy(512).r(186.18)
-        path().d(M(512, 46.55), L(512, 139.64))
-        path().d(M(512, 884.36), L(512, 977.45))
-        path().d(M(182.92, 182.92), L(248.55, 248.55))
-        path().d(M(775.45, 775.45), L(841.08, 841.08))
-        path().d(M(46.55, 512), L(139.64, 512))
-        path().d(M(884.36, 512), L(977.45, 512))
-        path().d(M(248.55, 775.45), L(182.92, 841.08))
-        path().d(M(841.08, 182.92), L(775.45, 248.55))
+        circle().cx(512).cy(512).r(204.67)
+        path().d(M(512, 0.32), L(512, 102.66))
+        path().d(M(512, 921.34), L(512, 1023.68))
+        path().d(M(150.24, 150.24), L(222.38, 222.38))
+        path().d(M(801.62, 801.62), L(873.76, 873.76))
+        path().d(M(0.32, 512), L(102.66, 512))
+        path().d(M(921.34, 512), L(1023.68, 512))
+        path().d(M(222.38, 801.62), L(150.24, 873.76))
+        path().d(M(873.76, 150.24), L(801.62, 222.38))
       }
       .class(stringIsEmpty(`class`) ? "sun-icon-view" : "sun-icon-view \(`class`)")
       .style { height(iconSize) }
@@ -42,8 +42,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

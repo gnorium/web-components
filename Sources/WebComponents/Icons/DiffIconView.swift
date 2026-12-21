@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `diff` (ISC; THIRD_PARTY_NOTICES.md): a diff: the mark of a
 /// multiline diff's label. Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct DiffIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -25,19 +25,19 @@ public struct DiffIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(408.57, 46.55), L(408.57, 770.59))
-      path().d(M(46.55, 408.57), L(770.59, 408.57))
-      path().d(M(46.55, 977.45), L(770.59, 977.45))
+      path().d(M(379.88, 0.86), L(379.88, 760.01))
+      path().d(M(0.3, 380.44), L(759.46, 380.44))
+      path().d(M(0.3, 976.91), L(759.46, 976.91))
     }
     .class(stringIsEmpty(`class`) ? "diff-icon-view" : "diff-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 817.13, 1024)
+    .viewBox(0, 0, 760, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

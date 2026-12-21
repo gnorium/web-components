@@ -11,7 +11,7 @@
   /// Lucide's `chevron-down` (ISC; THIRD_PARTY_NOTICES.md): Lucide's
   /// `chevron-down` (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry
   /// (lucide-static 1.60.0), carried flat into the house box: the long edge
-  /// 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight to
+  /// 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to
   /// the box (user, 2026-10-26).
   public struct ChevronDownIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,17 +27,17 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(46.55, 46.55), L(512, 512), L(977.45, 46.55))
+        path().d(M(33.45, 32.91), L(512, 511.45), L(990.55, 32.91))
       }
       .class(stringIsEmpty(`class`) ? "chevron-down-icon-view" : "chevron-down-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 558.55)
+      .viewBox(0, 0, 1024, 577)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `x` (ISC; THIRD_PARTY_NOTICES.md): the × of a close or dismiss
 /// control, never a status mark (a failure is `octagon-alert`). Lucide's own
 /// geometry (lucide-static 1.60.0), carried flat into the house box: the long
-/// edge 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight
+/// edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight
 /// to the box (user, 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct XIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -25,8 +25,8 @@ public struct XIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(977.45, 46.55), L(46.55, 977.45))
-      path().d(M(46.55, 46.55), L(977.45, 977.45))
+      path().d(M(990.55, 33.45), L(33.45, 990.55))
+      path().d(M(33.45, 33.45), L(990.55, 990.55))
     }
     .class(stringIsEmpty(`class`) ? "x-icon-view" : "x-icon-view \(`class`)")
     .style { height(iconSize) }
@@ -35,8 +35,8 @@ public struct XIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

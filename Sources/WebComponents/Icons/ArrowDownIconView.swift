@@ -11,7 +11,7 @@
   /// Lucide's `arrow-down` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `arrow-down`
   /// (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static
   /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-  /// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct ArrowDownIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,8 +27,8 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(512, 46.55), L(512, 977.45))
-        path().d(M(977.45, 512), L(512, 977.45), L(46.55, 512))
+        path().d(M(512, 0.53), L(512, 957.62))
+        path().d(M(990.55, 479.07), L(512, 957.62), L(33.45, 479.07))
       }
       .class(stringIsEmpty(`class`) ? "arrow-down-icon-view" : "arrow-down-icon-view \(`class`)")
       .style { height(iconSize) }
@@ -37,8 +37,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

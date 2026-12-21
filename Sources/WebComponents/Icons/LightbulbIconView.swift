@@ -10,7 +10,7 @@ import WebTypes
 /// revision forward for evaluation; an action button's verb mark (user,
 /// 2026-10-30). Lucide's own geometry (lucide-static 1.60.0), carried flat
 /// into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct LightbulbIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -26,23 +26,19 @@ public struct LightbulbIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(465.45, 605.09), C(474.76, 558.55, 498.04, 525.96, 535.27, 488.73),
-        C(581.82, 446.84, 605.09, 386.33, 605.09, 325.82), A(279.27, 279.27, 0, 0, 0, 46.55, 325.82),
-        C(46.55, 372.36, 55.85, 428.22, 116.36, 488.73),
-        C(148.95, 521.31, 176.87, 558.55, 186.18, 605.09))
+      path().d(M(465.45, 605.09), C(474.76, 558.55, 498.04, 525.96, 535.27, 488.73), C(581.82, 446.84, 605.09, 386.33, 605.09, 325.82), A(279.27, 279.27, 0, 0, 0, 46.55, 325.82), C(46.55, 372.36, 55.85, 428.22, 116.36, 488.73), C(148.95, 521.31, 176.87, 558.55, 186.18, 605.09))
       path().d(M(186.18, 791.27), L(465.45, 791.27))
       path().d(M(232.73, 977.45), L(418.91, 977.45))
     }
     .class(stringIsEmpty(`class`) ? "lightbulb-icon-view" : "lightbulb-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 651.64, 1024)
+    .viewBox(0, 0, 652, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

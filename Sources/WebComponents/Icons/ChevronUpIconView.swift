@@ -27,17 +27,17 @@ public struct ChevronUpIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(977.45, 512), L(512, 46.55), L(46.55, 512))
+      path().d(M(990.55, 544.35), L(512, 65.81), L(33.45, 544.35))
     }
     .class(stringIsEmpty(`class`) ? "chevron-up-icon-view" : "chevron-up-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 558.55)
+    .viewBox(0, 0, 1024, 578)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

@@ -46,8 +46,8 @@ public struct IntegralIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(stroke)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

@@ -10,7 +10,7 @@ import WebTypes
 /// revision put to the thread, the bubble Revise wears with its arrow out
 /// (user, 2026-11-13). Lucide's own geometry (lucide-static 1.60.0), carried
 /// flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct MessageSquareShareIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -26,23 +26,19 @@ public struct MessageSquareShareIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(512, 46.55), L(139.64, 46.55), A(93.09, 93.09, 0, 0, 0, 46.55, 139.64), L(46.55, 897.68),
-        A(33.05, 33.05, 0, 0, 0, 102.96, 921.04), L(205.45, 818.55),
-        A(93.09, 93.09, 0, 0, 1, 271.27, 791.27), L(884.36, 791.27),
-        A(93.09, 93.09, 0, 0, 0, 977.45, 698.18), L(977.45, 512))
-      path().d(M(698.18, 46.55), L(977.45, 46.55), L(977.45, 325.82))
-      path().d(M(698.18, 325.82), L(977.45, 46.55))
+      path().d(M(479.59, 47.38), L(133.62, 47.38), L(47.13, 47.38), L(47.13, 838.19), L(47.17, 912.22), L(194.77, 764.67), L(220.1, 739.33), L(825.57, 739.32), L(912.06, 739.32), L(912.06, 479.84))
+      path().d(M(652.58, 47.38), L(912.06, 47.38), L(912.06, 306.86))
+      path().d(M(652.58, 306.86), L(912.06, 47.38))
     }
     .class(stringIsEmpty(`class`) ? "message-square-share-icon-view" : "message-square-share-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 977.26)
+    .viewBox(0, 0, 959, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

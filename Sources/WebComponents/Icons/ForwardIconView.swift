@@ -11,7 +11,7 @@
   /// Lucide's `forward` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `forward` (ISC;
   /// THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static 1.60.0),
   /// carried flat into the house box: the long edge 1024, the house stroke
-  /// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct ForwardIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,20 +27,18 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(686.55, 628.36), L(977.45, 337.45), L(686.55, 46.55))
-        path().d(
-          M(46.55, 686.55), L(46.55, 570.18), A(232.73, 232.73, 0, 0, 1, 279.27, 337.45),
-          L(977.45, 337.45))
+        path().d(M(673.02, 602.93), L(957.68, 318.26), L(673.02, 33.6))
+        path().d(M(46.75, 659.87), L(46.75, 546), A(227.74, 227.74, 0, 0, 1, 274.48, 318.26), L(957.68, 318.26))
       }
       .class(stringIsEmpty(`class`) ? "forward-icon-view" : "forward-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 733.09)
+      .viewBox(0, 0, 1024, 660)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

@@ -8,7 +8,7 @@ import SVGBuilder
 import WebTypes
 
 /// Turning twin of `ThreeArcRingView`: running global arbitration on a
-/// `Tribunal`. Drawn on the exact same circle and upright ∴ splits.
+/// `Tribunal`. Drawn on the exact same circle and 0°/120°/240° 60°/60° arcs.
 public struct RotatingThreeArcRingView: HTMLContent {
   let size: CSS.Length
   let ariaHidden: Bool
@@ -35,7 +35,7 @@ public struct RotatingThreeArcRingView: HTMLContent {
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
-        .strokeLinecap(.round)
+        .strokeLinecap(.butt)
     }
     .class(
       stringIsEmpty(`class`)

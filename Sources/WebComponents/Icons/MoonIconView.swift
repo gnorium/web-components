@@ -26,10 +26,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(
-          M(977.42, 536.78), A(465.77, 465.77, 0, 1, 1, 487.16, 46.58),
-          C(508.12, 45.44, 519.09, 70.39, 507.97, 88.14), A(310.52, 310.52, 0, 0, 0, 935.86, 516.03),
-          C(953.66, 504.91, 978.56, 515.82, 977.42, 536.78))
+        path().d(M(977.42, 536.78), A(465.77, 465.77, 0, 1, 1, 487.16, 46.58), C(508.12, 45.44, 519.09, 70.39, 507.97, 88.14), A(310.52, 310.52, 0, 0, 0, 935.86, 516.03), C(953.66, 504.91, 978.56, 515.82, 977.42, 536.78))
       }
       .class(stringIsEmpty(`class`) ? "moon-icon-view" : "moon-icon-view \(`class`)")
       .style { height(iconSize) }
@@ -38,8 +35,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

@@ -10,7 +10,7 @@ import WebTypes
 /// Lucide's `delete` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `delete` (ISC;
 /// THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26).
 public struct DeleteIconView: HTMLContent {
   let `class`: String
@@ -26,24 +26,19 @@ public struct DeleteIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(418.91, 46.55), A(93.09, 93.09, 0, 0, 0, 356.35, 70.7), L(61.81, 337.87),
-        A(46.55, 46.55, 0, 0, 0, 61.81, 406.81), L(356.35, 674.03),
-        A(93.09, 93.09, 0, 0, 0, 418.91, 698.18), L(884.36, 698.18),
-        A(93.09, 93.09, 0, 0, 0, 977.45, 605.09), L(977.45, 139.64),
-        A(93.09, 93.09, 0, 0, 0, 884.36, 46.55), Z())
-      path().d(M(512, 232.73), L(791.27, 512))
-      path().d(M(791.27, 232.73), L(512, 512))
+      path().d(M(445.28, 47.23), L(411.08, 47.23), L(105.38, 324.52), L(69.23, 357.33), L(385.74, 644.5), L(411.08, 667.48), L(888.32, 667.48), L(976.93, 667.48), L(976.93, 135.84), L(976.93, 47.23), Z())
+      path().d(M(533.89, 224.45), L(799.72, 490.27))
+      path().d(M(799.72, 224.45), L(533.89, 490.27))
     }
     .class(stringIsEmpty(`class`) ? "delete-icon-view" : "delete-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 744.73)
+    .viewBox(0, 0, 1024, 714)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

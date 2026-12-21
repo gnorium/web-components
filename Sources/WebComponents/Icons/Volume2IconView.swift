@@ -11,7 +11,7 @@
   /// Lucide's `volume-2` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `volume-2`
   /// (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static
   /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-  /// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct Volume2IconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,25 +27,19 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(
-          M(465.45, 79.31), A(32.81, 32.81, 0, 0, 0, 409.46, 56.13), L(251.95, 213.6),
-          A(65.16, 65.16, 0, 0, 1, 205.54, 232.82), L(93.09, 232.82),
-          A(46.55, 46.55, 0, 0, 0, 46.55, 279.36), L(46.55, 558.64),
-          A(46.55, 46.55, 0, 0, 0, 93.09, 605.18), L(205.54, 605.18),
-          A(65.16, 65.16, 0, 0, 1, 251.95, 624.4), L(409.41, 781.91),
-          A(32.81, 32.81, 0, 0, 0, 465.45, 758.69), Z())
+        path().d(M(465.45, 79.31), A(32.81, 32.81, 0, 0, 0, 409.46, 56.13), L(251.95, 213.6), A(65.16, 65.16, 0, 0, 1, 205.54, 232.82), L(93.09, 232.82), A(46.55, 46.55, 0, 0, 0, 46.55, 279.36), L(46.55, 558.64), A(46.55, 46.55, 0, 0, 0, 93.09, 605.18), L(205.54, 605.18), A(65.16, 65.16, 0, 0, 1, 251.95, 624.4), L(409.41, 781.91), A(32.81, 32.81, 0, 0, 0, 465.45, 758.69), Z())
         path().d(M(698.18, 279.36), A(232.73, 232.73, 0, 0, 1, 698.18, 558.64))
         path().d(M(854.76, 715.21), A(418.91, 418.91, 0, 0, 0, 854.76, 122.79))
       }
       .class(stringIsEmpty(`class`) ? "volume-2-icon-view" : "volume-2-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 838.09)
+      .viewBox(0, 0, 1024, 839)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

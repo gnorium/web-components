@@ -11,7 +11,7 @@
   /// Lucide's `settings` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `settings`
   /// (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static
   /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-  /// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct SettingsIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,25 +27,18 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(
-          M(355.57, 145.33), A(109.11, 109.11, 0, 0, 1, 572.82, 145.33),
-          A(109.11, 109.11, 0, 0, 0, 727.58, 234.63), A(109.11, 109.11, 0, 0, 1, 836.22, 422.68),
-          A(109.11, 109.11, 0, 0, 0, 836.22, 601.32), A(109.11, 109.11, 0, 0, 1, 727.58, 789.37),
-          A(109.11, 109.11, 0, 0, 0, 572.82, 878.67), A(109.11, 109.11, 0, 0, 1, 355.57, 878.67),
-          A(109.11, 109.11, 0, 0, 0, 200.76, 789.37), A(109.11, 109.11, 0, 0, 1, 92.12, 601.32),
-          A(109.11, 109.11, 0, 0, 0, 92.12, 422.68), A(109.11, 109.11, 0, 0, 1, 200.72, 234.63),
-          A(109.11, 109.11, 0, 0, 0, 355.48, 145.33))
-        circle().cx(464.17).cy(512.02).r(139.89)
+        path().d(M(355.58, 145.36), A(109.1, 109.1, 0, 0, 1, 572.81, 145.36), A(109.1, 109.1, 0, 0, 0, 727.56, 234.65), A(109.1, 109.1, 0, 0, 1, 836.19, 422.69), A(109.1, 109.1, 0, 0, 0, 836.19, 601.31), A(109.1, 109.1, 0, 0, 1, 727.56, 789.35), A(109.1, 109.1, 0, 0, 0, 572.81, 878.64), A(109.1, 109.1, 0, 0, 1, 355.58, 878.64), A(109.1, 109.1, 0, 0, 0, 200.78, 789.35), A(109.1, 109.1, 0, 0, 1, 92.15, 601.31), A(109.1, 109.1, 0, 0, 0, 92.15, 422.69), A(109.1, 109.1, 0, 0, 1, 200.74, 234.65), A(109.1, 109.1, 0, 0, 0, 355.49, 145.36))
+        circle().cx(464.17).cy(512.02).r(139.88)
       }
       .class(stringIsEmpty(`class`) ? "settings-icon-view" : "settings-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 928.34, 1024)
+      .viewBox(0, 0, 929, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

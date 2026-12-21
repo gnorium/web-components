@@ -8,7 +8,7 @@ import WebTypes
 
 /// Lucide Lab's `floppy-disk-2` (ISC; THIRD_PARTY_NOTICES.md): Save: keep what
 /// was entered; an action button's verb mark. Carried flat into the house box
-/// (1024 long edge, `93.09` stroke, round caps and joins, tight to the box).
+/// (1024 long edge, `93.09` stroke, butt caps and miter joins, tight to the box).
 /// SERVER + CLIENT: client code renders it too.
 public struct FloppyDisk2IconView: HTMLContent {
   let iconSize: CSS.Length
@@ -24,10 +24,7 @@ public struct FloppyDisk2IconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(149.98, 977.45), A(103.43, 103.43, 0, 0, 1, 46.55, 874.02), L(46.55, 149.98),
-        A(103.43, 103.43, 0, 0, 1, 149.98, 46.55), L(718.87, 46.55), L(977.45, 305.13),
-        L(977.45, 874.02), A(103.43, 103.43, 0, 0, 1, 874.02, 977.45), Z())
+      path().d(M(149.98, 977.45), L(46.55, 977.45), L(46.55, 149.98), L(46.55, 46.55), L(718.87, 46.55), L(977.45, 305.13), L(977.45, 874.02), L(977.45, 977.45), Z())
       rect().x(253.41).y(46.55).width(362.02).height(258.59)
       circle().cx(512).cy(615.43).r(103.43)
     }
@@ -38,8 +35,8 @@ public struct FloppyDisk2IconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

@@ -8,7 +8,7 @@ import SVGBuilder
 import WebTypes
 
 /// A sweeping 120° disc sector, representing explication in progress.
-public struct RotatingSectorView: HTMLContent {
+public struct RotatingDiscSectorView: HTMLContent {
   let size: CSS.Length
   let showLabel: Bool
   let ariaHidden: Bool
@@ -35,13 +35,13 @@ public struct RotatingSectorView: HTMLContent {
   public func build() -> DOM.Node {
     let labeled = showLabel && !content.isEmpty
     let rootClass =
-      stringIsEmpty(`class`) ? "rotating-sector-view" : "rotating-sector-view \(`class`)"
+      stringIsEmpty(`class`) ? "rotating-disc-sector-view" : "rotating-disc-sector-view \(`class`)"
     let sector = svg {
       path()
         .d(M(512, 512), L(512, 0), A(512, 512, 0, false, true, 955.405, 768), Z())
-        .class("rotating-sector-shape")
+        .class("rotating-disc-sector-shape")
     }
-    .class(labeled ? "rotating-sector-mark" : rootClass)
+    .class(labeled ? "rotating-disc-sector-mark" : rootClass)
     .viewBox(0, 0, 1024, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.currentColor)
@@ -51,7 +51,7 @@ public struct RotatingSectorView: HTMLContent {
     if labeled {
       return div {
         sector.ariaHidden(true)
-        span { content }.class("rotating-sector-label")
+        span { content }.class("rotating-disc-sector-label")
       }
       .class(rootClass)
       .role("progressbar")
@@ -75,23 +75,23 @@ public struct RotatingSectorView: HTMLContent {
       // Progress is always blue (user, 2026-10-11); a label stays subtle.
       color(colorBlue)
     }
-    descendant(".rotating-sector-mark") { display(.block); flexShrink(0) }
-    descendant(".rotating-sector-label") {
+    descendant(".rotating-disc-sector-mark") { display(.block); flexShrink(0) }
+    descendant(".rotating-disc-sector-label") {
       fontFamily(typographyFontSans)
       fontSize(fontSizeMedium16)
       fontWeight(fontWeightNormal)
       lineHeight(lineHeightSmall22)
       color(colorSubtle)
     }
-    descendant(".rotating-sector-shape") {
+    descendant(".rotating-disc-sector-shape") {
       transformOrigin(perc(50), perc(50))
-      animation("rotating-sector-spin", animationDurationFast, animationTimingFunctionBase, .infinite)
+      animation("rotating-disc-sector-spin", animationDurationFast, animationTimingFunctionBase, .infinite)
       media(prefersReducedMotion(.reduce)) { animation("none") }
     }
     // Held while a replay is paused or scrubbed (user, 2026-10-21): the
     // replayed session's marks stand still with it.
-    selector("[data-replay-paused='true'] & .rotating-sector-shape") { animationPlayState(.paused) }
-    keyframes("rotating-sector-spin") {
+    selector("[data-replay-paused='true'] & .rotating-disc-sector-shape") { animationPlayState(.paused) }
+    keyframes("rotating-disc-sector-spin") {
       from { transform(rotate(deg(0))) }
       to { transform(rotate(deg(360))) }
     }
@@ -101,14 +101,14 @@ public struct RotatingSectorView: HTMLContent {
 #if CLIENT
   import WebAPIs
 
-  public enum RotatingSectorFactory {
+  public enum RotatingDiscSectorFactory {
     public static func createElement(
       size: CSS.Length = sizeIconSmall,
       ariaHidden: Bool = true,
       class: String = ""
     ) -> DOM.Element {
-      StyleSheetLoader.ensure("rotating-sector-view")
-      return renderDetachedElement(RotatingSectorView(
+      StyleSheetLoader.ensure("rotating-disc-sector-view")
+      return renderDetachedElement(RotatingDiscSectorView(
         size: size, ariaHidden: ariaHidden, class: `class`
       ).render(), in: .span)
     }

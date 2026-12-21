@@ -9,7 +9,7 @@ import WebTypes
 /// Lucide's `undo-2` (ISC; THIRD_PARTY_NOTICES.md): Revert: undo an accepted
 /// revision; an action button's verb mark. Lucide's own geometry (lucide-static
 /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-/// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). SERVER + CLIENT: client code renders it too.
 public struct Undo2IconView: HTMLContent {
   let iconSize: CSS.Length
@@ -25,20 +25,18 @@ public struct Undo2IconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(337.45, 628.36), L(46.55, 337.45), L(337.45, 46.55))
-      path().d(
-        M(46.55, 337.45), L(657.45, 337.45), A(320, 320, 0, 0, 1, 977.45, 657.45),
-        A(320, 320, 0, 0, 1, 657.45, 977.45), L(453.82, 977.45))
+      path().d(M(350.98, 602.32), L(66.32, 317.65), L(350.98, 32.99))
+      path().d(M(66.32, 317.65), L(664.11, 317.65), A(313.13, 313.13, 0, 0, 1, 977.25, 630.78), A(313.13, 313.13, 0, 0, 1, 664.11, 943.92), L(464.85, 943.92))
     }
     .class(stringIsEmpty(`class`) ? "undo-2-icon-view" : "undo-2-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 1024, 1024)
+    .viewBox(0, 0, 1024, 991)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

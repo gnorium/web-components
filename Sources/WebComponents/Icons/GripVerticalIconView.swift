@@ -11,7 +11,7 @@
   /// Lucide's `grip-vertical` (ISC; THIRD_PARTY_NOTICES.md): Lucide's
   /// `grip-vertical` (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry
   /// (lucide-static 1.60.0), carried flat into the house box: the long edge
-  /// 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight to
+  /// 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to
   /// the box (user, 2026-10-26).
   public struct GripVerticalIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -36,13 +36,13 @@
       }
       .class(stringIsEmpty(`class`) ? "grip-vertical-icon-view" : "grip-vertical-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 558.55, 1024)
+      .viewBox(0, 0, 559, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

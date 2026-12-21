@@ -11,7 +11,7 @@
   /// Lucide's `check-check` (ISC; THIRD_PARTY_NOTICES.md): Lucide's
   /// `check-check` (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry
   /// (lucide-static 1.60.0), carried flat into the house box: the long edge
-  /// 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight to
+  /// 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to
   /// the box (user, 2026-10-26).
   public struct CheckCheckIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,18 +27,18 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(791.27, 46.55), L(279.27, 558.55), L(46.55, 325.82))
-        path().d(M(977.45, 232.73), L(628.36, 581.82), L(558.55, 512))
+        path().d(M(799.13, 32.83), L(272.72, 559.24), L(33.45, 319.96))
+        path().d(M(990.55, 224.25), L(631.63, 583.16), L(559.86, 511.38))
       }
       .class(stringIsEmpty(`class`) ? "check-check-icon-view" : "check-check-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 628.36)
+      .viewBox(0, 0, 1024, 649)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

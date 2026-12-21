@@ -25,23 +25,18 @@ public struct BookmarkCheckIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(667.16, 46.55), A(103.44, 103.44, 0, 0, 1, 770.6, 149.98), L(770.6, 925.75),
-        A(51.72, 51.72, 0, 0, 1, 693.23, 970.64), L(459.88, 837.32),
-        A(103.44, 103.44, 0, 0, 0, 357.27, 837.32), L(123.92, 970.64),
-        A(51.72, 51.72, 0, 0, 1, 46.55, 925.75), L(46.55, 149.98),
-        A(103.44, 103.44, 0, 0, 1, 149.98, 46.55), Z())
-      path().d(M(253.42, 408.57), L(356.85, 512.01), L(563.73, 305.14))
+      path().d(M(621.62, 47.45), L(717.33, 47.45), L(717.34, 861.02), L(717.3, 943.43), L(429.81, 779.19), L(382.33, 752.07), L(118.93, 902.56), L(47.38, 943.43), L(47.34, 143.16), L(47.35, 47.46), Z())
+      path().d(M(238.77, 382.44), L(334.48, 478.16), L(525.91, 286.73))
     }
     .class(stringIsEmpty(`class`) ? "bookmark-check-icon-view" : "bookmark-check-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 817.14, 1024)
+    .viewBox(0, 0, 764, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

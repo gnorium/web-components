@@ -33,18 +33,18 @@ public struct RotatingDottedRingSectorView: HTMLContent {
     let radius = DottedRingView.radius
     svg {
       path()
-        // A third of the ring: from the top, 120° clockwise. Its length is
-        // four steps, so the 5 dots fall on both ends and between.
+        // Five full square dashes centered at 0°, 30°, 60°, 90°, 120°: path
+        // starts half a dash before 0° and ends half a dash past 120° so no
+        // square is clipped in half under butt caps.
         .d(
-          M(512, 512 - radius),
-          A(radius, radius, 0, false, true, 512 + radius * 0.8660254037844386, 512 + radius / 2))
+          M(465.53, 48.87),
+          A(radius, radius, 0, false, true, 889.85, 783.81))
         .class("rotating-dotted-ring-sector-shape")
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
-        .strokeLinecap(.round)
+        .strokeLinecap(.butt)
         .strokeDasharray(DottedRingView.dash, DottedRingView.step - DottedRingView.dash)
-        .strokeDashoffset(DottedRingView.dashoffset)
     }
     .class(
       stringIsEmpty(`class`)

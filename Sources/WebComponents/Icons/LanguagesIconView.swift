@@ -11,7 +11,7 @@
   /// Lucide's `languages` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `languages`
   /// (ISC; THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static
   /// 1.60.0), carried flat into the house box: the long edge 1024, the house
-  /// stroke (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+  /// stroke (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
   /// 2026-10-26).
   public struct LanguagesIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -27,22 +27,22 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(186.18, 325.82), L(465.45, 605.09))
-        path().d(M(139.64, 605.09), L(418.91, 325.82), L(512, 186.18))
-        path().d(M(46.55, 186.18), L(605.09, 186.18))
-        path().d(M(279.27, 46.55), L(325.82, 46.55))
-        path().d(M(977.45, 977.45), L(744.73, 512), L(512, 977.45))
-        path().d(M(605.09, 791.27), L(884.36, 791.27))
+        path().d(M(143.99, 333.63), L(430.81, 620.44))
+        path().d(M(96.2, 620.44), L(383.01, 333.63), L(478.62, 190.21))
+        path().d(M(0.59, 190.21), L(574.23, 190.21))
+        path().d(M(239.6, 46.81), L(287.41, 46.81))
+        path().d(M(956.65, 1002.87), L(717.64, 524.84), L(478.62, 1002.87))
+        path().d(M(574.23, 811.66), L(861.04, 811.66))
       }
       .class(stringIsEmpty(`class`) ? "languages-icon-view" : "languages-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 1024, 1024)
+      .viewBox(0, 0, 999, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

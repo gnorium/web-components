@@ -10,7 +10,7 @@ import WebTypes
 /// Lucide's `plus` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `plus` (ISC;
 /// THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26). Available on SERVER + CLIENT (the client builds form rows and
 /// filter rows with it).
 public struct PlusIconView: HTMLContent {
@@ -27,8 +27,8 @@ public struct PlusIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(46.55, 512), L(977.45, 512))
-      path().d(M(512, 46.55), L(512, 977.45))
+      path().d(M(0.32, 512), L(1023.68, 512))
+      path().d(M(512, 0.32), L(512, 1023.68))
     }
     .class(stringIsEmpty(`class`) ? "plus-icon-view" : "plus-icon-view \(`class`)")
     .style { height(iconSize) }
@@ -37,8 +37,8 @@ public struct PlusIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

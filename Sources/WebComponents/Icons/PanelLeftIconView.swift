@@ -21,7 +21,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        rect().x(46.55).y(46.55).width(930.91).height(930.91).rx(103.43)
+        rect().x(46.55).y(46.55).width(930.91).height(930.91)
         path().d(M(356.85, 46.55), L(356.85, 977.45))
       }
       .class(stringIsEmpty(`class`) ? "panel-left-icon-view" : "panel-left-icon-view \(`class`)")
@@ -31,8 +31,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

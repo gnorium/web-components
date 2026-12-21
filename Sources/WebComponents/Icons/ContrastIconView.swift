@@ -10,7 +10,7 @@
   /// half, outlined for less contrast. Lucide has the one form, so `filled`
   /// makes the pair's other: the half solid, for more contrast. Lucide's own
   /// geometry (lucide-static 1.60.0), carried flat into the house box: the long
-  /// edge 1024, the house stroke (`iconStrokeWidth`), round caps and joins,
+  /// edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins,
   /// tight to the box (user, 2026-10-26).
   public struct ContrastIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -39,8 +39,8 @@
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

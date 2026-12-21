@@ -32,9 +32,9 @@ public struct DottedRingView: HTMLContent {
   static let radius: Double = 512 - iconStrokeWidth / 2
   /// A twelfth of the circumference: the step between two dots.
   static let step: Double = 2 * 3.141592653589793 * radius / 12
-  /// A dash's length, `0.01` of the grid's units: a point the round cap
-  /// swells to a dot.
-  static let dash: Double = 0.01 * unit
+  /// A dash's length equal to the stroke width: under butt caps each dash
+  /// renders as a crisp square mark every twelfth of the circumference.
+  static let dash: Double = iconStrokeWidth
 
   /// `stroke-dashoffset`: half a dash, so that a dot falling on the path's
   /// very end is drawn, not cut off.
@@ -52,7 +52,7 @@ public struct DottedRingView: HTMLContent {
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
-        .strokeLinecap(.round)
+        .strokeLinecap(.butt)
         .strokeDasharray(Self.dash, Self.step - Self.dash)
         .strokeDashoffset(Self.dashoffset)
     }

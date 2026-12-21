@@ -12,7 +12,7 @@ import WebTypes
 /// Lucide's `clock` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `clock` (ISC;
 /// THIRD_PARTY_NOTICES.md). Lucide's own geometry (lucide-static 1.60.0),
 /// carried flat into the house box: the long edge 1024, the house stroke
-/// (`iconStrokeWidth`), round caps and joins, tight to the box (user,
+/// (`iconStrokeWidth`), butt caps and miter joins, tight to the box (user,
 /// 2026-10-26).
 public struct ClockIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -38,8 +38,8 @@ public struct ClockIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }

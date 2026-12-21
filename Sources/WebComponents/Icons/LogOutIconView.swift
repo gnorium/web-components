@@ -9,7 +9,7 @@
   /// Lucide's `log-out` (ISC; THIRD_PARTY_NOTICES.md): Lucide's `log-out` (ISC;
   /// THIRD_PARTY_NOTICES.md), for signing out. Lucide's own geometry
   /// (lucide-static 1.60.0), carried flat into the house box: the long edge
-  /// 1024, the house stroke (`iconStrokeWidth`), round caps and joins, tight to
+  /// 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins, tight to
   /// the box (user, 2026-10-26).
   public struct LogOutIconView: HTMLContent {
     let iconSize: CSS.Length
@@ -25,21 +25,19 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(718.87, 770.59), L(977.45, 512), L(718.87, 253.41))
-        path().d(M(977.45, 512), L(356.85, 512))
-        path().d(
-          M(356.85, 977.45), L(149.98, 977.45), A(103.43, 103.43, 0, 0, 1, 46.55, 874.02),
-          L(46.55, 149.98), A(103.43, 103.43, 0, 0, 1, 149.98, 46.55), L(356.85, 46.55))
+        path().d(M(705.34, 755.99), L(958.65, 502.67), L(705.34, 249.36))
+        path().d(M(958.65, 502.67), L(350.71, 502.67))
+        path().d(M(350.71, 958.63), L(148.06, 958.63), L(46.74, 958.63), L(46.74, 148.04), L(46.74, 46.72), L(350.71, 46.72))
       }
       .class(stringIsEmpty(`class`) ? "log-out-icon-view" : "log-out-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 1024, 1024)
+      .viewBox(0, 0, 1024, 1006)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

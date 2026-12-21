@@ -25,19 +25,19 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(791.27, 605.09), L(977.45, 418.91), L(791.27, 232.73))
-        path().d(M(232.73, 232.73), L(46.55, 418.91), L(232.73, 605.09))
-        path().d(M(628.36, 46.55), L(395.64, 791.27))
+        path().d(M(779.51, 549.7), L(957.85, 371.36), L(779.51, 193.02))
+        path().d(M(244.49, 193.02), L(66.15, 371.36), L(244.49, 549.7))
+        path().d(M(623.46, 14.68), L(400.54, 728.04))
       }
       .class(stringIsEmpty(`class`) ? "code-xml-icon-view" : "code-xml-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 837.82)
+      .viewBox(0, 0, 1024, 742)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
       .strokeWidth(93.09)
-      .strokeLinecap(.round)
-      .strokeLinejoin(.round)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
       .ariaHidden(true)
       .build()
     }

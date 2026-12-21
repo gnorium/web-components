@@ -25,9 +25,7 @@ public struct HistoryIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(
-        M(46.55, 512), A(465.45, 465.45, 0, 1, 0, 512, 46.55),
-        A(504.24, 504.24, 0, 0, 0, 163.43, 188.25), L(46.55, 305.13))
+      path().d(M(46.55, 512), A(465.45, 465.45, 0, 1, 0, 512, 46.55), A(504.24, 504.24, 0, 0, 0, 163.43, 188.25), L(46.55, 305.13))
       path().d(M(46.55, 46.55), L(46.55, 305.13), L(305.13, 305.13))
       path().d(M(512, 253.41), L(512, 512), L(718.87, 615.43))
     }
@@ -38,8 +36,8 @@ public struct HistoryIconView: HTMLContent {
     .fill(.none)
     .stroke(.currentColor)
     .strokeWidth(93.09)
-    .strokeLinecap(.round)
-    .strokeLinejoin(.round)
+    .strokeLinecap(.butt)
+    .strokeLinejoin(.miter)
     .ariaHidden(true)
     .build()
   }
