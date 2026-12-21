@@ -9,7 +9,7 @@ import WebTypes
 
 /// Turning twin of `ThreeArcRingView`: neutral global loading spinner and
 /// running global arbitration on a `Tribunal`. Drawn on the exact same circle
-/// and 0°/120°/240° 60°/60° arcs.
+/// and 0°/120°/240° 40°/80° arcs.
 public struct RotatingThreeArcRingView: HTMLContent {
   let size: CSS.Length
   let ariaHidden: Bool
