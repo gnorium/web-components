@@ -53,6 +53,7 @@ public struct InfoChipView: HTMLContent {
     case ring
     case disc
     case ringedDisc
+    case eye
     case check
     case cross
     case warning
@@ -167,6 +168,8 @@ public struct InfoChipView: HTMLContent {
               DiscIconView(size: iconLength)
             case .ringedDisc:
               RingedDiscIconView(size: iconLength)
+            case .eye:
+              EyeIconView(size: iconLength)
             case .check:
               CheckIconView(size: iconLength)
             case .cross:
