@@ -27,8 +27,8 @@ public struct PlusIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M46.55 512L977.45 512")
-      path().d("M512 46.55L512 977.45")
+      path().d(M(46.55, 512), L(977.45, 512))
+      path().d(M(512, 46.55), L(512, 977.45))
     }
     .class(stringIsEmpty(`class`) ? "plus-icon-view" : "plus-icon-view \(`class`)")
     .style { height(iconSize) }

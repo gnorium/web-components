@@ -28,10 +28,10 @@ public struct LayoutListIconView: HTMLContent {
     svg {
       rect().x(46.55).y(46.55).width(362.02).height(362.02).rx(51.72)
       rect().x(46.55).y(615.43).width(362.02).height(362.02).rx(51.72)
-      path().d("M615.43 98.26L977.45 98.26")
-      path().d("M615.43 356.85L977.45 356.85")
-      path().d("M615.43 667.15L977.45 667.15")
-      path().d("M615.43 925.74L977.45 925.74")
+      path().d(M(615.43, 98.26), L(977.45, 98.26))
+      path().d(M(615.43, 356.85), L(977.45, 356.85))
+      path().d(M(615.43, 667.15), L(977.45, 667.15))
+      path().d(M(615.43, 925.74), L(977.45, 925.74))
     }
     .class(stringIsEmpty(`class`) ? "layout-list-icon-view" : "layout-list-icon-view \(`class`)")
     .style { height(iconSize) }

@@ -19,14 +19,12 @@ public struct TimeInputPartView: HTMLContent {
   /// "Start time of the range."
   let tooltip: String?
   let time: TimeOfDay?
-  let showsSeconds: Bool
 
-  public init(part: String, caption: String, tooltip: String?, time: TimeOfDay?, showsSeconds: Bool = false) {
+  public init(part: String, caption: String, tooltip: String?, time: TimeOfDay?) {
     self.part = part
     self.caption = caption
     self.tooltip = tooltip
     self.time = time
-    self.showsSeconds = showsSeconds
   }
 
   public func build() -> DOM.Node {
@@ -46,14 +44,6 @@ public struct TimeInputPartView: HTMLContent {
         column(
           unit: "minute", label: "\(prefix)minutes", values: Array(0..<60), selected: time?.minute,
           text: { TimeOfDay.twoDigits($0) })
-        if showsSeconds {
-          span { ":" }
-            .class("time-input-separator")
-            .ariaHidden(true)
-          column(
-            unit: "second", label: "\(prefix)seconds", values: Array(0..<60), selected: time?.second,
-            text: { TimeOfDay.twoDigits($0) })
-        }
         column(
           unit: "period", label: "\(prefix)AM or PM", values: [0, 1], selected: time.map { $0.isPM ? 1 : 0 },
           text: { $0 == 1 ? "PM" : "AM" })
@@ -73,7 +63,7 @@ public struct TimeInputPartView: HTMLContent {
       descendant(".time-input-columns") {
         display(.flex)
         alignItems(.flexStart)
-        gap(spacing4)
+        gap(spacing8)
       }
       descendant(".time-input-separator") {
         alignSelf(.center)
@@ -81,14 +71,19 @@ public struct TimeInputPartView: HTMLContent {
         color(colorSubtle)
       }
       // Five rows show at once; the rest scroll, each a large control's 48
-      // (40 on a phone).
+      // (40 on a phone). Thin thumb on a transparent track so the scrollbar
+      // never crowds the colon separators.
       descendant(".time-input-column") {
         flex(1)
         minWidth(0)
         maxHeight(calc("\(ButtonView.ButtonSize.large.minSize.value) * 5"))
         overflowY(.auto)
+        scrollbarWidth(.thin)
+        scrollbarColor(colorSubtle, backgroundColorTransparent)
+        paddingInlineEnd(spacing4)
         margin(0)
-        padding(0)
+        paddingBlock(0)
+        paddingInlineStart(0)
         listStyle(.none)
         outline(.none)
       }

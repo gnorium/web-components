@@ -1402,8 +1402,8 @@ public enum TEISentenceSelection {
                 svg {
                   use().href("\(graphic)#\(TEIDrawing.fragment)").width(perc(100)).height(perc(100))
                 }
-                .viewBox("0 0 \(Self.number(box?.width ?? 1)) \(Self.number(box?.height ?? 1))")
-                .preserveAspectRatio("none").role("img").ariaLabel(alt)
+                .viewBox(0, 0, box?.width ?? 1, box?.height ?? 1)
+                .preserveAspectRatio(.none).role("img").ariaLabel(alt)
               }.class("tei-figure-drawing")
             }.class("tei-line tei-figure").data("figure-type", type.isEmpty ? "figure" : type)
               .data("placed", placed.isEmpty ? "false" : "true").data("zone", zoneData)

@@ -29,7 +29,9 @@
       svg {
         rect().x(46.55).y(46.55).width(930.91).height(930.91).rx(103.43)
         circle().cx(356.85).cy(356.85).r(103.43)
-        path().d("M977.45 667.15L817.86 507.55A103.43 103.43 0 0 0 671.6 507.55L201.7 977.45")
+        path().d(
+          M(977.45, 667.15), L(817.86, 507.55), A(103.43, 103.43, 0, 0, 0, 671.6, 507.55),
+          L(201.7, 977.45))
       }
       .class(stringIsEmpty(`class`) ? "image-icon-view" : "image-icon-view \(`class`)")
       .style { height(iconSize) }

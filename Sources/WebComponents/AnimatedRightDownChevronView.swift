@@ -45,7 +45,7 @@ public struct AnimatedRightDownChevronView: HTMLContent {
   public func build() -> DOM.Node {
     var svgNode = svg {
       polyline()
-        .points("41.58,247.39 512,717.81 982.42,247.39")
+        .points((41.58, 247.39), (512, 717.81), (982.42, 247.39))
     }
     .class(stringIsEmpty(`class`) ? "animated-right-down-chevron-view" : "animated-right-down-chevron-view \(`class`)")
     .id("\(id)-chevron")

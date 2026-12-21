@@ -1,20 +1,17 @@
 import EmbeddedSwiftUtilities
 
-/// A time of day on a 24-hour clock, with no day and no zone: what a time
-/// input holds (`HH:MM`, or `HH:MM:SS` when seconds are shown). Byte and
-/// integer work only, so the client reads one as the server does.
+/// A time of day to the minute, `HH:MM` on a 24-hour clock, with no day and
+/// no zone: what a time input holds. Byte and integer work only, so the
+/// client reads one as the server does.
 public struct TimeOfDay: Sendable {
   /// 0 to 23.
   public let hour: Int
   /// 0 to 59.
   public let minute: Int
-  /// 0 to 59.
-  public let second: Int
 
-  public init(hour: Int, minute: Int, second: Int = 0) {
+  public init(hour: Int, minute: Int) {
     self.hour = hour
     self.minute = minute
-    self.second = second
   }
 
   /// Reads `HH:MM`; nil for anything else.
@@ -25,29 +22,11 @@ public struct TimeOfDay: Sendable {
     let hour = Int(bytes[0] - 48) * 10 + Int(bytes[1] - 48)
     let minute = Int(bytes[3] - 48) * 10 + Int(bytes[4] - 48)
     guard hour <= 23, minute <= 59 else { return nil }
-    return TimeOfDay(hour: hour, minute: minute, second: 0)
-  }
-
-  /// Reads `HH:MM:SS` (or `HH:MM` as `:00`); nil for anything else.
-  public static func parseWithSeconds(_ string: String) -> TimeOfDay? {
-    let bytes = Array(stringTrim(string).utf8)
-    if bytes.count == 5 { return parse(string) }
-    guard bytes.count == 8, bytes[2] == 58, bytes[5] == 58 else { return nil }
-    for index in [0, 1, 3, 4, 6, 7] where bytes[index] < 48 || bytes[index] > 57 { return nil }
-    let hour = Int(bytes[0] - 48) * 10 + Int(bytes[1] - 48)
-    let minute = Int(bytes[3] - 48) * 10 + Int(bytes[4] - 48)
-    let second = Int(bytes[6] - 48) * 10 + Int(bytes[7] - 48)
-    guard hour <= 23, minute <= 59, second <= 59 else { return nil }
-    return TimeOfDay(hour: hour, minute: minute, second: second)
+    return TimeOfDay(hour: hour, minute: minute)
   }
 
   /// `09:05`.
   public var text: String { "\(Self.twoDigits(hour)):\(Self.twoDigits(minute))" }
-
-  /// `09:05:07`.
-  public var textWithSeconds: String {
-    "\(Self.twoDigits(hour)):\(Self.twoDigits(minute)):\(Self.twoDigits(second))"
-  }
 
   /// Minutes since midnight.
   public var minutes: Int { hour * 60 + minute }
@@ -67,14 +46,9 @@ public struct TimeOfDay: Sendable {
   /// "9:05 AM", as the tables' "at" columns read.
   public var text12: String { "\(hour12):\(Self.twoDigits(minute)) \(isPM ? "PM" : "AM")" }
 
-  /// "9:05:07 AM", when seconds are shown.
-  public var text12WithSeconds: String {
-    "\(hour12):\(Self.twoDigits(minute)):\(Self.twoDigits(second)) \(isPM ? "PM" : "AM")"
-  }
-
   /// From a 12-hour clock: 12 AM is midnight, 12 PM noon.
-  public init(hour12: Int, minute: Int, second: Int = 0, pm: Bool) {
-    self.init(hour: hour12 % 12 + (pm ? 12 : 0), minute: minute, second: second)
+  public init(hour12: Int, minute: Int, pm: Bool) {
+    self.init(hour: hour12 % 12 + (pm ? 12 : 0), minute: minute)
   }
 
   /// `7` → `07`.

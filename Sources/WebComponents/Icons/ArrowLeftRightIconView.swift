@@ -28,10 +28,10 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d("M253.41 46.55L46.55 253.41L253.41 460.28")
-        path().d("M46.55 253.41L874.02 253.41")
-        path().d("M667.15 977.45L874.02 770.59L667.15 563.72")
-        path().d("M874.02 770.59L46.55 770.59")
+        path().d(M(253.41, 46.55), L(46.55, 253.41), L(253.41, 460.28))
+        path().d(M(46.55, 253.41), L(874.02, 253.41))
+        path().d(M(667.15, 977.45), L(874.02, 770.59), L(667.15, 563.72))
+        path().d(M(874.02, 770.59), L(46.55, 770.59))
       }
       .class(stringIsEmpty(`class`) ? "arrow-left-right-icon-view" : "arrow-left-right-icon-view \(`class`)")
       .style { height(iconSize) }

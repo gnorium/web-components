@@ -29,7 +29,7 @@ public struct ClockIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       circle().cx(512).cy(512).r(465.45)
-      path().d("M512 232.73L512 512L698.18 605.09")
+      path().d(M(512, 232.73), L(512, 512), L(698.18, 605.09))
     }
     .class(stringIsEmpty(`class`) ? "clock-icon-view" : "clock-icon-view \(`class`)")
     .style { height(iconSize) }

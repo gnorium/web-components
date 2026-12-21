@@ -27,7 +27,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d("M46.55 46.55L512 512L977.45 46.55")
+        path().d(M(46.55, 46.55), L(512, 512), L(977.45, 46.55))
       }
       .class(stringIsEmpty(`class`) ? "chevron-down-icon-view" : "chevron-down-icon-view \(`class`)")
       .style { width(iconSize) }

@@ -27,7 +27,7 @@ public struct ChevronUpIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M977.45 512L512 46.55L46.55 512")
+      path().d(M(977.45, 512), L(512, 46.55), L(46.55, 512))
     }
     .class(stringIsEmpty(`class`) ? "chevron-up-icon-view" : "chevron-up-icon-view \(`class`)")
     .style { width(iconSize) }

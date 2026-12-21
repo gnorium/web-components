@@ -27,8 +27,8 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d("M791.27 46.55L279.27 558.55L46.55 325.82")
-        path().d("M977.45 232.73L628.36 581.82L558.55 512")
+        path().d(M(791.27, 46.55), L(279.27, 558.55), L(46.55, 325.82))
+        path().d(M(977.45, 232.73), L(628.36, 581.82), L(558.55, 512))
       }
       .class(stringIsEmpty(`class`) ? "check-check-icon-view" : "check-check-icon-view \(`class`)")
       .style { width(iconSize) }

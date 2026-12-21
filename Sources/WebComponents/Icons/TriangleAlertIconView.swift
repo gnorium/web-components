@@ -25,9 +25,12 @@ public struct TriangleAlertIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M964.99 744.82L592.93 93.7A93.02 93.02 0 0 0 431.08 93.7L59.01 744.82A93.02 93.02 0 0 0 140.4 884.34L884.53 884.34A93.02 93.02 0 0 0 964.99 744.82")
-      path().d("M512.47 326.24L512.47 512.28")
-      path().d("M512.47 698.31L512.93 698.31")
+      path().d(
+        M(964.99, 744.82), L(592.93, 93.7), A(93.02, 93.02, 0, 0, 0, 431.08, 93.7), L(59.01, 744.82),
+        A(93.02, 93.02, 0, 0, 0, 140.4, 884.34), L(884.53, 884.34),
+        A(93.02, 93.02, 0, 0, 0, 964.99, 744.82))
+      path().d(M(512.47, 326.24), L(512.47, 512.28))
+      path().d(M(512.47, 698.31), L(512.93, 698.31))
     }
     .class(stringIsEmpty(`class`) ? "triangle-alert-icon-view" : "triangle-alert-icon-view \(`class`)")
     .style { width(iconSize) }

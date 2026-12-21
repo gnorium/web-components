@@ -36,11 +36,6 @@ public struct DottedRingView: HTMLContent {
   /// swells to a dot.
   static let dash: Double = 0.01 * unit
 
-  /// `stroke-dasharray`: a dot every `step`.
-  static var dasharray: String {
-    "\(doubleToString(dash)) \(doubleToString(step - dash))"
-  }
-
   /// `stroke-dashoffset`: half a dash, so that a dot falling on the path's
   /// very end is drawn, not cut off.
   static var dashoffset: CSS.Length { px(dash / 2) }
@@ -58,7 +53,7 @@ public struct DottedRingView: HTMLContent {
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
         .strokeLinecap(.round)
-        .strokeDasharray(Self.dasharray)
+        .strokeDasharray(Self.dash, Self.step - Self.dash)
         .strokeDashoffset(Self.dashoffset)
     }
     .class(

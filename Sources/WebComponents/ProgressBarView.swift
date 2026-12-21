@@ -66,7 +66,7 @@
         }
         .class("progress-bar-graphic")
         .viewBox(0, 0, 100, 100)
-        .preserveAspectRatio("none")
+        .preserveAspectRatio(.none)
         .xmlns("http://www.w3.org/2000/svg")
       }
       .class(progressBarClasses)

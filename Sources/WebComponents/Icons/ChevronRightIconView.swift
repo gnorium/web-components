@@ -26,7 +26,7 @@ public struct ChevronRightIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M46.55 977.45L512 512L46.55 46.55")
+      path().d(M(46.55, 977.45), L(512, 512), L(46.55, 46.55))
     }
     .class(stringIsEmpty(`class`) ? "chevron-right-icon-view" : "chevron-right-icon-view \(`class`)")
     .style { height(iconSize) }

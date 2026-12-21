@@ -26,7 +26,7 @@ public struct CircleCheckIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       circle().cx(512).cy(512).r(465.45)
-      path().d("M698.18 372.36L442.18 628.36L325.82 512")
+      path().d(M(698.18, 372.36), L(442.18, 628.36), L(325.82, 512))
     }
     .class(stringIsEmpty(`class`) ? "circle-check-icon-view" : "circle-check-icon-view \(`class`)")
     .style { height(iconSize) }

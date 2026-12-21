@@ -43,7 +43,7 @@ public struct RotatingDottedRingSectorView: HTMLContent {
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
         .strokeLinecap(.round)
-        .strokeDasharray(DottedRingView.dasharray)
+        .strokeDasharray(DottedRingView.dash, DottedRingView.step - DottedRingView.dash)
         .strokeDashoffset(DottedRingView.dashoffset)
     }
     .class(

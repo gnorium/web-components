@@ -25,9 +25,9 @@ public struct DiffIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M408.57 46.55L408.57 770.59")
-      path().d("M46.55 408.57L770.59 408.57")
-      path().d("M46.55 977.45L770.59 977.45")
+      path().d(M(408.57, 46.55), L(408.57, 770.59))
+      path().d(M(46.55, 408.57), L(770.59, 408.57))
+      path().d(M(46.55, 977.45), L(770.59, 977.45))
     }
     .class(stringIsEmpty(`class`) ? "diff-icon-view" : "diff-icon-view \(`class`)")
     .style { height(iconSize) }

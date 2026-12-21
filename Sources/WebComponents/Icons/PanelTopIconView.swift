@@ -24,7 +24,7 @@
     public func build() -> DOM.Node {
       svg {
         rect().x(46.55).y(46.55).width(930.91).height(930.91).rx(103.43)
-        path().d("M46.55 356.85L977.45 356.85")
+        path().d(M(46.55, 356.85), L(977.45, 356.85))
       }
       .class(stringIsEmpty(`class`) ? "panel-top-icon-view" : "panel-top-icon-view \(`class`)")
       .style { height(iconSize) }

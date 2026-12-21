@@ -30,7 +30,7 @@
     public func build() -> DOM.Node {
       svg {
         circle().cx(512).cy(512).r(465.45)
-        path().d("M512 791.27A279.27 279.27 0 0 0 512 232.73L512 791.27Z")
+        path().d(M(512, 791.27), A(279.27, 279.27, 0, 0, 0, 512, 232.73), L(512, 791.27), Z())
       }
       .class(stringIsEmpty(`class`) ? "contrast-icon-view" : "contrast-icon-view \(`class`)")
       .style { height(iconSize) }

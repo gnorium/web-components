@@ -28,7 +28,9 @@
     public func build() -> DOM.Node {
       svg {
         rect().x(46.55).y(465.45).width(837.82).height(512).rx(93.09)
-        path().d("M232.73 465.45L232.73 279.27A232.72 232.72 0 0 1 698.18 279.27L698.18 465.45")
+        path().d(
+          M(232.73, 465.45), L(232.73, 279.27), A(232.72, 232.72, 0, 0, 1, 698.18, 279.27),
+          L(698.18, 465.45))
       }
       .class(stringIsEmpty(`class`) ? "lock-icon-view" : "lock-icon-view \(`class`)")
       .style { height(iconSize) }

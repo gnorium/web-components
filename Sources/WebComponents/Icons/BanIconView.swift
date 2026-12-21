@@ -26,7 +26,7 @@ public struct BanIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       circle().cx(512).cy(512).r(465.45)
-      path().d("M182.88 182.88L841.08 841.12")
+      path().d(M(182.88, 182.88), L(841.08, 841.12))
     }
     .class(stringIsEmpty(`class`) ? "ban-icon-view" : "ban-icon-view \(`class`)")
     .style { height(iconSize) }

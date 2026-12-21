@@ -26,8 +26,8 @@ public struct InfoIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       circle().cx(512).cy(512).r(465.45)
-      path().d("M512 698.18L512 512")
-      path().d("M512 325.82L512.47 325.82")
+      path().d(M(512, 698.18), L(512, 512))
+      path().d(M(512, 325.82), L(512.47, 325.82))
     }
     .class(stringIsEmpty(`class`) ? "info-icon-view" : "info-icon-view \(`class`)")
     .style { height(iconSize) }

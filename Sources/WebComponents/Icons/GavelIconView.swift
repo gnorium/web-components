@@ -25,11 +25,12 @@ public struct GavelIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M605.15 558.46L215.11 948.45A46.53 46.53 0 0 1 75.45 808.84L465.63 418.8")
-      path().d("M698.23 698.08L977.45 418.85")
-      path().d("M954.19 442.12L581.88 69.81")
-      path().d("M325.92 325.77L605.15 46.55")
-      path().d("M349.19 302.5L721.5 674.81")
+      path().d(
+        M(605.15, 558.46), L(215.11, 948.45), A(46.53, 46.53, 0, 0, 1, 75.45, 808.84), L(465.63, 418.8))
+      path().d(M(698.23, 698.08), L(977.45, 418.85))
+      path().d(M(954.19, 442.12), L(581.88, 69.81))
+      path().d(M(325.92, 325.77), L(605.15, 46.55))
+      path().d(M(349.19, 302.5), L(721.5, 674.81))
     }
     .class(stringIsEmpty(`class`) ? "gavel-icon-view" : "gavel-icon-view \(`class`)")
     .style { width(iconSize) }

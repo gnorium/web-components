@@ -26,7 +26,7 @@ public struct SearchIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M977.45 977.45L753 753")
+      path().d(M(977.45, 977.45), L(753, 753))
       circle().cx(460.28).cy(460.28).r(413.74)
     }
     .class(stringIsEmpty(`class`) ? "search-icon-view" : "search-icon-view \(`class`)")

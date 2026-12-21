@@ -26,7 +26,7 @@ public struct CheckIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M977.45 46.55L337.45 686.55L46.55 395.64")
+      path().d(M(977.45, 46.55), L(337.45, 686.55), L(46.55, 395.64))
     }
     .class(stringIsEmpty(`class`) ? "check-icon-view" : "check-icon-view \(`class`)")
     .style { width(iconSize) }

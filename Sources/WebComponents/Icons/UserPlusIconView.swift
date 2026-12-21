@@ -25,10 +25,12 @@ public struct UserPlusIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M698.18 884.36L698.18 791.27A186.18 186.18 0 0 0 512 605.09L232.73 605.09A186.18 186.18 0 0 0 46.55 791.27L46.55 884.36")
+      path().d(
+        M(698.18, 884.36), L(698.18, 791.27), A(186.18, 186.18, 0, 0, 0, 512, 605.09),
+        L(232.73, 605.09), A(186.18, 186.18, 0, 0, 0, 46.55, 791.27), L(46.55, 884.36))
       circle().cx(372.36).cy(232.73).r(186.18)
-      path().d("M837.82 279.27L837.82 558.55")
-      path().d("M977.45 418.91L698.18 418.91")
+      path().d(M(837.82, 279.27), L(837.82, 558.55))
+      path().d(M(977.45, 418.91), L(698.18, 418.91))
     }
     .class(stringIsEmpty(`class`) ? "user-plus-icon-view" : "user-plus-icon-view \(`class`)")
     .style { width(iconSize) }

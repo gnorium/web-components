@@ -26,8 +26,11 @@ public struct StepForwardIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d("M410.06 61.29A103.43 103.43 0 0 0 253.41 149.98L253.41 770.58A103.43 103.43 0 0 0 410.06 859.27L927.07 549.08A103.43 103.43 0 0 0 927.23 371.59Z")
-      path().d("M46.55 46.55L46.55 874.01")
+      path().d(
+        M(410.06, 61.29), A(103.43, 103.43, 0, 0, 0, 253.41, 149.98), L(253.41, 770.58),
+        A(103.43, 103.43, 0, 0, 0, 410.06, 859.27), L(927.07, 549.08),
+        A(103.43, 103.43, 0, 0, 0, 927.23, 371.59), Z())
+      path().d(M(46.55, 46.55), L(46.55, 874.01))
     }
     .class(stringIsEmpty(`class`) ? "step-forward-icon-view" : "step-forward-icon-view \(`class`)")
     .style { width(iconSize) }

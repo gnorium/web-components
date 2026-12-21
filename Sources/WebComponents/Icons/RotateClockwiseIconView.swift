@@ -27,8 +27,10 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d("M977.45 512A465.45 465.45 0 1 1 512 46.55C642.33 46.55 766.97 98.26 860.57 188.25L977.45 305.13")
-        path().d("M977.45 46.55L977.45 305.13L718.87 305.13")
+        path().d(
+          M(977.45, 512), A(465.45, 465.45, 0, 1, 1, 512, 46.55),
+          C(642.33, 46.55, 766.97, 98.26, 860.57, 188.25), L(977.45, 305.13))
+        path().d(M(977.45, 46.55), L(977.45, 305.13), L(718.87, 305.13))
       }
       .class(stringIsEmpty(`class`) ? "rotate-clockwise-icon-view" : "rotate-clockwise-icon-view \(`class`)")
       .style { height(iconSize) }

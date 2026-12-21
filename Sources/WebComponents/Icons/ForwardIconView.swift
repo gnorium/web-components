@@ -27,8 +27,10 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d("M686.55 628.36L977.45 337.45L686.55 46.55")
-        path().d("M46.55 686.55L46.55 570.18A232.73 232.73 0 0 1 279.27 337.45L977.45 337.45")
+        path().d(M(686.55, 628.36), L(977.45, 337.45), L(686.55, 46.55))
+        path().d(
+          M(46.55, 686.55), L(46.55, 570.18), A(232.73, 232.73, 0, 0, 1, 279.27, 337.45),
+          L(977.45, 337.45))
       }
       .class(stringIsEmpty(`class`) ? "forward-icon-view" : "forward-icon-view \(`class`)")
       .style { width(iconSize) }
