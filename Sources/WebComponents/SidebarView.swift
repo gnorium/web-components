@@ -55,8 +55,9 @@
             position(.sticky)
             top(0)
             alignSelf(.flexStart)
-            width(`var`("--sidebar-width") as CSS.Length)
-            minWidth(`var`("--sidebar-width") as CSS.Length)
+            width(calc(`var`("--sidebar-width") + spacing4))
+            minWidth(calc(`var`("--sidebar-width") + spacing4))
+            marginInlineStart(calc(spacing0 - spacing4))
             // Dynamic viewport units follow the usable browser viewport when
             // macOS accessibility text and browser chrome change its height.
             // The content remains the one scrollport for an enlarged sidebar.
@@ -86,7 +87,7 @@
             overflowY(.auto)
             paddingBlockStart(spacing16)
             paddingBlockEnd(spacing16)
-            paddingInlineStart(spacing0)
+            paddingInlineStart(spacing4)
             paddingInlineEnd(spacing16)
             boxSizing(.borderBox)
           }
@@ -96,6 +97,7 @@
           media(minWidth(minWidthBreakpointDesktop)) {
             width(0).important()
             minWidth(0).important()
+            marginInlineStart(0).important()
             overflow(.hidden).important()
             borderInlineEnd(.none).important()
             padding(0).important()
