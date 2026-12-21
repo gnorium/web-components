@@ -30,10 +30,11 @@ import WebTypes
 public struct TimeInputView: HTMLContent {
   let id: String
   let name: String
-  /// `HH:MM`, or for a range `HH:MM..HH:MM[Zone/Name]`; empty for none.
+  /// `HH:MM`, or `HH:MM:SS` with `showsSeconds`; for a range `HH:MM..HH:MM[Zone/Name]`; empty for none.
   let value: String
   let placeholder: String
   let range: Bool
+  let showsSeconds: Bool
   let labelText: String
   let fullWidth: Bool
   let disabled: Bool
@@ -47,6 +48,7 @@ public struct TimeInputView: HTMLContent {
     value: String = "",
     placeholder: String = "Select a time",
     range: Bool = false,
+    showsSeconds: Bool = false,
     label: String = "",
     fullWidth: Bool = true,
     disabled: Bool = false,
@@ -58,6 +60,7 @@ public struct TimeInputView: HTMLContent {
     self.value = value
     self.placeholder = placeholder
     self.range = range
+    self.showsSeconds = showsSeconds
     self.labelText = label
     self.fullWidth = fullWidth
     self.disabled = disabled
@@ -66,41 +69,57 @@ public struct TimeInputView: HTMLContent {
   }
 
   /// The value in force, in the reader's clock: one time, or a span.
-  static func parts(_ value: String, range: Bool) -> (start: TimeOfDay?, end: TimeOfDay?) {
+  static func parts(_ value: String, range: Bool, showsSeconds: Bool = false) -> (start: TimeOfDay?, end: TimeOfDay?) {
     if range {
       guard let span = TimeRangeValue.parse(value) else { return (nil, nil) }
       return span.local
     }
-    return (TimeOfDay.parse(value), nil)
+    return (showsSeconds ? TimeOfDay.parseWithSeconds(value) : TimeOfDay.parse(value), nil)
   }
 
   /// The value a form submits for times in the reader's clock: a span
   /// with the reader's zone, a single time as it is.
-  static func param(start: TimeOfDay?, end: TimeOfDay?, range: Bool) -> String {
-    guard range else { return start?.text ?? "" }
+  static func param(start: TimeOfDay?, end: TimeOfDay?, range: Bool, showsSeconds: Bool = false) -> String {
+    guard range else {
+      guard let start else { return "" }
+      return showsSeconds ? start.textWithSeconds : start.text
+    }
     if case .none = start, case .none = end { return "" }
     return TimeRangeValue.fromLocal(start: start, end: end).param
   }
 
   /// What the field shows for times picked in the reader's clock: "9:00
-  /// AM–5:30 PM", "Since 9:00 AM", "9:30 AM".
-  static func fieldText(start: TimeOfDay?, end: TimeOfDay?, range: Bool) -> String {
-    guard range else { return start?.text12 ?? "" }
+  /// AM–5:30 PM", "Since 9:00 AM", "9:30 AM", or "9:30:15 AM".
+  static func fieldText(start: TimeOfDay?, end: TimeOfDay?, range: Bool, showsSeconds: Bool = false) -> String {
+    guard range else {
+      guard let start else { return "" }
+      return showsSeconds ? start.text12WithSeconds : start.text12
+    }
     return TimeRangeValue.words(start, end)
   }
 
   /// What the field shows for a value as given, on the reader's clock
   /// (TimeRangeValue.label).
-  static func valueText(_ value: String, range: Bool) -> String {
-    guard range else { return TimeOfDay.parse(value)?.text12 ?? "" }
+  static func valueText(_ value: String, range: Bool, showsSeconds: Bool = false) -> String {
+    guard range else {
+      guard let parsed = showsSeconds ? TimeOfDay.parseWithSeconds(value) : TimeOfDay.parse(value) else { return "" }
+      return showsSeconds ? parsed.text12WithSeconds : parsed.text12
+    }
     return TimeRangeValue.parse(value)?.label ?? ""
   }
 
   public func build() -> DOM.Node {
-    let (start, end) = Self.parts(value, range: range)
+    let (start, end) = Self.parts(value, range: range, showsSeconds: showsSeconds)
     // The value as given—a span keeps the zone it was set in until the
     // reader picks anew.
-    let param = range ? TimeRangeValue.parse(value)?.param ?? "" : TimeOfDay.parse(value)?.text ?? ""
+    let param: String
+    if range {
+      param = TimeRangeValue.parse(value)?.param ?? ""
+    } else if let start {
+      param = showsSeconds ? start.textWithSeconds : start.text
+    } else {
+      param = ""
+    }
     let rootClass = stringIsEmpty(`class`)
       ? "time-input-view\(fullWidth ? " time-input-full-width" : "")"
       : "time-input-view\(fullWidth ? " time-input-full-width" : "") \(`class`)"
@@ -121,7 +140,7 @@ public struct TimeInputView: HTMLContent {
         id: id,
         name: "",
         placeholder: placeholder,
-        value: Self.valueText(value, range: range),
+        value: Self.valueText(value, range: range, showsSeconds: showsSeconds),
         disabled: disabled,
         readonly: true,
         label: labelText,
@@ -153,7 +172,7 @@ public struct TimeInputView: HTMLContent {
                 part: "start", caption: "Time start", tooltip: "Start time of the range.", time: start)
               TimeInputPartView(part: "end", caption: "Time end", tooltip: "End time of the range.", time: end)
             } else {
-              TimeInputPartView(part: "start", caption: "", tooltip: nil, time: start)
+              TimeInputPartView(part: "start", caption: "", tooltip: nil, time: start, showsSeconds: showsSeconds)
             }
           }
           .class("time-input-parts")
@@ -183,6 +202,7 @@ public struct TimeInputView: HTMLContent {
     }
     .class(rootClass)
     .data("range", range)
+    .data("seconds", showsSeconds)
     .data("open", false)
     .style {
       selector("&") {
@@ -291,6 +311,7 @@ public struct TimeInputView: HTMLContent {
     private let resetButton: DOM.Element?
     private let doneButton: DOM.Element?
     private let isRange: Bool
+    private let showsSeconds: Bool
     private var start: TimeOfDay?
     private var end: TimeOfDay?
     private var isOpen = false
@@ -304,12 +325,13 @@ public struct TimeInputView: HTMLContent {
       resetButton = root.querySelector(".time-input-reset")
       doneButton = root.querySelector(".time-input-done")
       isRange = stringEquals(root.getAttribute(data("range")) ?? "", "true")
-      let parts = TimeInputView.parts(valueInput?.value ?? "", range: isRange)
+      showsSeconds = stringEquals(root.getAttribute(data("seconds")) ?? "", "true")
+      let parts = TimeInputView.parts(valueInput?.value ?? "", range: isRange, showsSeconds: showsSeconds)
       start = parts.start
       end = parts.end
       // The server drew the times in the zone the request named; the
       // browser's is the reader's own, so they are shown again in it.
-      field?.value = TimeInputView.valueText(valueInput?.value ?? "", range: isRange)
+      field?.value = TimeInputView.valueText(valueInput?.value ?? "", range: isRange, showsSeconds: showsSeconds)
 
       root.setAttribute(data("hydrated"), true)
       if let field {
@@ -480,11 +502,12 @@ public struct TimeInputView: HTMLContent {
       let isEnd = stringEquals(part, "end")
       let current = isEnd ? end : start
       // A part first given its hour starts at :00 AM; first given its
-      // minutes or its half of the day, at 12.
+      // minutes, seconds or its half of the day, at 12.
       let hour12 = stringEquals(unit, "hour") ? value : current?.hour12 ?? 12
       let minute = stringEquals(unit, "minute") ? value : current?.minute ?? 0
+      let second = stringEquals(unit, "second") ? value : current?.second ?? 0
       let pm = stringEquals(unit, "period") ? value == 1 : current?.isPM ?? false
-      let time = TimeOfDay(hour12: hour12, minute: minute, pm: pm)
+      let time = TimeOfDay(hour12: hour12, minute: minute, second: second, pm: pm)
       if isEnd { end = time } else { start = time }
       commit()
       markAll()
@@ -494,8 +517,8 @@ public struct TimeInputView: HTMLContent {
 
     /// The value and the field, from the times in force.
     private func commit() {
-      valueInput?.value = TimeInputView.param(start: start, end: end, range: isRange)
-      field?.value = TimeInputView.fieldText(start: start, end: end, range: isRange)
+      valueInput?.value = TimeInputView.param(start: start, end: end, range: isRange, showsSeconds: showsSeconds)
+      field?.value = TimeInputView.fieldText(start: start, end: end, range: isRange, showsSeconds: showsSeconds)
       valueInput?.dispatchEvent(.input)
       valueInput?.dispatchEvent(.change)
     }
@@ -508,7 +531,10 @@ public struct TimeInputView: HTMLContent {
         else { continue }
         let time = stringEquals(part, "end") ? end : start
         let selected: Int? = time.map { time in
-          stringEquals(unit, "hour") ? time.hour12 : stringEquals(unit, "minute") ? time.minute : time.isPM ? 1 : 0
+          if stringEquals(unit, "hour") { return time.hour12 }
+          if stringEquals(unit, "minute") { return time.minute }
+          if stringEquals(unit, "second") { return time.second }
+          return time.isPM ? 1 : 0
         }
         let options = column.querySelectorAll(".time-input-option")
         var focus = 0
@@ -614,6 +640,7 @@ public struct TimeInputView: HTMLContent {
       value: String = "",
       placeholder: String = "Select a time",
       range: Bool = false,
+      showsSeconds: Bool = false,
       fullWidth: Bool = true,
       class: String = "",
       hydrator: TimeInputHydration? = nil
@@ -624,6 +651,7 @@ public struct TimeInputView: HTMLContent {
         value: value,
         placeholder: placeholder,
         range: range,
+        showsSeconds: showsSeconds,
         fullWidth: fullWidth,
         class: `class`
       )

@@ -19,12 +19,14 @@ public struct TimeInputPartView: HTMLContent {
   /// "Start time of the range."
   let tooltip: String?
   let time: TimeOfDay?
+  let showsSeconds: Bool
 
-  public init(part: String, caption: String, tooltip: String?, time: TimeOfDay?) {
+  public init(part: String, caption: String, tooltip: String?, time: TimeOfDay?, showsSeconds: Bool = false) {
     self.part = part
     self.caption = caption
     self.tooltip = tooltip
     self.time = time
+    self.showsSeconds = showsSeconds
   }
 
   public func build() -> DOM.Node {
@@ -44,6 +46,14 @@ public struct TimeInputPartView: HTMLContent {
         column(
           unit: "minute", label: "\(prefix)minutes", values: Array(0..<60), selected: time?.minute,
           text: { TimeOfDay.twoDigits($0) })
+        if showsSeconds {
+          span { ":" }
+            .class("time-input-separator")
+            .ariaHidden(true)
+          column(
+            unit: "second", label: "\(prefix)seconds", values: Array(0..<60), selected: time?.second,
+            text: { TimeOfDay.twoDigits($0) })
+        }
         column(
           unit: "period", label: "\(prefix)AM or PM", values: [0, 1], selected: time.map { $0.isPM ? 1 : 0 },
           text: { $0 == 1 ? "PM" : "AM" })
