@@ -908,7 +908,10 @@ public enum TEISentenceSelection {
       let pages = Self.spreadPages(of: lines)
       guard pages.count > 1 else {
         let content = labelsPages ? lines : lines.filter { if case .mark = $0.kind { false } else { true } }
-        return (heading.map { [mark($0)] } ?? []) + columnLayout(content, facsimileURL: facsimileURL, label: label, tabStop: tabStop)
+        let nodes = (heading.map { [mark($0)] } ?? [])
+          + columnLayout(content, facsimileURL: facsimileURL, label: label, tabStop: tabStop)
+        guard let direction else { return nodes }
+        return [div { nodes }.dir(direction).build()]
       }
       let spread = div {
         for (index, page) in pages.enumerated() {
