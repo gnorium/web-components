@@ -1215,6 +1215,15 @@ public enum OutlineNumberAdvance {
       ) {
         display(.flex)
       }
+      // Swap icons cleanly by state: never show the grip dots underneath the
+      // semi-transparent chevron scrim (hover, focus-visible, or collapsed).
+      selector(
+        "& .outliner-marker:not([aria-pressed='true']):hover .outliner-marker-grip",
+        "& .outliner-marker:not([aria-pressed='true']):focus-visible .outliner-marker-grip",
+        "& .outliner-item[data-outliner-collapsed='true'] > .outliner-row .outliner-marker:not([aria-pressed='true']) .outliner-marker-grip"
+      ) {
+        display(.none)
+      }
       media(prefersReducedMotion(.reduce)) {
         selector("& .outliner-marker .animated-right-down-chevron-view") {
           transition(.none).important()

@@ -234,7 +234,7 @@ public struct CheckboxView: HTMLContent {
             }
             pseudoClass(.enabled, .active) {
               nextSibling(".checkbox-icon") {
-                backgroundColor(backgroundColorInputBinaryChecked).important()
+                backgroundColor(backgroundColorInteractiveSubtleActive).important()
                 borderColor(borderColorInputBinary).important()
               }
             }
