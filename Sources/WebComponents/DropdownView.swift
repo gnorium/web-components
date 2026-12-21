@@ -1470,6 +1470,7 @@ public struct DropdownView: HTMLContent {
         return
       }
 
+      var visibleCount = 0
       for option in allOptions {
         guard let displayValue = option.getAttribute(data("display")) else {
           option.setAttribute(data("hidden"), true)
@@ -1485,10 +1486,12 @@ public struct DropdownView: HTMLContent {
           || stringContainsCaseInsensitive(option.getAttribute(data("number")) ?? "", searchValue)
         if matches {
           option.setAttribute(data("hidden"), "false")
+          visibleCount += 1
         } else {
           option.setAttribute(data("hidden"), "true")
         }
       }
+      OptionsStatusView.show(visibleCount == 0 && !allOptions.isEmpty ? .empty : .idle, in: status)
     }
 
     /// Asks the server for the options matching `query`, shortly: each key

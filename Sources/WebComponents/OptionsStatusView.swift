@@ -28,6 +28,8 @@ public struct OptionsStatusView: HTMLContent {
     case busy
     /// The failure: the latest answer failed.
     case failed
+    /// No local options match the current filter query.
+    case empty
   }
 
   public init() {}
@@ -41,6 +43,13 @@ public struct OptionsStatusView: HTMLContent {
       div { FieldValidationMessageView(status: .error, message: "The options could not be loaded.") }
         .class("options-status-failed")
         .role(.alert)
+      div {
+        p { "No matching options." }
+          .class("options-status-empty-text")
+      }
+      .class("options-status-empty")
+      .role(.status)
+      .ariaLive(.polite)
     }
     .class("options-status-view")
     .data("state", Self.name(of: .idle))
@@ -48,7 +57,7 @@ public struct OptionsStatusView: HTMLContent {
       // A one-line option's row (48), its line on the options' 8 inset:
       // the wait's ring and the failure's message both at its start, aligned
       // with the text above and option rows. Each only while its list says so (`data-state`).
-      selector("& > .options-status-loading", "& > .options-status-failed") {
+      selector("& > .options-status-loading", "& > .options-status-failed", "& > .options-status-empty") {
         display(.none)
         alignItems(.center)
         justifyContent(.flexStart)
@@ -56,10 +65,20 @@ public struct OptionsStatusView: HTMLContent {
         minHeight(ButtonView.ButtonSize.large.minSize)
         boxSizing(.borderBox)
       }
-      selector("&[data-state='busy'] > .options-status-loading", "&[data-state='failed'] > .options-status-failed") {
+      selector(
+        "&[data-state='busy'] > .options-status-loading",
+        "&[data-state='failed'] > .options-status-failed",
+        "&[data-state='empty'] > .options-status-empty"
+      ) {
         display(.flex)
       }
-      ButtonView.phoneStepRowCSS(".options-status-loading", ".options-status-failed")
+      descendant(".options-status-empty-text") {
+        fontFamily(typographyFontSans)
+        fontSize(fontSizeSmall14)
+        color(colorSubtle)
+        margin(0)
+      }
+      ButtonView.phoneStepRowCSS(".options-status-loading", ".options-status-failed", ".options-status-empty")
     }
   }
 
@@ -69,6 +88,7 @@ public struct OptionsStatusView: HTMLContent {
     case .idle: return "idle"
     case .busy: return "busy"
     case .failed: return "failed"
+    case .empty: return "empty"
     }
   }
 }
