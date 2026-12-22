@@ -67,15 +67,32 @@
       guard let button = document.querySelector(".sidebar-menu-btn") else { return nil }
       self.button = button
 
+      if window.matchMedia("(min-width: 1025px)"),
+        let sidebar = document.querySelector(".sidebar-view")
+      {
+        button.setAttribute(.ariaExpanded, !sidebar.classList.contains("sidebar-collapsed"))
+      }
+
       _ = button.addEventListener(.click) { [self] (event: Event) in
         event.preventDefault()
-        // `minWidthBreakpointDesktop`, the width SidebarView shows from.
-        // matchMedia takes a StaticString, so the token's value is spelled out.
-        if window.matchMedia("(min-width: 1025px)") {
-          toggleDesktopSidebar()
-        } else {
-          toggleSlideMenu()
-        }
+        handleToggle()
+      }
+
+      if let pending = document.documentElement.getAttribute("data-early-action"),
+        stringEquals(pending, "sidebar")
+      {
+        document.documentElement.removeAttribute("data-early-action")
+        handleToggle()
+      }
+    }
+
+    private func handleToggle() {
+      // `minWidthBreakpointDesktop`, the width SidebarView shows from.
+      // matchMedia takes a StaticString, so the token's value is spelled out.
+      if window.matchMedia("(min-width: 1025px)") {
+        toggleDesktopSidebar()
+      } else {
+        toggleSlideMenu()
       }
     }
 
@@ -85,10 +102,12 @@
       if collapsed {
         sidebar.classList.remove("sidebar-collapsed")
         button.classList.remove("sidebar-btn-collapsed")
+        button.setAttribute(.ariaExpanded, true)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "false", maxAge: 31_536_000)
       } else {
         sidebar.classList.add("sidebar-collapsed")
         button.classList.add("sidebar-btn-collapsed")
+        button.setAttribute(.ariaExpanded, false)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "true", maxAge: 31_536_000)
       }
     }
