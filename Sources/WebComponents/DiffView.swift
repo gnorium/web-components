@@ -61,12 +61,12 @@ public struct DiffView: HTMLContent {
     case check(ticked: Bool)
     /// A multi-line text's old value against its new one, line by line.
     case passage(old: String, new: String)
+    /// Source text, monospaced and uncolored: it is the past, and syntax
+    /// color would compete with the live source above it. `markup` for
+    /// XML (TEI): its tags diffed whole, each change where it is balanced
+    /// XML (`DiffEngine.refine`).
+    case code(old: String, new: String, markup: Bool = false)
     #if SERVER
-      /// Source text, monospaced and uncolored: it is the past, and syntax
-      /// color would compete with the live source above it. `markup` for
-      /// XML (TEI): its tags diffed whole, each change where it is balanced
-      /// XML (`DiffEngine.refine`).
-      case code(old: String, new: String, markup: Bool = false)
       /// Rendered text as it reads, each line drawn with its formatting, so a
       /// line that changed only how it is set shows the difference itself.
       /// `new` is nil when the new text cannot be rendered—its markup broken
@@ -127,6 +127,7 @@ public struct DiffView: HTMLContent {
               .class("diff-gap")
               .ariaHidden(true)
           }
+          let positions = Self.linePositions(in: hunk)
           for (position, line) in hunk.enumerated() {
             div {
               span {
@@ -162,7 +163,7 @@ public struct DiffView: HTMLContent {
                 case .inserted: return "inserted"
                 }
               }())
-            .data("diff-at", Self.at(position, in: hunk))
+            .data("diff-at", positions[position])
           }
         }
       }
@@ -272,14 +273,14 @@ public struct DiffView: HTMLContent {
       body = rows([DiffEngine.lines(old: old, new: new)]) { line in
         segmentNodes(line.segments)
       }
+    case .code(let old, let new, let markup):
+      isLine = false
+      modeName = "code"
+      let lines = DiffEngine.lines(old: old, new: new, markup: markup)
+      body = rows([lines]) { line in
+        segmentNodes(line.segments)
+      }
     #if SERVER
-      case .code(let old, let new, let markup):
-        isLine = false
-        modeName = "code"
-        let lines = DiffEngine.lines(old: old, new: new, markup: markup)
-        body = rows([lines]) { line in
-          segmentNodes(line.segments)
-        }
       case .rendered(let old, let new):
         isLine = false
         modeName = "rendered"
@@ -669,6 +670,34 @@ extension DiffView {
   /// after it in the old text, now—or, at the end, after the last. So a
   /// client finds the row for a line of the text being edited, gaps between
   /// runs included (`ReviseHydration` scrolls the box to the caret's).
+  /// Every row's `data-diff-at` line number in one O(N) pass, matching `at`:
+  /// a kept or inserted line's own `newNumber`; a removed line's next
+  /// non-nil `newNumber` in the hunk, else the previous non-nil `newNumber + 1`,
+  /// else `1`.
+  static func linePositions<C: Sendable>(in hunk: [DiffEngine.Line<C>]) -> [Int] {
+    var out = [Int](repeating: 1, count: hunk.count)
+    var prevPlusOne: Int? = nil
+    for i in 0..<hunk.count {
+      if let number = hunk[i].newNumber {
+        out[i] = number
+        prevPlusOne = number + 1
+      } else if let fallback = prevPlusOne {
+        out[i] = fallback
+      }
+    }
+    var nextNumber: Int? = nil
+    var i = hunk.count - 1
+    while i >= 0 {
+      if let number = hunk[i].newNumber {
+        nextNumber = number
+      } else if let next = nextNumber {
+        out[i] = next
+      }
+      i -= 1
+    }
+    return out
+  }
+
   static func at<C: Sendable>(_ position: Int, in hunk: [DiffEngine.Line<C>]) -> Int {
     if let number = hunk[position].newNumber { return number }
     var index = position + 1
