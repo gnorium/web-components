@@ -89,7 +89,6 @@ public struct RadioView: HTMLContent {
       span {}
         .class("radio-icon")
         .ariaHidden(true)
-        .data("disabled", disabled)
         .data("status", status.rawValue)
 
       div {
@@ -98,7 +97,6 @@ public struct RadioView: HTMLContent {
             for item in labelContent { item }
           }
           .class(hideLabel ? "radio-label-text visually-hidden" : "radio-label-text")
-          .data("disabled", disabled)
         }
         .for(id)
         .class(hideLabel ? "radio-label visually-hidden" : "radio-label")
@@ -109,11 +107,9 @@ public struct RadioView: HTMLContent {
           }
           .class("radio-description")
           .id(descriptionID ?? "")
-          .data("disabled", disabled)
         }
       }
       .class(hideLabel ? "radio-label-wrapper visually-hidden" : "radio-label-wrapper")
-      .data("disabled", disabled)
     }
     .class(stringIsEmpty(`class`) ? "radio-view" : "radio-view \(`class`)")
     .data("inline", inline)
@@ -154,6 +150,16 @@ public struct RadioView: HTMLContent {
           cursor(cursorBaseHover)
           pseudoClass(.disabled) {
             cursor(cursorNotAllowed)
+            nextSibling(".radio-icon") {
+              backgroundColor(backgroundColorDisabled)
+              borderColor(borderColorDisabled)
+              cursor(cursorNotAllowed)
+            }
+          }
+          pseudoClass(.enabled) {
+            nextSibling(".radio-icon[data-status='error']") {
+              borderColor(borderColorRed)
+            }
           }
           pseudoClass(.checked, .enabled) {
             nextSibling(".radio-icon") {
@@ -197,14 +203,6 @@ public struct RadioView: HTMLContent {
           transition(.all, transitionDurationBase, transitionTimingFunctionSystem)
           cursor(cursorBaseHover)
         }
-        selector("& .radio-icon[data-disabled='true']") {
-          backgroundColor(backgroundColorDisabled)
-          borderColor(borderColorDisabled)
-          cursor(cursorNotAllowed)
-        }
-        selector("& .radio-icon[data-disabled='false'][data-status='error']") {
-          borderColor(borderColorRed)
-        }
         descendant(".radio-label-wrapper") {
           display(.flex)
           flexDirection(.column)
@@ -212,7 +210,7 @@ public struct RadioView: HTMLContent {
           cursor(cursorBaseHover)
           userSelect(.none)
         }
-        selector("& .radio-label-wrapper[data-disabled='true']") {
+        selector("&:has(> .radio-input:disabled) > .radio-label-wrapper") {
           cursor(cursorNotAllowed)
         }
         descendant(".radio-label-text") {
@@ -222,15 +220,15 @@ public struct RadioView: HTMLContent {
           fontWeight(fontWeightNormal)
           color(colorBase)
         }
-        selector("& .radio-label-text[data-disabled='true']") {
-          color(colorDisabled)
-        }
         descendant(".radio-description") {
           fontSize(fontSizeMedium16)
           lineHeight(lineHeightSmall22)
           color(colorSubtle)
         }
-        selector("& .radio-description[data-disabled='true']") {
+        selector(
+          "&:has(> .radio-input:disabled) > .radio-label-wrapper .radio-label-text",
+          "&:has(> .radio-input:disabled) > .radio-label-wrapper .radio-description"
+        ) {
           color(colorDisabled)
         }
         descendant(".visually-hidden") {

@@ -168,7 +168,18 @@ public struct CheckboxView: HTMLContent {
               zIndex(zIndexAboveContent)
               cursor(.pointer)
             }
-            pseudoClass(.disabled) { cursor(cursorNotAllowed) }
+            pseudoClass(.disabled) {
+              cursor(cursorNotAllowed)
+              nextSibling(".checkbox-icon") {
+                backgroundColor(backgroundColorDisabledSubtle)
+                borderColor(borderColorDisabled)
+              }
+            }
+            pseudoClass(.enabled) {
+              nextSibling(".checkbox-icon[data-status='error']") {
+                borderColor(borderColorRed)
+              }
+            }
             pseudoClass(.checked) {
               nextSibling(".checkbox-icon") {
                 pseudoElement(.before) {
@@ -249,7 +260,6 @@ public struct CheckboxView: HTMLContent {
         span()
           .class("checkbox-icon")
           .data("status", status.rawValue)
-          .data("disabled", disabled)
           .data("indeterminate", indeterminate)
           .style {
             selector("&") {
@@ -263,11 +273,6 @@ public struct CheckboxView: HTMLContent {
               backgroundColor(backgroundColorBase)
               border(borderWidthBase, .solid, borderColorInputBinary)
             }
-            selector("&[data-disabled='true']") {
-              backgroundColor(backgroundColorDisabledSubtle)
-              borderColor(borderColorDisabled)
-            }
-            selector("&[data-disabled='false'][data-status='error']") { borderColor(borderColorRed) }
             pseudoElement(.before) {
               content("\"\"")
               position(.absolute)
@@ -305,7 +310,7 @@ public struct CheckboxView: HTMLContent {
           visuallyHidden: hideLabel,
           inputID: id,
           descriptionID: hasDescription ? descriptionID : nil,
-          disabled: disabled,
+          disabled: false,
           labelFontWeight: labelFontWeight,
           labelFontSize: labelFontSize
         ) {
@@ -350,6 +355,18 @@ public struct CheckboxView: HTMLContent {
       }
       selector("&[data-inline='true']:last-child") { marginInlineEnd(0).important() }
       selector("&[data-inline='false']:last-child") { marginBlockEnd(0).important() }
+      selector(
+        "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-text",
+        "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-text .label-icon",
+        "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-description"
+      ) {
+        color(colorDisabled)
+      }
+      selector(
+        "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-text .label-optional-flag"
+      ) {
+        display(.none)
+      }
     }
   }
 }

@@ -56,7 +56,7 @@
         visuallyHidden: hideLabel,
         inputID: id,
         descriptionID: descriptionID,
-        disabled: disabled
+        disabled: false
       ) {
         labelContent
       } description: {
@@ -67,7 +67,6 @@
     }
     .class("toggle-switch-label-wrapper")
     .data("align-switch", alignSwitch)
-    .data("disabled", disabled)
 
     return div {
       input()
@@ -87,7 +86,6 @@
       }
       .class("toggle-switch-switch")
       .ariaHidden(true)
-      .data("disabled", disabled)
 
       labelWrapper
     }
@@ -111,8 +109,20 @@
       selector("& .toggle-switch-label-wrapper[data-align-switch='true']") {
         flex(1).important()
       }
-      selector("& .toggle-switch-label-wrapper[data-disabled='true']") {
+      selector("&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper") {
         cursor(cursorNotAllowed).important()
+      }
+      selector(
+        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text",
+        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-icon",
+        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-description"
+      ) {
+        color(colorDisabled)
+      }
+      selector(
+        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-optional-flag"
+      ) {
+        display(.none)
       }
       descendant(".toggle-switch-input") {
         position(.absolute)
@@ -127,6 +137,12 @@
         cursor(cursorBase)
         pseudoClass(.disabled) {
           cursor(cursorNotAllowed)
+          nextSibling(".toggle-switch-switch") {
+            backgroundColor(backgroundColorDisabled)
+            borderColor(borderColorDisabled)
+            cursor(cursorNotAllowed)
+            opacity(opacityMedium).important()
+          }
         }
         pseudoClass(.checked, .not(.disabled)) {
           nextSibling(".toggle-switch-switch") {
@@ -162,12 +178,6 @@
         borderRadius(borderRadiusPill)
         transition(transitionPropertyBase, transitionDurationBase, transitionTimingFunctionSystem)
         cursor(cursorBase)
-      }
-      selector("& .toggle-switch-switch[data-disabled='true']") {
-        backgroundColor(backgroundColorDisabled)
-        borderColor(borderColorDisabled)
-        cursor(cursorNotAllowed)
-        opacity(opacityMedium).important()
       }
       descendant(".toggle-switch-grip") {
         position(.absolute)
