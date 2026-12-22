@@ -29,8 +29,8 @@ public struct MarkdownIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(46.55, 46.55), L(977.45, 46.55), L(977.45, 601.33), L(46.55, 601.33), Z())
-      path().d(M(198.0, 472.0), L(198.0, 276.0), L(338.0, 404.0), L(478.0, 276.0), L(478.0, 472.0))
-      path().d(M(734.0, 176.0), L(734.0, 406.18), M(628.0, 300.18), L(734.0, 406.18), L(840.0, 300.18))
+      path().d(M(215.65, 478.79), L(215.65, 280.28), L(349.65, 412.28), L(483.65, 280.28), L(483.65, 478.79))
+      path().d(M(729.91, 169.1), L(729.91, 412.97), M(637.82, 320.88), L(729.91, 412.97), L(822.0, 320.88))
     }
     .class(stringIsEmpty(`class`) ? "markdown-icon-view" : "markdown-icon-view \(`class`)")
     .style { width(iconSize) }

@@ -2822,12 +2822,7 @@ public enum TEISentenceSelection {
         // translated block the translator noted, its note.
         // The question-mark cursor, as over every term that opens a gloss
         // or a preview (user, 2026-11-01).
-        selector("& .tei-word[role='button']", "& .tei-noted") {
-          cursor(.text)
-          borderRadius(borderRadiusMinimal)
-          outline(.none)
-        }
-        selector("& [data-gloss-element]") {
+        selector("& .tei-word[role='button']", "& [data-gloss-element]", "& .tei-noted") {
           cursor(cursorHelp)
           borderRadius(borderRadiusMinimal)
           outline(.none)
