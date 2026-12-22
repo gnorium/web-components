@@ -6,24 +6,19 @@ import EmbeddedSwiftUtilities
 import HTMLBuilder
 import WebTypes
 
-/// One labeled fact, shown as a read-only field shows its value: the label
-/// above, the value in the field's box.
+/// One labeled read-only fact: a subtle semibold label above a plain,
+/// borderless value.
 ///
-/// It looks like a field because it sits among fields and is read the same
-/// way, but it is not one. Nothing can be typed into it and nothing submits
-/// it, so it has no control: the value is ordinary content—text, a link
-/// that clicks, a date—and a screen reader reads it as text rather than
-/// announcing a read-only input. The label is not a `<label>`, since there
-/// is no control for it to label.
+/// Unlike an editable or disabled form field, a datum carries no input box,
+/// border, or disabled-field fill—nothing can be typed into it and nothing
+/// submits it, so its appearance distinguishes non-editable facts from form
+/// controls. A screen reader reads it as ordinary text rather than announcing
+/// a read-only input, and the label is not a `<label>` since there is no
+/// control for it to label.
 ///
-/// One line, like the input it looks like: a long value (an id, a byline)
-/// never widens the page. It fades at each edge that hides some of it and
-/// scrolls sideways, and on touch a tap wraps it whole (`edgeFadeView`).
-///
-/// Its box is the read-only field's gray: a fact shown to the reader. A
-/// `sent` datum—one the model itself produced, a tool call's argument—sits
-/// on white instead: white is what the model sends out, gray what it is
-/// given (user, 2026-10-10), and the datum carries that as `data-sent`.
+/// One line by default: a long value (an id, a byline) never widens the page.
+/// It fades at each edge that hides some of it and scrolls sideways, and on
+/// touch a tap wraps it whole (`edgeFadeView`).
 ///
 /// Built on the server and in the client alike (a live trace card's detail
 /// shows its size as one).
@@ -36,8 +31,8 @@ public struct DatumView: HTMLContent {
   /// Its element's id, where something links to it (a revision's
   /// "Modified" line); none when empty.
   let id: String
-  /// Whether the value is something sent out (white) rather than given
-  /// (gray).
+  /// Whether the value is something sent out rather than given (tagged as
+  /// `data-sent`, sitting on its container's white ground vs a seen box's gray).
   let sent: Bool
   /// Wraps long prose values across multiple lines instead of fading on one line.
   let wraps: Bool
@@ -82,58 +77,49 @@ public struct DatumView: HTMLContent {
     let tagged = wraps ? sentTagged.data("wraps", "true") : sentTagged
     return (stringIsEmpty(id) ? tagged : tagged.id(id))
     .style {
-      // Its label a field's label's step above its box (user, 2026-11-01:
-      // the Origin datum's label stood closer to its tree than every field's
-      // to its control): `FieldView`'s 8.
       selector("&") {
         display(.flex)
         flexDirection(.column)
-        gap(spacing8)
+        gap(spacing4)
         minWidth(0)
         backgroundColor(.transparent)
       }
-      // The field label's type, as TextInputView sets it.
-      // A row, its marks 4px after its words, as a field's label row.
+      // Compact subtle semibold label, visually distinct from form field labels.
       descendant(".datum-label") {
         backgroundColor(.transparent)
         display(.flex)
         alignItems(.center)
         gap(spacing4)
         fontFamily(typographyFontSans)
-        fontSize(fontSizeMedium16)
+        fontSize(fontSizeSmall14)
+        lineHeight(lineHeightXSmall20)
         fontWeight(fontWeightSemiBold)
-        color(colorBase)
+        color(colorSubtle)
       }
-      // A read-only field's box, to the pixel: its inset of 12 on every
-      // side, its line, border, corner and ground.
+      // Plain borderless fact directly on its container's surface (never an
+      // input-like box). Diff-marked datums receive a ring from `FieldDiffView`.
       descendant(".datum-value") {
         display(.flex)
         alignItems(.center)
-        padding(spacing12)
+        padding(0)
         fontFamily(typographyFontSans)
         fontSize(fontSizeMedium16)
         lineHeight(lineHeightSmall22)
         color(colorBase)
-        // Read-only values share the disabled field ground at every depth.
-        backgroundColor(backgroundColorDisabled)
-        border(borderWidthBase, .solid, borderColorSubtle)
-        borderRadius(borderRadiusBase)
+        backgroundColor(.transparent)
+        border(.none)
+        borderRadius(0)
         minWidth(0)
       }
-      // What was sent out stands on white, the page's own ground.
-      selector("&[data-sent='true'] > .datum-value") {
-        backgroundColor(backgroundColorBase)
-      }
-      // The value's one line, inside the box so that the fades take its
-      // letters and not the box's border or ground: past the box it fades
-      // and scrolls sideways, and a tap on touch wraps it (EdgeFadeView.swift).
-      // Block (never flex), so inline separators (`", "`, `", and "`) between
-      // sibling spans keep their spaces instead of collapsing at flex boundaries.
+      // The value's one line, fading out at each edge that hides some of it
+      // and scrolling sideways (EdgeFadeView.swift). Block (never flex), so
+      // inline separators (`", "`, `", and "`) between sibling spans keep
+      // their spaces instead of collapsing at flex boundaries.
       descendant(".datum-text") {
         display(.block)
         flex(1)
         minWidth(0)
-        // An empty value keeps its line, so its box is as tall as the others.
+        // An empty value keeps its line height.
         minHeight(lineHeightSmall22)
       }
       selector("&[data-wraps='true'] .datum-text") {

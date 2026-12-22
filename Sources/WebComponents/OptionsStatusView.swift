@@ -37,7 +37,7 @@ public struct OptionsStatusView: HTMLContent {
   public func build() -> DOM.Node {
     div {
       div {
-        RotatingThreeArcRingView(size: lineHeightSmall22, ariaLabel: "Loading the options")
+        RotatingSpokedRingSectorView(size: lineHeightSmall22, ariaLabel: "Loading the options")
       }
       .class("options-status-loading")
       div { FieldValidationMessageView(status: .error, message: "The options could not be loaded.") }

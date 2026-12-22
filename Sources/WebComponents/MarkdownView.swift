@@ -128,7 +128,9 @@
           width(perc(100))
           maxWidth(perc(100))
           minWidth(0)
+          flexShrink(0)
           overflowX(.auto)
+          overflowY(.hidden)
           boxSizing(.borderBox)
         }
         selector("& .markdown-table-scroll table") {

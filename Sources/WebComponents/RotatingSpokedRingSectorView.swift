@@ -7,10 +7,11 @@ import HTMLBuilder
 import SVGBuilder
 import WebTypes
 
-/// Turning twin of `ThreeArcRingView`: neutral global loading spinner and
-/// running global arbitration on a `Tribunal`. Drawn on the exact same circle
-/// and 0°/120°/240° 40°/80° arcs.
-public struct RotatingThreeArcRingView: HTMLContent {
+/// Turning twin of `SpokedRingView`: neutral global loading spinner and running
+/// global arbitration on a `Tribunal`. Draws the 120° sector (5 spokes at 0°,
+/// 30°, 60°, 90°, 120°, `r = 256 → 512`, `iconStrokeWidth`, sharp butt caps) in
+/// uniform blue, matching every other process sector in the family.
+public struct RotatingSpokedRingSectorView: HTMLContent {
   let size: CSS.Length
   let ariaHidden: Bool
   let ariaLabel: String
@@ -31,8 +32,8 @@ public struct RotatingThreeArcRingView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path()
-        .d(ThreeArcRingView.commands)
-        .class("rotating-three-arc-ring-shape")
+        .d(SpokedRingView.sectorCommands)
+        .class("rotating-spoked-ring-sector-shape")
         .fill(.none)
         .stroke(.currentColor)
         .strokeWidth(iconStrokeWidth)
@@ -40,9 +41,11 @@ public struct RotatingThreeArcRingView: HTMLContent {
     }
     .class(
       stringIsEmpty(`class`)
-        ? "rotating-three-arc-ring-view" : "rotating-three-arc-ring-view \(`class`)"
+        ? "rotating-spoked-ring-sector-view" : "rotating-spoked-ring-sector-view \(`class`)"
     )
-    .viewBox(0, 0, 1024, 1024)
+    // 3-unit margin around the 1024 box keeps the exact center (512, 512)
+    // while preventing 514.11-radius butt-cap corners from clipping mid-spin.
+    .viewBox(-3, -3, 1030, 1030)
     .xmlns("http://www.w3.org/2000/svg")
     .role("progressbar")
     .ariaHidden(ariaHidden)
@@ -51,13 +54,13 @@ public struct RotatingThreeArcRingView: HTMLContent {
       width(size)
       height(size)
       selector("&") { display(.inlineBlock); flexShrink(0); color(colorBlue) }
-      child(".rotating-three-arc-ring-shape") {
+      child(".rotating-spoked-ring-sector-shape") {
         transformOrigin(perc(50), perc(50))
-        animation("rotating-three-arc-ring-spin", animationDurationFast, animationTimingFunctionBase, .infinite)
+        animation("rotating-spoked-ring-sector-spin", animationDurationFast, animationTimingFunctionBase, .infinite)
         media(prefersReducedMotion(.reduce)) { animation("none") }
       }
-      selector("[data-replay-paused='true'] & > .rotating-three-arc-ring-shape") { animationPlayState(.paused) }
-      keyframes("rotating-three-arc-ring-spin") {
+      selector("[data-replay-paused='true'] & > .rotating-spoked-ring-sector-shape") { animationPlayState(.paused) }
+      keyframes("rotating-spoked-ring-sector-spin") {
         from { transform(rotate(deg(0))) }
         to { transform(rotate(deg(360))) }
       }
@@ -68,14 +71,14 @@ public struct RotatingThreeArcRingView: HTMLContent {
 #if CLIENT
   import WebAPIs
 
-  public enum RotatingThreeArcRingFactory {
+  public enum RotatingSpokedRingSectorFactory {
     public static func createElement(
       size: CSS.Length = sizeIconSmall,
       ariaHidden: Bool = true,
       class: String = ""
     ) -> DOM.Element {
-      StyleSheetLoader.ensure("rotating-three-arc-ring-view")
-      return renderDetachedElement(RotatingThreeArcRingView(
+      StyleSheetLoader.ensure("rotating-spoked-ring-sector-view")
+      return renderDetachedElement(RotatingSpokedRingSectorView(
         size: size, ariaHidden: ariaHidden, class: `class`
       ).render(), in: .span)
     }

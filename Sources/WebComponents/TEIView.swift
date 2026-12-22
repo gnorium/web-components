@@ -2027,7 +2027,9 @@ public enum TEISentenceSelection {
         descendant(".tei-table-scroll") {
           maxWidth(perc(100))
           minWidth(0)
+          flexShrink(0)
           overflowX(.auto)
+          overflowY(.hidden)
         }
         descendant(".tei-table") {
           borderCollapse(.collapse)

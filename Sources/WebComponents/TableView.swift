@@ -1075,10 +1075,13 @@ public struct TableView: HTMLContent {
         width(perc(100))
         display(.flex)
         flexDirection(.column)
+        flexShrink(0)
         minHeight(0)
       }
       descendant(".table-scroll") {
         overflowX(.auto)
+        overflowY(.hidden)
+        flexShrink(0)
         // No reserved scrollbar gutter: the header and the stripes span the
         // box's whole inner width. The last column's 16px spacer (header and
         // cells) keeps its label clear of an overlay scrollbar; a classic one
@@ -1093,7 +1096,6 @@ public struct TableView: HTMLContent {
       }
       selector("&.table-empty .table-inner-wrapper") {
         minHeight(px(160))
-        flexShrink(0)
       }
       selector("&.table-empty .table-scroll") {
         flexDirection(.column)

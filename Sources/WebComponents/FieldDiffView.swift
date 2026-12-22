@@ -147,11 +147,19 @@ public struct FieldDiffView: HTMLContent {
       "& .diff-wrap-\(name) .sense-editor-view",
       "& .diff-wrap-\(name) .text-input-input:not(.form-info-panel *)",
       "& .diff-wrap-\(name) .text-area-input:not(.form-info-panel *)",
-      "& .diff-wrap-\(name) .dropdown-trigger:not(.form-info-panel *)",
-      "& .diff-wrap-\(name) .datum-value:not(.form-info-panel *)"
+      "& .diff-wrap-\(name) .dropdown-trigger:not(.form-info-panel *)"
     ) {
       // A ring is the border and an outline of its color, never a shadow.
       borderColor(color).important()
+      outline(borderWidthBase, .solid, color).important()
+      outlineOffset(px(0)).important()
+    }
+    // Borderless datums gain a compact frame only when diff-highlighted so the
+    // colored ring clears the text cleanly without turning resting datums into boxes.
+    selector("& .diff-wrap-\(name) .datum-value:not(.form-info-panel *)") {
+      border(borderWidthBase, .solid, color).important()
+      borderRadius(borderRadiusBase).important()
+      padding(spacing4, spacing8).important()
       outline(borderWidthBase, .solid, color).important()
       outlineOffset(px(0)).important()
     }

@@ -74,6 +74,7 @@
           display(.block)
           maxWidth(perc(100))
           overflowX(.auto)
+          overflowY(.hidden)
         }
       }
       .build()

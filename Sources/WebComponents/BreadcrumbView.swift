@@ -88,6 +88,7 @@
           flex("1 1 auto")
           minWidth(0)
           overflowX(.auto)
+          overflowY(.hidden)
         }
         // Wrap between crumbs without hiding any ancestors in a menu.
         descendant(".breadcrumb-list") {
