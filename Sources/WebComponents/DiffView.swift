@@ -278,7 +278,11 @@ public struct DiffView: HTMLContent {
       modeName = "code"
       let lines = DiffEngine.lines(old: old, new: new, markup: markup)
       body = rows([lines]) { line in
-        segmentNodes(line.segments)
+        if markup {
+          Self.syntaxSegmentNodes(line.segments, language: .xml)
+        } else {
+          segmentNodes(line.segments)
+        }
       }
     #if SERVER
       case .rendered(let old, let new):
@@ -561,6 +565,12 @@ public struct DiffView: HTMLContent {
         height(em(1))
         verticalAlign(.textBottom)
       }
+      #if SERVER
+        // Syntax roles inside code diff panes (both unchanged context lines and
+        // unchanged runs on modified lines); `.diff-changed` rules below keep
+        // changed spans white (`colorOnSolid`) on solid red/green.
+        CodeSyntax.highlightCSS("&[data-diff-mode='code'] .diff-content")
+      #endif
       // A changed line reads in the base color on its subtle tint, red
       // where it was, green where it is; the characters that changed in it
       // stand out on the solid red or green, in white in both themes, as
@@ -721,6 +731,64 @@ extension DiffView {
       .class("diff-changed")
       .data("blank", DiffEngine.isSpace(text))
       .build()
+  }
+
+  /// Renders a code diff line's segments with `CodeSyntax` spans on
+  /// unchanged runs while leaving `.diff-changed` spans uncolored so solid
+  /// red/green highlights always carry crisp `colorOnSolid` foregrounds.
+  static func syntaxSegmentNodes(_ segments: [DiffSegment], language: CodeSyntax.Language) -> [DOM.Node] {
+    var byteBuffer: [UInt8] = []
+    for segment in segments {
+      switch segment {
+      case .unchanged(let text), .changed(let text):
+        byteBuffer.append(contentsOf: text.utf8)
+      }
+    }
+    let tokens = CodeSyntax.tokens(byteBuffer, language: language)
+    var out: [DOM.Node] = []
+    var cursor = 0
+    var tokenIndex = 0
+    for segment in segments {
+      switch segment {
+      case .changed(let text):
+        let length = Array(text.utf16).count
+        out.append(Self.changed(text))
+        cursor += length
+      case .unchanged(let text):
+        let units = Array(text.utf16)
+        let segStart = cursor
+        let segEnd = cursor + units.count
+        while tokenIndex < tokens.count && tokens[tokenIndex].end <= segStart {
+          tokenIndex += 1
+        }
+        var local = segStart
+        var scan = tokenIndex
+        while scan < tokens.count && tokens[scan].start < segEnd {
+          let token = tokens[scan]
+          if token.end > segStart {
+            let s = max(local, token.start)
+            let e = min(segEnd, token.end)
+            if local < s {
+              out.append(DOM.Text(String(decoding: units[(local - segStart)..<(s - segStart)], as: UTF16.self)))
+            }
+            if s < e {
+              out.append(
+                span { String(decoding: units[(s - segStart)..<(e - segStart)], as: UTF16.self) }
+                  .data("code-kind", token.kind.highlightName)
+                  .build())
+              local = e
+            }
+          }
+          if token.end <= segEnd { tokenIndex = scan + 1 }
+          scan += 1
+        }
+        if local < segEnd {
+          out.append(DOM.Text(String(decoding: units[(local - segStart)..<(segEnd - segStart)], as: UTF16.self)))
+        }
+        cursor = segEnd
+      }
+    }
+    return out
   }
 }
 

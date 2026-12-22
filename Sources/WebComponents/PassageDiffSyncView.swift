@@ -116,8 +116,12 @@ public enum PassageDiffSyncViewHydration {
     }
     scope.setAttribute("data-passage-pair", key)
     let pair = Pair(scope: scope, source: source, port: port, box: box, key: key)
-    pair.resizeHandle = source.observeResize { _, _ in pair.schedulePresentation() }
+    pair.resizeHandle = source.observeResize { _, _ in
+      pair.cachedAnchors = []
+      pair.schedulePresentation()
+    }
     pair.mutationHandle = scope.observeMutations(subtree: true, attributeFilter: ["data-reflow", "data-header", "style", "class"]) {
+      pair.cachedAnchors = []
       pair.schedulePresentation()
     }
     pair.portScrollListener = port.addEventListener(.scroll) { _ in pair.schedule(fromSource: true) }
@@ -144,6 +148,10 @@ public enum PassageDiffSyncViewHydration {
     var cachedHeight = 0.0
     var cachedPositions: [Double] = []
     var presentationKey = ""
+    var cachedAnchors: [(source: Double, diff: Double)] = []
+    var cachedAnchorSourceHeight = -1.0
+    var cachedAnchorDiffHeight = -1.0
+    var cachedAnchorSourceWidth = -1.0
 
     init(scope: DOM.Element, source: DOM.Element, port: DOM.Element, box: DOM.Element, key: String) {
       self.scope = scope; self.source = source; self.port = port; self.box = box; self.key = key
@@ -226,6 +234,7 @@ public enum PassageDiffSyncViewHydration {
       }
       if stringEquals(signature, presentationKey) { return }
       presentationKey = signature
+      cachedAnchors = []
       box.setAttribute("data-passage-linked", "true")
       box.setAttribute("data-passage-wrap", wraps ? "true" : "false")
       if column > 0 {
@@ -376,12 +385,16 @@ public enum PassageDiffSyncViewHydration {
       let from = { (point: (source: Double, diff: Double)) in fromSource ? point.source : point.diff }
       let to = { (point: (source: Double, diff: Double)) in fromSource ? point.diff : point.source }
       if value <= from(first) { return to(first) }
-      for index in 1..<points.count where value <= from(points[index]) {
-        let a = points[index - 1], b = points[index]
-        let span = from(b) - from(a)
-        return to(a) + (span > 0 ? (value - from(a)) / span : 1) * (to(b) - to(a))
+      if value >= from(last) { return to(last) }
+      var low = 1
+      var high = points.count - 1
+      while low < high {
+        let mid = (low + high) / 2
+        if from(points[mid]) < value { low = mid + 1 } else { high = mid }
       }
-      return to(last)
+      let a = points[low - 1], b = points[low]
+      let span = from(b) - from(a)
+      return to(a) + (span > 0 ? (value - from(a)) / span : 1) * (to(b) - to(a))
     }
 
     /// The other side scrolled to the place the moved one shows. A side's
@@ -390,26 +403,43 @@ public enum PassageDiffSyncViewHydration {
     /// end at the end), so both ends meet, and carrying a place back gives
     /// the scroll it came from.
     func synchronize() {
-      presentation()
-      guard source.clientWidth > 0, port.clientHeight > 0, box.clientHeight > 0,
-        let sourceRect = source.getBoundingClientRect(), let portRect = port.getBoundingClientRect(),
-        let boxRect = box.getBoundingClientRect(), !box.querySelectorAll(".diff-row").isEmpty else { return }
-      let scale = source.offsetWidth > 0 ? sourceRect.width / source.offsetWidth : 1
-      let padding = pixels(window.getComputedStyle(source).getPropertyValue("padding-top")) * scale
-      let origin = source.id == port.id ? padding : port.scrollTop + sourceRect.top - portRect.top + padding
-      let points = anchors(origin: origin, scale: scale, boxRect: boxRect)
-      let sourceRange = max(0, port.scrollHeight - port.clientHeight)
-      let diffRange = max(0, box.scrollHeight - box.clientHeight)
+      if stringIsEmpty(presentationKey) { presentation() }
+      let sourceHeight = port.scrollHeight
+      let diffHeight = box.scrollHeight
+      let sourceWidth = source.clientWidth
+      guard sourceWidth > 0, port.clientHeight > 0, box.clientHeight > 0 else { return }
+      let points: [(source: Double, diff: Double)]
+      if !cachedAnchors.isEmpty
+        && sourceHeight == cachedAnchorSourceHeight
+        && diffHeight == cachedAnchorDiffHeight
+        && sourceWidth == cachedAnchorSourceWidth
+      {
+        points = cachedAnchors
+      } else {
+        guard let sourceRect = source.getBoundingClientRect(), let portRect = port.getBoundingClientRect(),
+          let boxRect = box.getBoundingClientRect(), !box.querySelectorAll(".diff-row").isEmpty
+        else { return }
+        let scale = source.offsetWidth > 0 ? sourceRect.width / source.offsetWidth : 1
+        let padding = pixels(window.getComputedStyle(source).getPropertyValue("padding-top")) * scale
+        let origin = source.id == port.id ? padding : port.scrollTop + sourceRect.top - portRect.top + padding
+        points = anchors(origin: origin, scale: scale, boxRect: boxRect)
+        cachedAnchors = points
+        cachedAnchorSourceHeight = sourceHeight
+        cachedAnchorDiffHeight = diffHeight
+        cachedAnchorSourceWidth = sourceWidth
+      }
+      let sourceRange = max(0, sourceHeight - port.clientHeight)
+      let diffRange = max(0, diffHeight - box.clientHeight)
       if fromSource {
         let place = port.scrollTop + (sourceRange > 0 ? port.scrollTop / sourceRange : 0) * port.clientHeight
         let focus = Self.carry(place, points, fromSource: true)
         PassageDiffSyncViewHydration.scroll(
-          box, left: port.scrollLeft, top: focus * diffRange / max(1, box.scrollHeight))
+          box, left: port.scrollLeft, top: focus * diffRange / max(1, diffHeight))
       } else {
         let place = box.scrollTop + (diffRange > 0 ? box.scrollTop / diffRange : 0) * box.clientHeight
         let focus = Self.carry(place, points, fromSource: false)
         PassageDiffSyncViewHydration.scroll(
-          port, left: box.scrollLeft, top: focus * sourceRange / max(1, port.scrollHeight))
+          port, left: box.scrollLeft, top: focus * sourceRange / max(1, sourceHeight))
       }
     }
   }

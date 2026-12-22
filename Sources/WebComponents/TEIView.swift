@@ -1735,6 +1735,12 @@ public enum TEISentenceSelection {
             : pageNode
           if renderingOnly {
             basePage
+              .data("zones", Self.zoneData(of: page))
+              .data("text-block", Self.textBlockData(of: page))
+              .data("text-block-derived", page.textBlock?.derived == true)
+              .data("scan-layout", Self.scanLayoutData(of: page))
+              .data("body-leading", Self.bodyLeadingData(of: page))
+              .data("scan-em", Self.scanEmData(of: page))
               .data("page-index", realIndex)
               .data("active", index == (self.page ?? 0) ? "true" : "false")
           } else {

@@ -287,21 +287,7 @@
         }
       }
       // A pane scrolled: the stretches it now shows painted, once a frame.
-      if !listensToScroll {
-        listensToScroll = true
-        _ = document.addEventListener(
-          "scroll",
-          { _ in
-            guard !scrollPending else { return }
-            scrollPending = true
-            _ = window.requestAnimationFrame(timed: { time in
-              frameTime = time
-              scrollPending = false
-              pruneDisconnected()
-              for editor in editors where editor.shown { repaint(editor) }
-            })
-          }, capture: true, passive: true)
-      }
+      ensureScrollListener()
       // A pane resized wraps lines anew: every shown editor renumbered.
       if !listensToResize {
         listensToResize = true
@@ -328,9 +314,27 @@
     /// card's body drawn as the click that opens it is heard, before the
     /// accordion has laid it out, colored in that same task rather than a
     /// frame later (`colorWhole`).
+    private static func ensureScrollListener() {
+      guard !listensToScroll else { return }
+      listensToScroll = true
+      _ = document.addEventListener(
+        "scroll",
+        { _ in
+          guard !scrollPending else { return }
+          scrollPending = true
+          _ = window.requestAnimationFrame(timed: { time in
+            frameTime = time
+            scrollPending = false
+            pruneDisconnected()
+            for editor in editors where editor.shown { repaint(editor) }
+          })
+        }, capture: true, passive: true)
+    }
+
     public static func colorText(_ code: DOM.Element) {
       pruneDisconnected()
       guard !code.hasAttribute("data-code-colored") else { return }
+      ensureScrollListener()
       code.setAttribute(data("code-colored"), "true")
       let viewer = Editor(code: code, input: nil)
       editors.append(viewer)
@@ -483,7 +487,7 @@
         return
       }
       guard editor.idle == 0 else { return }
-      editor.idle = window.requestIdleCallback { deadline in
+      editor.idle = window.requestIdleCallback(timeout: 50) { deadline in
         editor.idle = 0
         guard editor.code.isConnected else { return }
         if editor.grown { takeGrowth(editor) }
@@ -599,10 +603,17 @@
       let block = editor.blocks[index]
       let end = blockEndByte(editor, index)
       var to = block.restartByte
-      var lines = 0
-      while to < end, lines < block.reach {
-        if editor.bytes[to] == 0x0A { lines += 1 }
-        to += 1
+      if editor.language == .xml || editor.language == .json {
+        // `CodeSyntax.tokens` always returns `clean = 0` for XML and JSON
+        // (whole-document grammars); tokenize in a single pass instead of
+        // doubling `reach` and discarding intermediate passes.
+        to = end
+      } else {
+        var lines = 0
+        while to < end, lines < block.reach {
+          if editor.bytes[to] == 0x0A { lines += 1 }
+          to += 1
+        }
       }
       let slice = Array(editor.bytes[block.restartByte..<to])
       var clean = 0
@@ -775,10 +786,14 @@
       let total = editor.nodes.last?.end ?? 0
       guard total > 0, let rect = editor.code.getBoundingClientRect(), rect.height > 0 else { return nil }
       let height = window.innerHeight
-      guard rect.bottom > -height, rect.top < 2 * height else { return nil }
+      let pane = editor.code.closest(".artifact-markup, .artifact-document-header")?.getBoundingClientRect()
+      let visibleTop = max(pane?.top ?? 0, 0)
+      let visibleBottom = min(pane?.bottom ?? height, height)
+      guard rect.bottom > visibleTop - height, rect.top < visibleBottom + height else { return nil }
+      let isLinedScrollport = pane != nil && editor.code.hasAttribute("data-code-lined")
       func unit(at y: Double) -> Int {
         let clamped = min(max(y, rect.top), rect.bottom)
-        if clamped >= 0, clamped < height,
+        if !isLinedScrollport, clamped >= visibleTop, clamped < visibleBottom,
           // Its first column of pixels, inside its box.
           let caret = document.caretPositionFromPoint(max(rect.left, 0) + 1, clamped), let node = caret.offsetNode
         {
@@ -810,8 +825,8 @@
         }
         return Int(Double(total) * (clamped - rect.top) / rect.height)
       }
-      let rawTop = min(max(unit(at: 0), 0), total)
-      let rawBottom = min(max(unit(at: height - 1), 0), total)
+      let rawTop = min(max(unit(at: visibleTop), 0), total)
+      let rawBottom = min(max(unit(at: visibleBottom - 1), 0), total)
       let lo = min(rawTop, rawBottom)
       let hi = max(rawTop, rawBottom)
       let span = hi - lo
