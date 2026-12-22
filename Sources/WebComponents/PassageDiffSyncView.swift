@@ -28,16 +28,16 @@ public enum PassageDiffSyncViewHydration {
     for reader in root.querySelectorAll(".testament-view") {
       let translated = stringEquals(reader.querySelector(".artifact-view")?.getAttribute("data-translated") ?? "false", "true")
       let layer = translated ? "translated-markup" : "markup"
-      if let source = reader.querySelector(".tei-page[data-active='true'] [data-layer='" + layer + "'] .code-code"),
+      if let source = reader.querySelector(".artifact-markup .tei-page[data-active='true'] [data-layer='" + layer + "'] .code-code"),
         let slot = reader.querySelector(".testament-diff[data-active='true']") {
         let box = translated ? slot.querySelector(".testament-translation-diff .diff-box") : slot.querySelector(".frame-diff-view .diff-box")
         bind(reader, source: source, box: box)
       }
-      // The document's header and its diff under the Header pane (user,
-      // 2026-10-26), paired on the viewer, as the page's are on the reader.
+      // The document's header and its diff in the right compare pane,
+      // paired on the viewer, as the page's are on the reader.
       if let viewer = reader.querySelector(".artifact-view"),
         let source = viewer.querySelector(".artifact-document-header .code-code"),
-        let box = viewer.querySelector(".artifact-under-header .diff-box") {
+        let box = viewer.querySelector(".artifact-compare-header .diff-box") {
         bind(viewer, source: source, box: box)
       }
     }
@@ -107,7 +107,10 @@ public enum PassageDiffSyncViewHydration {
     let port = scrollport(source, within: scope)
     let key = stringJoin([intToString(Int(source.id)), intToString(Int(box.id))], separator: ":")
     if let existing = bindings[scope.id] {
-      if stringEquals(existing.key, key) && existing.port.id == port.id { return }
+      if stringEquals(existing.key, key) && existing.port.id == port.id {
+        existing.schedulePresentation()
+        return
+      }
       existing.teardown()
       bindings[scope.id] = nil
     }
@@ -185,7 +188,14 @@ public enum PassageDiffSyncViewHydration {
       // shown (it is measured only while both are drawn, neither scrolled
       // across): the first line's text moved by what still parts it from
       // the code's (user, 2026-10-26).
-      if box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
+      // Side-by-side compare pane (`.artifact-compare`): align the diff's
+      // gutter width to the source's padding-inline-start without applying a
+      // horizontal `--passage-shift` across separate columns.
+      if box.closest(".artifact-compare") != nil {
+        let gutter = max(0, padStart * scale)
+        box.style.setProperty("--code-start", doubleToString(gutter) + "px")
+        _ = box.style.removeProperty("--passage-shift")
+      } else if box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
         let line = first?.getBoundingClientRect(),
         let text = box.querySelector(".diff-content")?.getBoundingClientRect()
       {
@@ -194,7 +204,7 @@ public enum PassageDiffSyncViewHydration {
         // its code's: its lines' text there, each sign centered in the
         // gutter before it as the code's numbers are, and its "± Diff" the
         // same—the icon centered in it, its word at the edge.
-        if box.closest(".frame-diff-view, .testament-translation-diff, .artifact-under-header") != nil,
+        if box.closest(".frame-diff-view, .testament-translation-diff") != nil,
           let boxRect = box.getBoundingClientRect()
         {
           let gutter = max(0, codeLeft - boxRect.left)

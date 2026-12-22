@@ -99,6 +99,12 @@ public enum TEISentenceSelection {
     /// `data-element-zones` until Frame or Overlay is active, fetching them on
     /// demand via `pagesURL?part=zones`.
     let lazyZones: Bool
+    /// Emit only the rendered diplomatic (and translated, when supplied)
+    /// layers without Raw XML blocks, zone attributes, or overlay metadata
+    /// (for the right-pane previous Parse comparison).
+    let renderingOnly: Bool
+    /// Element ID prefix for each rendered `.tei-page` node.
+    let idPrefix: String
     /// Pre-parsed pages when the caller has already parsed `teiXml` with the
     /// same `highlights` and word-marking settings (`TestamentView`).
     private let parsedPages: [TEIPage]?
@@ -160,7 +166,7 @@ public enum TEISentenceSelection {
       marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0,
       pageIndices: [Int]? = nil, direction: String? = nil,
       editsCode: Bool = false, parsedPages: [TEIPage]? = nil, lazyRaw: Bool = false,
-      lazyZones: Bool = false
+      lazyZones: Bool = false, renderingOnly: Bool = false, idPrefix: String = "tei-page"
     ) {
       self.editsCode = editsCode
       self.marksWords = marksWords
@@ -171,6 +177,8 @@ public enum TEISentenceSelection {
       self.pageIndices = pageIndices
       self.lazyRaw = lazyRaw
       self.lazyZones = lazyZones
+      self.renderingOnly = renderingOnly
+      self.idPrefix = idPrefix
       self.parsedPages = parsedPages
       self.teiXml = teiXml
       self.editable = editable
@@ -1532,31 +1540,32 @@ public enum TEISentenceSelection {
       let defersRaw = lazyRaw && !editable && !editsCode
       let defersZones = lazyZones && !editable && !editsCode
       // Read only the single rendered surface on a 1-page windowed render;
-      // skip facsimile extraction altogether when Raw XML is deferred.
+      // skip facsimile extraction altogether when Raw XML is deferred or renderingOnly.
       let singleSurface: (index: Int, surface: String)? =
-        if defersRaw {
+        if defersRaw || renderingOnly {
           nil
         } else if let only = self.page, drawn.isEmpty, pages.indices.contains(only) {
           (only, TEIFacsimile.surface(of: pages[only], in: teiXml))
         } else {
           nil
         }
-      let surfaces = (defersRaw || singleSurface != nil) ? [] : TEIFacsimile.surfaces(of: pages, in: teiXml)
+      let surfaces = (defersRaw || renderingOnly || singleSurface != nil) ? [] : TEIFacsimile.surfaces(of: pages, in: teiXml)
       // Record pages register an empty reader before fetching its contents:
       // formula styles are registered then, even with no formula yet.
       _ = TEIMathView(TEIMath(display: false, content: [])).build()
       return div {
-        if pages.isEmpty {
+        if pages.isEmpty && !renderingOnly {
           p { "This document has no page breaks to read by. The raw XML is below." }
             .class("tei-empty")
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
-          let tabStop = glossURL == nil ? nil : Self.firstWord(of: page.lines)
-          let pageWords = (wordsMarked || !defersZones) ? TEIRenderer.words(of: page) : []
+          let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
+          let tabStop = (renderingOnly || glossURL == nil) ? nil : Self.firstWord(of: page.lines)
+          let pageWords = (!renderingOnly && (wordsMarked || !defersZones)) ? TEIRenderer.words(of: page) : []
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
-          let reader = (wordsMarked ? marking(page, words: pageWords) : self).measuring(typeArea)
+          let reader = (!renderingOnly && wordsMarked ? marking(page, words: pageWords) : self).measuring(typeArea)
           let pageNode = div {
             div {
               if typeArea != nil {
@@ -1609,61 +1618,62 @@ public enum TEISentenceSelection {
             // 2026-10-21), never in a page's XML.
             // Edited or read, the same text (`shownCode`): the page as it is
             // stored, formatted. Deferred on windowed read-only views until
-            // the XML switch is toggled.
-            let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
-            if defersRaw {
-              div {}
+            // the XML switch is toggled; omitted on rendering-only compare panes.
+            if !renderingOnly {
+              if defersRaw {
+                div {}
+                  .class("tei-page-raw")
+                  .data("layer", "markup")
+                  .data("raw-lazy", true)
+              } else {
+                let pageSurface = singleSurface?.index == index ? (singleSurface?.surface ?? "") : surfaces[index]
+                let code = TEIFacsimile.headed(
+                  TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: pageSurface)
+                div {
+                  if editable {
+                    // A form of its own, so the page can be sent to be read back
+                    // as it is being edited—its image and its code.
+                    form {
+                      input()
+                        .type(.hidden)
+                        .name("frame")
+                        .value(Self.serviceID(ofFacsimile: page.facsimileURL))
+                      CodeEditorView(
+                        id: "tei-page-raw-\(realIndex)",
+                        name: "markup",
+                        // Its surface too, edited as any of its code (user,
+                        // 2026-10-16); never its header.
+                        value: code,
+                        ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)",
+                        lined: true
+                      )
+                    }
+                    .class("tei-page-edit")
+                  } else if editsCode {
+                    CodeEditorView(
+                      id: "tei-page-code-\(realIndex)", name: "", value: code,
+                      ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)", lined: true)
+                  } else {
+                    // The page's code formatted, one element a line (`shownCode`),
+                    // its surface as its <facsimile> as its diff shows it (user,
+                    // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
+                    // A scan's zones can add tens of thousands of syntax
+                    // spans. Ship the numbered XML intact and paint its tokens
+                    // in the same first-visible order as a quote or translation.
+                    CodeView(code, showLineNumbers: false, lined: true,
+                      colorLinesOnReveal: page.textBlock != nil || !page.zones.isEmpty
+                        || !highlights.isEmpty || index != (self.page ?? 0))
+                  }
+                }
                 .class("tei-page-raw")
                 .data("layer", "markup")
-                .data("raw-lazy", true)
-            } else {
-              let pageSurface = singleSurface?.index == index ? (singleSurface?.surface ?? "") : surfaces[index]
-              let code = TEIFacsimile.headed(
-                TEIRendition.headedPage(Self.shownCode(page.markup), renditions: ""), surface: pageSurface)
-              div {
-                if editable {
-                  // A form of its own, so the page can be sent to be read back
-                  // as it is being edited—its image and its code.
-                  form {
-                    input()
-                      .type(.hidden)
-                      .name("frame")
-                      .value(Self.serviceID(ofFacsimile: page.facsimileURL))
-                    CodeEditorView(
-                      id: "tei-page-raw-\(realIndex)",
-                      name: "markup",
-                      // Its surface too, edited as any of its code (user,
-                      // 2026-10-16); never its header.
-                      value: code,
-                      ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)",
-                      lined: true
-                    )
-                  }
-                  .class("tei-page-edit")
-                } else if editsCode {
-                  CodeEditorView(
-                    id: "tei-page-code-\(realIndex)", name: "", value: code,
-                    ariaLabel: page.label.isEmpty ? "Code of this page" : "Code of \(page.label)", lined: true)
-                } else {
-                  // The page's code formatted, one element a line (`shownCode`),
-                  // its surface as its <facsimile> as its diff shows it (user,
-                  // 2026-10-16), numbered and soft-wrapped (user, 2026-10-11).
-                  // A scan's zones can add tens of thousands of syntax
-                  // spans. Ship the numbered XML intact and paint its tokens
-                  // in the same first-visible order as a quote or translation.
-                  CodeView(code, showLineNumbers: false, lined: true,
-                    colorLinesOnReveal: page.textBlock != nil || !page.zones.isEmpty
-                      || !highlights.isEmpty || index != (self.page ?? 0))
-                }
               }
-              .class("tei-page-raw")
-              .data("layer", "markup")
             }
 
             // The translation, set by the very reader that sets the
             // markup above: the same lines, the same classes.
+            let translated = translation?.pages[Self.serviceID(ofFacsimile: page.facsimileURL)]
             if let translation {
-              let translated = translation.pages[Self.serviceID(ofFacsimile: page.facsimileURL)]
               div {
                 // A page not translated is empty, never a dash: a dash in a
                 // text would read as the page's (user, 2026-10-07).
@@ -1687,7 +1697,7 @@ public enum TEISentenceSelection {
               .dir("auto")
               // The translation's own code, under Raw while its language
               // switch is on (user, 2026-10-07): two switches, four layers.
-              if let translated {
+              if !renderingOnly, let translated {
                 if defersRaw {
                   div {}
                     .class("tei-page-raw")
@@ -1704,7 +1714,7 @@ public enum TEISentenceSelection {
             }
           }
           .class("tei-page")
-          .id("tei-page-\((pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex))")
+          .id("\(idPrefix)-\(realIndex)")
           // What pairs this markup with a canvas. The viewer matches on it.
           .data("service-id", Self.serviceID(ofFacsimile: page.facsimileURL))
           // The page's own label, its `pb`'s `n`: the viewer's footer names
@@ -1715,36 +1725,51 @@ public enum TEISentenceSelection {
           // and the reader's structure overlay is off and disabled on it
           // (user, 2026-10-17).
           .data("has-markup", TEIRenderer.hasMarkup(page.markup))
-          // The zones its markup names, for the reader to draw on its
-          // canvas as the caret or the pointer comes to them in Raw.
-          .data("zones", Self.zoneData(of: page))
-          // Its text block's corners on its scan, for the reader's overlay
-          // to lay the scan under the text by.
-          .data("text-block", Self.textBlockData(of: page))
-          // Whether that text block is derived (a page with no main text:
-          // the work's type area placed on its scan), which the overlay lays on
-          // the rendered type area itself, whole.
-          .data("text-block-derived", page.textBlock?.derived == true)
-          // The scan's measured layout (blocks, lines, words) and the body's
-          // leading: the structure overlay and the word correspondence; each
-          // word's zones, which the correspondence reads; each copy-evidence
-          // element's zone, which opens its gloss on the scan. Deferred until
-          // Frame or Overlay is active when `defersZones` is true.
-          let zoned =
-            defersZones
-            ? pageNode.data("zones-lazy", true)
+          let basePage =
+            translation != nil
+            ? pageNode.data(
+              "has-translation",
+              translation?.pages[Self.serviceID(ofFacsimile: page.facsimileURL)].map {
+                TEIRenderer.hasMarkup($0.page.markup)
+              } ?? false)
             : pageNode
-              .data("scan-layout", Self.scanLayoutData(of: page))
-              .data("word-zones", Self.wordZonesData(words: pageWords))
-              .data("element-zones", Self.elementZonesData(of: page))
-          zoned
-            .data("body-leading", Self.bodyLeadingData(of: page))
-            // The em the page is set in, on its scan: the overlay's type scale.
-            .data("scan-em", Self.scanEmData(of: page))
-            // Its place in the document, from 0: what the reader turns to and
-            // a roster names it by, where not every page is drawn.
-            .data("page-index", (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex))
-            .data("active", index == (self.page ?? 0) ? "true" : "false")
+          if renderingOnly {
+            basePage
+              .data("page-index", realIndex)
+              .data("active", index == (self.page ?? 0) ? "true" : "false")
+          } else {
+            // The zones its markup names, for the reader to draw on its
+            // canvas as the caret or the pointer comes to them in Raw.
+            let fullPage = basePage
+              .data("zones", Self.zoneData(of: page))
+              // Its text block's corners on its scan, for the reader's overlay
+              // to lay the scan under the text by.
+              .data("text-block", Self.textBlockData(of: page))
+              // Whether that text block is derived (a page with no main text:
+              // the work's type area placed on its scan), which the overlay lays on
+              // the rendered type area itself, whole.
+              .data("text-block-derived", page.textBlock?.derived == true)
+            // The scan's measured layout (blocks, lines, words) and the body's
+            // leading: the structure overlay and the word correspondence; each
+            // word's zones, which the correspondence reads; each copy-evidence
+            // element's zone, which opens its gloss on the scan. Deferred until
+            // Frame or Overlay is active when `defersZones` is true.
+            let zoned =
+              defersZones
+              ? fullPage.data("zones-lazy", true)
+              : fullPage
+                .data("scan-layout", Self.scanLayoutData(of: page))
+                .data("word-zones", Self.wordZonesData(words: pageWords))
+                .data("element-zones", Self.elementZonesData(of: page))
+            zoned
+              .data("body-leading", Self.bodyLeadingData(of: page))
+              // The em the page is set in, on its scan: the overlay's type scale.
+              .data("scan-em", Self.scanEmData(of: page))
+              // Its place in the document, from 0: what the reader turns to and
+              // a roster names it by, where not every page is drawn.
+              .data("page-index", realIndex)
+              .data("active", index == (self.page ?? 0) ? "true" : "false")
+          }
         }
       }
       .class("tei-view")
