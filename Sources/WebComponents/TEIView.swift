@@ -546,6 +546,10 @@ public enum TEISentenceSelection {
       for line in lines {
         switch line.kind {
         case .forme:
+          if line.sharesLine, !block.isEmpty {
+            block.append(line)
+            continue
+          }
           end()
           // Furniture that follows furniture with no line break between is
           // on the same line, whatever its role (Hamlet Q1: its catchword
