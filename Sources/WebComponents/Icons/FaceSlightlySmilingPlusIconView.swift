@@ -27,11 +27,11 @@
     public func build() -> DOM.Node {
       svg {
         path().d(M(570.95, 50.29), A(465.45, 465.45, 0, 1, 0, 973.71, 453.05))
-        path().d(M(651.61, 418.93), L(651.61, 372.39))
+        path().d(M(651.61, 442.20), L(651.61, 349.11))
         path().d(M(698.16, 186.21), L(977.43, 186.21))
         path().d(M(720.13, 651.66), A(279.27, 279.27, 0, 0, 1, 303.87, 651.66))
         path().d(M(837.79, 46.57), L(837.79, 325.84))
-        path().d(M(372.34, 418.93), L(372.34, 372.39))
+        path().d(M(372.34, 442.20), L(372.34, 349.11))
       }
       .class(stringIsEmpty(`class`) ? "face-slightly-smiling-plus-icon-view" : "face-slightly-smiling-plus-icon-view \(`class`)")
       .style { height(iconSize) }
