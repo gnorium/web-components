@@ -2623,6 +2623,36 @@ public enum TEISentenceSelection {
         selector(
           "& .tei-block[style*='word-spacing'] > .tei-line", "& .tei-block[style*='word-spacing'] > .tei-row > .tei-line"
         ) { CSS.Property("word-spacing", "inherit") }
+        // A display line shaped to its print (`base_tei._shape`: `transform:translateY(…)scale(…)`):
+        // centered blocks scale about their middle (`50% 50%`), while start- or end-aligned blocks
+        // (`#dp-…` `margin-inline-start`) scale from their aligned edge so scaling never shifts the
+        // line's start outward by `(scale - 1) / 2` of the block width.
+        selector("& .tei-block[style*='transform:']") {
+          CSS.Property("transform-origin", "0 50%")
+        }
+        selector("& .tei-block[style*='transform:']:dir(rtl)") {
+          CSS.Property("transform-origin", "100% 50%")
+        }
+        selector(
+          "& .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "& .tei-block[style*='transform:'][style*='text-align:center']"
+        ) {
+          CSS.Property("transform-origin", "50% 50%")
+        }
+        selector(
+          "& .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "& .tei-block[style*='transform:'][style*='text-align:right']",
+          "& .tei-block[style*='transform:'][style*='text-align:end']"
+        ) {
+          CSS.Property("transform-origin", "100% 50%")
+        }
+        selector(
+          "& .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "& .tei-block[style*='transform:'][style*='text-align:left']",
+          "& .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
+        ) {
+          CSS.Property("transform-origin", "0 50%")
+        }
         // A heading's space is the TEI's, as a paragraph's is.
         descendant(".tei-line-heading") {
           fontSize(.inherit)
