@@ -30,7 +30,7 @@
         path().d(M(350.71, 958.63), L(148.06, 958.63), L(46.74, 958.63), L(46.74, 148.04), L(46.74, 46.72), L(350.71, 46.72))
       }
       .class(stringIsEmpty(`class`) ? "log-out-icon-view" : "log-out-icon-view \(`class`)")
-      .style { height(iconSize) }
+      .style { width(iconSize) }
       .viewBox(0, 0, 1024, 1006)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)

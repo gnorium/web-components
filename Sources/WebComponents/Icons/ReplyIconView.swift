@@ -1,0 +1,44 @@
+#if SERVER
+  import CSSBuilder
+  import CSSOMBuilder
+  import DesignTokens
+  import DOMBuilder
+  import EmbeddedSwiftUtilities
+  import HTMLBuilder
+  import SVGBuilder
+  import WebTypes
+
+  /// Lucide's `reply` (ISC; THIRD_PARTY_NOTICES.md): horizontal mirror of
+  /// `ForwardIconView` carried flat into the house 1024-wide tight box with
+  /// the house stroke (`93.09`), butt caps, and miter joins.
+  public struct ReplyIconView: HTMLContent {
+    let iconSize: CSS.Length
+    let `class`: String
+
+    public init(
+      size: CSS.Length,
+      class: String = ""
+    ) {
+      self.iconSize = size
+      self.class = `class`
+    }
+
+    public func build() -> DOM.Node {
+      svg {
+        path().d(M(350.98, 602.93), L(66.32, 318.26), L(350.98, 33.6))
+        path().d(M(977.25, 659.87), L(977.25, 546), A(227.74, 227.74, 0, 0, 0, 749.52, 318.26), L(66.32, 318.26))
+      }
+      .class(stringIsEmpty(`class`) ? "reply-icon-view" : "reply-icon-view \(`class`)")
+      .style { width(iconSize) }
+      .viewBox(0, 0, 1024, 660)
+      .xmlns("http://www.w3.org/2000/svg")
+      .fill(.none)
+      .stroke(.currentColor)
+      .strokeWidth(93.09)
+      .strokeLinecap(.butt)
+      .strokeLinejoin(.miter)
+      .ariaHidden(true)
+      .build()
+    }
+  }
+#endif

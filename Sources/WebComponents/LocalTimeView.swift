@@ -214,16 +214,33 @@
       // stays.
       for element in document.querySelectorAll("[data-local-time-iso]") {
         guard let iso = element.getAttribute("data-local-time-iso") else { continue }
-        if stringEquals(element.dataset["localTimeWritten"] ?? "", iso) { continue }
-        let bubble = TooltipHydration.bubble(of: element)
-        if stringContains(element.className, "tooltip-trigger"), bubble == nil { continue }
-        guard let localString = formatLocalDate(iso) else { continue }
+        let format = element.getAttribute("data-local-time-format") ?? ""
         let prefix = element.getAttribute("data-local-time-prefix") ?? ""
         let suffix = element.getAttribute("data-local-time-suffix") ?? ""
+        let signature = stringJoin([iso, format, prefix, suffix], separator: "|")
+        if stringEquals(element.dataset["localTimeWritten"] ?? "", signature) { continue }
+        let bubble = TooltipHydration.bubble(of: element)
+        if stringContains(element.className, "tooltip-trigger"), bubble == nil { continue }
+        let localString: String?
+        if stringEquals(format, "dot") {
+          localString = Self.parseISOEpochMillis(iso).map(Self.formatDotDateTime(epochMs:))
+        } else {
+          localString = formatLocalDate(iso)
+        }
+        guard let localString else { continue }
         let target = bubble ?? element
         target.textContent = stringJoin([prefix, localString, suffix], separator: "")
-        element.dataset["localTimeWritten"] = iso
+        element.dataset["localTimeWritten"] = signature
       }
+    }
+
+    /// Formats epoch milliseconds as `"MMM d, yyyy · h:mm a"` in the browser's
+    /// local timezone (for trace round dividers, both SSR-hydrated and live).
+    public static func formatDotDateTime(epochMs: Double) -> String {
+      let moment = JSDate(time: epochMs)
+      let day = CalendarDate(year: moment.fullYear, month: moment.month + 1, day: moment.date).display
+      let clock = TimeOfDay(hour: moment.hours, minute: moment.minutes).text12
+      return stringJoin([day, " · ", clock], separator: "")
     }
 
     /// Parses an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM[:SS[.fff]](Z|[+-]HH:?MM)`)

@@ -32,7 +32,7 @@
         path().d(M(253.41, 362.57), L(512, 621.15), L(770.59, 362.57))
       }
       .class(stringIsEmpty(`class`) ? "download-icon-view" : "download-icon-view \(`class`)")
-      .style { height(iconSize) }
+      .style { width(iconSize) }
       .viewBox(0, 0, 1024, 978)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)

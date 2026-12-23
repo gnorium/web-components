@@ -29,7 +29,7 @@ public struct Undo2IconView: HTMLContent {
       path().d(M(66.32, 317.65), L(664.11, 317.65), A(313.13, 313.13, 0, 0, 1, 977.25, 630.78), A(313.13, 313.13, 0, 0, 1, 664.11, 943.92), L(464.85, 943.92))
     }
     .class(stringIsEmpty(`class`) ? "undo-2-icon-view" : "undo-2-icon-view \(`class`)")
-    .style { height(iconSize) }
+    .style { width(iconSize) }
     .viewBox(0, 0, 1024, 991)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)

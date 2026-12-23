@@ -30,7 +30,7 @@
         path().d(M(911.12, 652.18), L(911.12, 738.58), L(255.7, 738.58), L(219.91, 738.59), L(99.49, 859.02), L(47.18, 911.28), L(47.13, 133.79), L(47.13, 47.39), L(824.72, 47.39), L(911.12, 47.39), Z())
       }
       .class(stringIsEmpty(`class`) ? "message-square-icon-view" : "message-square-icon-view \(`class`)")
-      .style { width(iconSize) }
+      .style { height(iconSize) }
       .viewBox(0, 0, 958, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)

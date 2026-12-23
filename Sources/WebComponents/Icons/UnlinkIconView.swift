@@ -33,7 +33,7 @@ public struct UnlinkIconView: HTMLContent {
       path().d(M(838.35, 697.27), L(978.43, 697.27))
     }
     .class(stringIsEmpty(`class`) ? "unlink-icon-view" : "unlink-icon-view \(`class`)")
-    .style { height(iconSize) }
+    .style { width(iconSize) }
     .viewBox(0, 0, 1024, 1021)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)

@@ -31,7 +31,7 @@ public struct MessageSquareShareIconView: HTMLContent {
       path().d(M(652.58, 306.86), L(912.06, 47.38))
     }
     .class(stringIsEmpty(`class`) ? "message-square-share-icon-view" : "message-square-share-icon-view \(`class`)")
-    .style { width(iconSize) }
+    .style { height(iconSize) }
     .viewBox(0, 0, 959, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)

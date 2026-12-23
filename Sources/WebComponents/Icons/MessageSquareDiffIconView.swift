@@ -28,12 +28,12 @@ public struct MessageSquareDiffIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(911.12, 652.18), L(911.12, 738.58), L(255.7, 738.58), L(219.91, 738.59), L(99.49, 859.02), L(47.18, 911.28), L(47.13, 133.79), L(47.13, 47.39), L(824.72, 47.39), L(911.12, 47.39), Z())
-      path().d(M(392.73, 565.78), L(565.53, 565.78))
-      path().d(M(392.73, 306.58), L(565.53, 306.58))
-      path().d(M(479.13, 220.18), L(479.13, 392.98))
+      path().d(M(346.18, 565.78), L(612.08, 565.78))
+      path().d(M(346.18, 306.58), L(612.08, 306.58))
+      path().d(M(479.13, 173.63), L(479.13, 439.53))
     }
     .class(stringIsEmpty(`class`) ? "message-square-diff-icon-view" : "message-square-diff-icon-view \(`class`)")
-    .style { width(iconSize) }
+    .style { height(iconSize) }
     .viewBox(0, 0, 958, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
