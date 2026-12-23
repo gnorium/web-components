@@ -72,11 +72,11 @@ public struct DatumView: HTMLContent {
       }
       .class("datum-value")
     }
-    .class(stringIsEmpty(`class`) ? "datum-view" : "datum-view \(`class`)")
+    .class(stringIsEmpty(`class`) ? "datum-view" : stringJoin(["datum-view ", `class`], separator: ""))
     let sentTagged = sent ? view.data("sent", "true") : view
     let tagged = wraps ? sentTagged.data("wraps", "true") : sentTagged
     return (stringIsEmpty(id) ? tagged : tagged.id(id))
-    .style {
+    .styleSheet {
       selector("&") {
         display(.flex)
         flexDirection(.column)
