@@ -21,9 +21,9 @@ public struct MarkdownToggleButtonView: HTMLContent {
       icon: IconView(icon: { s in MarkdownIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
       modelValue: pressed, weight: .subtle, buttonColor: .gray,
       disabled: disabled, iconOnly: true,
-      ariaLabel: "Markdown mode (edit source)", size: .medium,
+      ariaLabel: "Markdown", size: .medium,
       class: stringIsEmpty(`class`) ? "markdown-toggle-button-view" : "markdown-toggle-button-view \(`class`)"
     ).build()
-    return (view as? DOM.Element)?.addingAttribute("title", "Markdown source—switch to this mode to edit") ?? view
+    return (view as? DOM.Element)?.addingAttribute("title", "Markdown") ?? view
   }
 }

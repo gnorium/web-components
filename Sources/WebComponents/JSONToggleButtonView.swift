@@ -20,10 +20,10 @@ public struct JSONToggleButtonView: HTMLContent {
       icon: IconView(icon: { s in BracesIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
       modelValue: pressed, weight: .subtle, buttonColor: .gray,
       disabled: disabled, iconOnly: true,
-      ariaLabel: "JSON mode (edit source)", size: .medium,
+      ariaLabel: "JSON", size: .medium,
       class: `class`.isEmpty ? "json-toggle-button-view" : "json-toggle-button-view \(`class`)"
     ).build()
-    return (view as? DOM.Element)?.addingAttribute("title", "JSON source—switch to this mode to edit") ?? view
+    return (view as? DOM.Element)?.addingAttribute("title", "JSON") ?? view
   }
 }
 #endif

@@ -102,9 +102,9 @@ public struct FieldDiffView: HTMLContent {
       border(borderWidthBase, .solid, borderColorSubtle)
       outline(.none)
     }
-    state("added", color: borderColorGreen)
-    state("removed", color: borderColorRed)
-    state("changed", color: borderColorOrange)
+    state("added", border: borderColorGreen, text: colorGreen)
+    state("removed", border: borderColorRed, text: colorRed)
+    state("changed", border: borderColorOrange, text: colorOrange)
     descendant("[data-diff-state='focused']") {
       borderColor(borderColorBlueFocus).important()
       outline(borderWidthBase, .solid, borderColorBlueFocus).important()
@@ -140,7 +140,7 @@ public struct FieldDiffView: HTMLContent {
   /// shows about itself in its info panel—they are not fields, and have
   /// no diff line of their own.
   @CSSBuilder
-  static func state(_ name: String, color: CSS.Color) -> [CSSOM.CSSRule] {
+  static func state(_ name: String, border: CSS.Color, text: CSS.Color) -> [CSSOM.CSSRule] {
     selector(
       "& [data-diff-state='\(name)']",
       "& .diff-wrap-\(name) .prompt-text-view",
@@ -150,18 +150,14 @@ public struct FieldDiffView: HTMLContent {
       "& .diff-wrap-\(name) .dropdown-trigger:not(.form-info-panel *)"
     ) {
       // A ring is the border and an outline of its color, never a shadow.
-      borderColor(color).important()
-      outline(borderWidthBase, .solid, color).important()
+      borderColor(border).important()
+      outline(borderWidthBase, .solid, border).important()
       outlineOffset(px(0)).important()
     }
-    // Borderless datums gain a compact frame only when diff-highlighted so the
-    // colored ring clears the text cleanly without turning resting datums into boxes.
+    // Borderless datums carry no box, so diff state colors their text instead
+    // of inventing a ring; controls above keep their colored border ring.
     selector("& .diff-wrap-\(name) .datum-value:not(.form-info-panel *)") {
-      border(borderWidthBase, .solid, color).important()
-      borderRadius(borderRadiusBase).important()
-      padding(spacing4, spacing8).important()
-      outline(borderWidthBase, .solid, color).important()
-      outlineOffset(px(0)).important()
+      color(text).important()
     }
   }
 

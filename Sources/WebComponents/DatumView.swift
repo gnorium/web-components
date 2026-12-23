@@ -6,8 +6,8 @@ import EmbeddedSwiftUtilities
 import HTMLBuilder
 import WebTypes
 
-/// One labeled read-only fact: a subtle semibold label above a plain,
-/// borderless value.
+/// One labeled read-only fact: a semibold label matching form field labels
+/// above a plain, borderless value.
 ///
 /// Unlike an editable or disabled form field, a datum carries no input box,
 /// border, or disabled-field fill—nothing can be typed into it and nothing
@@ -63,7 +63,7 @@ public struct DatumView: HTMLContent {
     let textNode = div { value }.class("datum-text")
     let view = div {
       div {
-        label
+        span { label }.class("datum-label-text")
         labelMarks
       }
       .class("datum-label")
@@ -84,17 +84,18 @@ public struct DatumView: HTMLContent {
         minWidth(0)
         backgroundColor(.transparent)
       }
-      // Compact subtle semibold label, visually distinct from form field labels.
+      // Uniform field-label typography matching form labels, legends, and
+      // table headers; editability is signaled by input boxes, not muted labels.
       descendant(".datum-label") {
         backgroundColor(.transparent)
         display(.flex)
         alignItems(.center)
-        gap(spacing4)
+        gap(spacing8)
         fontFamily(typographyFontSans)
-        fontSize(fontSizeSmall14)
-        lineHeight(lineHeightXSmall20)
+        fontSize(fontSizeMedium16)
+        lineHeight(lineHeightSmall22)
         fontWeight(fontWeightSemiBold)
-        color(colorSubtle)
+        color(colorBase)
       }
       // Plain borderless fact directly on its container's surface (never an
       // input-like box). Diff-marked datums receive a ring from `FieldDiffView`.
