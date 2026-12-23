@@ -100,8 +100,9 @@ public enum TEISentenceSelection {
     /// demand via `pagesURL?part=zones`.
     let lazyZones: Bool
     /// Emit only the rendered diplomatic (and translated, when supplied)
-    /// layers without Raw XML blocks, zone attributes, or overlay metadata
-    /// (for the right-pane previous Parse comparison).
+    /// layers without Raw XML blocks or interactive gloss buttons, while
+    /// keeping layout and word/element correspondence metadata (for the
+    /// left-pane previous Parse comparison).
     let renderingOnly: Bool
     /// Element ID prefix for each rendered `.tei-page` node.
     let idPrefix: String
@@ -709,10 +710,10 @@ public enum TEISentenceSelection {
           // opens its element's gloss: its runs together as one control.
           var elements: [(element: Int?, runs: [TEILine.Run])] = []
           for run in group.runs {
-            if let last = elements.last, last.element == (glossURL == nil ? nil : run.element) {
+            if let last = elements.last, last.element == (wordsMarked ? run.element : nil) {
               elements[elements.count - 1].runs.append(run)
             } else {
-              elements.append((glossURL == nil ? nil : run.element, [run]))
+              elements.append((wordsMarked ? run.element : nil, [run]))
             }
           }
           return elements.flatMap { part -> [DOM.Node] in
@@ -754,10 +755,13 @@ public enum TEISentenceSelection {
 
     /// What is opened as a whole—a line that is an element (a gap, a side
     /// mark, a figure) or the runs of one that is no word—as a control
-    /// that opens its gloss, as a word is; as it is where the markup is
-    /// read whole.
+    /// that opens its gloss, as a word is; or carrying only `data-gloss-element`
+    /// for scan correspondence when `marksWords` is set without `glossURL`.
     private func glossable<Element: HTMLElementBuildable>(_ node: Element, _ element: Int?) -> Element {
-      guard let element, glossURL != nil else { return node }
+      guard let element, wordsMarked else { return node }
+      guard glossURL != nil else {
+        return node.setAttribute("data-gloss-element", "\(element)")
+      }
       return node.setAttribute("role", "button").setAttribute("tabindex", "-1")
         .setAttribute("aria-haspopup", "dialog").setAttribute("data-gloss-element", "\(element)")
     }
@@ -845,6 +849,41 @@ public enum TEISentenceSelection {
         if let highlight = runs.first?.highlight { attributes.append(("data-highlight", highlight.rawValue)) }
         return TEIMathView.Token(attributes: attributes, content: [DOM.Text(runs.map(\.text).joined())])
       }.build()
+    }
+
+    /// Ensures `page.lines` carries word and element places when rendering with
+    /// `wordsMarked`, even if `parsedPages` supplied a `TEIPage` originally
+    /// parsed with `marksWords: false` (e.g. `diff.pagesBefore`).
+    private static func wordMarkedLines(of page: TEIPage, hasWords: Bool, hasElements: Bool) -> [TEILine] {
+      guard hasWords || hasElements else { return page.lines }
+      func lineHasMarks(_ line: TEILine) -> Bool {
+        if line.element != nil { return true }
+        if case .table(let table) = line.kind {
+          if table.caption.contains(where: lineHasMarks) { return true }
+          for row in table.rows {
+            for cell in row.cells where cell.lines.contains(where: lineHasMarks) { return true }
+          }
+        }
+        for run in line.runs {
+          if run.word != nil || run.element != nil { return true }
+          if case .math(let math) = run.kind, math.runs.contains(where: { $0.word != nil || $0.element != nil }) {
+            return true
+          }
+        }
+        return false
+      }
+      if page.lines.contains(where: lineHasMarks) { return page.lines }
+      if page.facsimileURL.isEmpty {
+        return TEIRenderer.lines(
+          in: page.markup, marksWords: true, zones: page.zones, renditions: page.renditions,
+          textBlock: page.textBlock)
+      }
+      let rend = page.ink.map { " rend=\"color(\(XMLFormatter.escapingAttribute($0)))\"" } ?? ""
+      let single =
+        "<TEI>\(TEIRendition.header(page.renditions))\(TEIFacsimile.block(for: page))<text><body>"
+        + "<pb n=\"\(XMLFormatter.escapingAttribute(page.label))\" facs=\"\(XMLFormatter.escapingAttribute(page.facsimileURL))\"\(rend)/>"
+        + "\(page.markup)</body></text></TEI>"
+      return TEIRenderer.pages(in: single, marksWords: true).first?.lines ?? page.lines
     }
 
     /// A page's first word, where its words can be opened: the one stop
@@ -1560,8 +1599,12 @@ public enum TEISentenceSelection {
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
           let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
-          let tabStop = (renderingOnly || glossURL == nil) ? nil : Self.firstWord(of: page.lines)
-          let pageWords = (!renderingOnly && (wordsMarked || !defersZones)) ? TEIRenderer.words(of: page) : []
+          let pageWords = (wordsMarked || !defersZones) ? TEIRenderer.words(of: page) : []
+          let elementZones = (wordsMarked || !defersZones) ? TEIRenderer.elementZones(of: page) : []
+          let pageLines = wordsMarked
+            ? Self.wordMarkedLines(of: page, hasWords: !pageWords.isEmpty, hasElements: !elementZones.isEmpty)
+            : page.lines
+          let tabStop = (renderingOnly || glossURL == nil) ? nil : Self.firstWord(of: pageLines)
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
@@ -1576,7 +1619,7 @@ public enum TEISentenceSelection {
                 // is the empty page it is (user, 2026-10-29): its `<gap
                 // reason="blank"/>` a statement about the page, kept in its
                 // TEI, never a mark printed on it.
-                let lines = page.lines.filter { if case .gap(reason: "blank") = $0.kind { false } else { true } }
+                let lines = pageLines.filter { if case .gap(reason: "blank") = $0.kind { false } else { true } }
                 div {
                   reader.rendered(
                     lines.filter { Self.marginalPlace(of: $0) == nil }, heading: labelsPages ? page.label : nil,
@@ -1597,7 +1640,7 @@ public enum TEISentenceSelection {
                 }
               } else {
                 reader.rendered(
-                  page.lines, heading: labelsPages ? page.label : nil, direction: direction,
+                  pageLines, heading: labelsPages ? page.label : nil, direction: direction,
                   facsimileURL: page.facsimileURL, label: page.label, tabStop: tabStop)
               }
             }
@@ -1611,7 +1654,7 @@ public enum TEISentenceSelection {
               Self.pageTextStyle(
                 typeArea: typeArea, renditions: page.renditions,
                 bodyLeading: TEIRendition.bodyLeading(in: page.renditions, markup: page.markup),
-                outdent: Self.outdent(of: page.lines)))
+                outdent: Self.outdent(of: pageLines)))
 
             // The page's code (user, 2026-10-14), never the document's
             // header: that is its viewer's Header pane's alone (user,
@@ -1739,6 +1782,8 @@ public enum TEISentenceSelection {
               .data("text-block", Self.textBlockData(of: page))
               .data("text-block-derived", page.textBlock?.derived == true)
               .data("scan-layout", Self.scanLayoutData(of: page))
+              .data("word-zones", Self.wordZonesData(words: pageWords))
+              .data("element-zones", Self.elementZonesData(of: page))
               .data("body-leading", Self.bodyLeadingData(of: page))
               .data("scan-em", Self.scanEmData(of: page))
               .data("page-index", realIndex)
@@ -2855,7 +2900,7 @@ public enum TEISentenceSelection {
         // translated block the translator noted, its note.
         // The question-mark cursor, as over every term that opens a gloss
         // or a preview (user, 2026-11-01).
-        selector("& .tei-word[role='button']", "& [data-gloss-element]", "& .tei-noted") {
+        selector("& .tei-word[role='button']", "& [data-gloss-element][role='button']", "& .tei-noted") {
           cursor(cursorHelp)
           borderRadius(borderRadiusMinimal)
           outline(.none)
@@ -2867,7 +2912,7 @@ public enum TEISentenceSelection {
         selector(
           "& .tei-word[role='button']:hover", "& .tei-word:focus-visible", "& .tei-word[aria-expanded='true']",
           "& .tei-word[data-gloss-active='true']",
-          "& [data-gloss-element]:hover", "& [data-gloss-element]:focus-visible",
+          "& [data-gloss-element][role='button']:hover", "& [data-gloss-element]:focus-visible",
           "& [data-gloss-element][aria-expanded='true']", "& .tei-noted:hover", "& .tei-noted:focus-visible",
           "& .tei-noted[aria-expanded='true']"
         ) {
