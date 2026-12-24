@@ -17,7 +17,9 @@ import WebTypes
 /// on every side (8 or 12) and its height that size's `minSize` (40 or
 /// 48). Its text is 16px (user, 2026-10-08): smaller text in a field makes
 /// iOS Safari zoom the page as it is focused. Its icons, beside that text,
-/// are 16 (the text's size). Under the phone step a medium box drops to
+/// are 16 (the text's size). Under the phone step a large box drops to
+/// medium height (40, keeping 12px inline inset and 16px text, as every
+/// field under `ButtonView.phoneStepFieldCSS`), and a medium box drops to
 /// small, 32 with 14px text and icons, as the controls beside it (user,
 /// 2026-10-12).
 public struct SearchInputView: HTMLContent {
@@ -31,6 +33,10 @@ public struct SearchInputView: HTMLContent {
   let disabled: Bool
   let status: ValidationStatus
   let placeholder: String
+  /// A trailing control embedded inside the inline-end edge of the search box
+  /// (e.g., a roster diff filter toggle). Empty for none. When its child is
+  /// `[hidden]`, the input keeps its full width and edge-fade inset.
+  let endControl: [DOM.Node]
   let `class`: String
   let standalone: Bool
 
@@ -50,6 +56,7 @@ public struct SearchInputView: HTMLContent {
     status: ValidationStatus = .default,
     placeholder: String = "",
     ariaLabel: String? = nil,
+    endControl: [DOM.Node] = [],
     class: String = "",
     standalone: Bool = true
   ) {
@@ -63,6 +70,7 @@ public struct SearchInputView: HTMLContent {
     self.disabled = disabled
     self.status = status
     self.placeholder = placeholder
+    self.endControl = endControl
     self.`class` = `class`
     self.standalone = standalone
   }
@@ -72,6 +80,14 @@ public struct SearchInputView: HTMLContent {
     let iconSize = lineHeightSmall22
     // The box's measures, set per size on the root (`data-size`).
     let side: CSS.Length = `var`("--search-input-padding")
+    // An embedded trailing control (32px small circle on desktop, stepping to
+    // 24px mini on narrow phones), tucked concentrically inside the box:
+    // 8px outer / 7px inner on a large box (48px desktop / 32px circle, and
+    // 40px narrow phone / 24px circle), 4px outer / 3px inner on a medium box
+    // (40px desktop / 32px circle, and 32px narrow phone / 24px circle).
+    let endInset: CSS.Length = `var`("--search-input-end-inset")
+    let endControlSize: CSS.Length = `var`("--search-input-end-control-size")
+    let endRoom = endInset + endControlSize + spacing8
     // A control's room: its icon and its 4px padding at either side; the
     // controls 8px apart.
     let step = iconSize + spacing4 + spacing4 + spacing8
@@ -132,6 +148,11 @@ public struct SearchInputView: HTMLContent {
           .class("search-input-search-icon")
           .ariaLabel("Search")
         }
+
+        if !endControl.isEmpty {
+          span { endControl }
+            .class("search-input-end-control")
+        }
       }
       .class("search-input-wrapper")
 
@@ -160,9 +181,13 @@ public struct SearchInputView: HTMLContent {
       // line, so a box is 40 or 48 as the buttons beside it.
       selector("&[data-size='medium']") {
         customProperty("--search-input-padding", ButtonView.ButtonSize.medium.padding.value)
+        customProperty("--search-input-end-inset", spacing4.value)
+        customProperty("--search-input-end-control-size", ButtonView.ButtonSize.small.minSize.value)
       }
       selector("&[data-size='large']") {
         customProperty("--search-input-padding", ButtonView.ButtonSize.large.padding.value)
+        customProperty("--search-input-end-inset", spacing8.value)
+        customProperty("--search-input-end-control-size", ButtonView.ButtonSize.small.minSize.value)
       }
       selector("&.search-input-has-button") { flexGrow(1) }
       selector("&:not(.search-input-has-button)") { flex(1) }
@@ -180,6 +205,12 @@ public struct SearchInputView: HTMLContent {
       // they are drawn: a bare box pads its end as its start.
       selector("&.search-input-has-controls .search-input-wrapper") {
         customProperty("--edge-fade-inset-end", (borderWidthBase + side + step + step + step).value)
+      }
+      selector("& .search-input-wrapper:has(> .search-input-end-control > :not([hidden]))") {
+        customProperty("--edge-fade-inset-end", endRoom.value)
+      }
+      selector("&.search-input-has-controls .search-input-wrapper:has(> .search-input-end-control > :not([hidden]))") {
+        customProperty("--edge-fade-inset-end", (endRoom + step + step + step).value)
       }
       selector("& .search-input-wrapper:has(> .search-input:disabled)") {
         customProperty("--edge-fade-ground", backgroundColorDisabled)
@@ -203,6 +234,12 @@ public struct SearchInputView: HTMLContent {
         boxSizing(.borderBox)
       }
       selector("&.search-input-has-controls .search-input") { paddingInlineEnd(side + step + step + step) }
+      selector("& .search-input-wrapper:has(> .search-input-end-control > :not([hidden])) > .search-input") {
+        paddingInlineEnd(endRoom - borderWidthBase)
+      }
+      selector("&.search-input-has-controls .search-input-wrapper:has(> .search-input-end-control > :not([hidden])) > .search-input") {
+        paddingInlineEnd(endRoom - borderWidthBase + step + step + step)
+      }
       selector("&.search-input-error .search-input") { borderColor(borderColorRed) }
       selector("& .search-input::-webkit-search-cancel-button") { display(.none).important() }
       selector("& .search-input::placeholder") {
@@ -285,6 +322,28 @@ public struct SearchInputView: HTMLContent {
         justifyContent(.center)
         zIndex(1)
       }
+      descendant(".search-input-end-control") {
+        position(.absolute)
+        insetInlineEnd(endInset)
+        top(perc(50))
+        transform(translateY(perc(-50)))
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+        zIndex(1)
+      }
+      selector("& .search-input-end-control:not(:has(> :not([hidden])))") {
+        display(.none)
+      }
+      selector("& .search-input-wrapper:has(> .search-input-end-control > :not([hidden])) > .search-input-search-icon") {
+        insetInlineEnd(endRoom)
+      }
+      selector("& .search-input-wrapper:has(> .search-input-end-control > :not([hidden])) > .search-input-details-icon") {
+        insetInlineEnd(endRoom + step)
+      }
+      selector("& .search-input-wrapper:has(> .search-input-end-control > :not([hidden])) > .search-input-clear-button") {
+        insetInlineEnd(endRoom + step + step)
+      }
       // As tall as the field beside it.
       descendant(".search-input-button") {
         alignSelf(.stretch)
@@ -317,13 +376,26 @@ public struct SearchInputView: HTMLContent {
         outline(borderWidthThick, .solid, borderColorBlue).important()
         outlineOffset(px(1)).important()
       }
-      // Option B (`ButtonView.phoneStep`): a medium box small on a phone,
-      // as the buttons and the pager beside it—its inset 4, its text 14px,
-      // its icons on the same 22px line (iOS Safari zooms into it as it takes focus; accepted
-      // for small fields, user 2026-10-12).
+      // Option B (`ButtonView.phoneStep`): on a narrow phone (<480px), a large
+      // box drops to medium height (40, keeping 12px inline inset and 16px
+      // text, matching `ButtonView.phoneStepFieldCSS` so an embedded mini 24px
+      // circle keeps the exact same 8px outer / 7px inner concentric inset as
+      // desktop's 48px / 32px), and a medium box drops to small (32, inset 4,
+      // 14px text, as the controls and pager beside it—iOS Safari focus zoom
+      // accepted for small fields, user 2026-10-12).
       media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
         selector("\(ButtonView.phoneStep) &[data-size='medium']") {
           customProperty("--search-input-padding", ButtonView.smallPadding.value).important()
+          customProperty("--search-input-end-control-size", ButtonView.miniMinSize.value).important()
+        }
+        selector("\(ButtonView.phoneStep) &[data-size='large']") {
+          customProperty("--search-input-end-control-size", ButtonView.miniMinSize.value).important()
+        }
+        selector("\(ButtonView.phoneStep) &[data-size='large'] .search-input") {
+          paddingBlock(ButtonView.ButtonSize.medium.padding).important()
+        }
+        selector("\(ButtonView.phoneStep) &[data-size='large'] .search-input-button") {
+          padding(ButtonView.ButtonSize.medium.padding).important()
         }
         selector(
           "\(ButtonView.phoneStep) &[data-size='medium'] .search-input",

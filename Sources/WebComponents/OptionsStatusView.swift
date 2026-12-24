@@ -9,7 +9,7 @@ import WebTypes
 /// What a list of options the server gives says under the options it shows
 /// (a dropdown's `listURL` or `searchURL`, a combobox's `searchURL`): while
 /// the answer they wait on is on its way, a plain wait, the rotating ring
-/// sector, as a search of the server under way shows it (TestamentFindView's);
+/// sector, as a search of the server under way shows it (ArtifactFindView's);
 /// once that answer failed, the same row says so in the wait's place,
 /// vaguely, in the words every field's message is drawn in, never why (the
 /// bridge logs the reason). Each a one-line option's row; neither shows

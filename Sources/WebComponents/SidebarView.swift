@@ -85,6 +85,10 @@
             flexDirection(.column)
             overflowX(.hidden)
             overflowY(.auto)
+            // Keep room for the scrollbar whether or not the sidebar currently
+            // overflows, so toggling a roster filter or typing in search never
+            // shifts the width of the search field, dividers, or rows.
+            scrollbarGutter(.stable)
             paddingBlockStart(spacing16)
             paddingBlockEnd(spacing16)
             paddingInlineStart(spacing4)

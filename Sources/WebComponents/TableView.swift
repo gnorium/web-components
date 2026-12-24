@@ -906,8 +906,6 @@ public struct TableView: HTMLContent {
         minHeight(0)
         CSS.Property("isolation", "isolate")
       }
-      selector("&.table-empty tbody tr:hover", "&.table-pending tbody tr:hover") { backgroundColor(.transparent).important() }
-      selector("&.table-empty tbody tr:active", "&.table-pending tbody tr:active") { backgroundColor(.transparent).important() }
       selector("&.table-empty .table-row-link", "&.table-pending .table-row-link", "&.table-empty tr[data-url]:not([data-url=''])", "&.table-pending tr[data-url]:not([data-url=''])") { cursor(.default).important() }
       selector("&.table-empty .table-sort-button", "&.table-pending .table-sort-button") { cursor(.default).important() }
       selector("&.table-empty .table-sort-button:hover", "&.table-pending .table-sort-button:hover", "&.table-empty .table-sort-button:active", "&.table-pending .table-sort-button:active") { color(.inherit).important() }
@@ -1131,11 +1129,19 @@ public struct TableView: HTMLContent {
         cursor(cursorBaseHover)
         transition(transitionPropertyBase, transitionDurationBase, transitionTimingFunctionUser)
       }
-      selector("& .table-tbody tr[data-url]:not([data-url='']):hover", "& .table-tbody tr.table-row-link:hover") { backgroundColor(backgroundColorStripeHover).important() }
-      selector("& .table-tbody tr[data-url]:not([data-url='']):active", "& .table-tbody tr.table-row-link:active") { backgroundColor(backgroundColorStripeActive).important() }
-      selector("& .table-tbody tr:hover:has(.table-selection-container:hover)", "& .table-tbody tr:active:has(.table-selection-container:active)", "& .table-tbody tr:hover:has(.animated-chevron-container:hover)", "& .table-tbody tr:hover:has(.animated-chevron:hover)") {
-        backgroundColor(.transparent).important()
-      }
+      // Link-row hover/active states exclude empty/pending tables and row-internal
+      // controls (selection checkboxes/radios and group/subrow chevrons) directly,
+      // rather than overriding them with `background-color: transparent !important`,
+      // so shaded zebra-striped rows keep `--background-color-stripe` instead of
+      // flashing `--background-color-base`.
+      selector(
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
+      ) { backgroundColor(backgroundColorStripeHover).important() }
+      selector(
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):active:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:active:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
+      ) { backgroundColor(backgroundColorStripeActive).important() }
       selector("& .table-table-borders-vertical td:last-child", "& .table-table-borders-vertical th:last-child") { borderInlineEnd(.none) }
       selector("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button", "& .table-table td > span", "& .table-table th > span") {
         whiteSpace(.nowrap).important()
