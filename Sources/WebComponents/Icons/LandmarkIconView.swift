@@ -7,8 +7,9 @@ import SVGBuilder
 import WebTypes
 
 /// Lucide's `landmark` (ISC; THIRD_PARTY_NOTICES.md): Scriptorium's room mark.
-/// Lucide's own geometry, carried flat into the house box (1024 square, round
-/// caps and joins, tight to the box).
+/// Lucide's own geometry, carried flat into the house box (1024 square, butt
+/// caps and miter joins, tight to the box with bottom bar equal to the
+/// pediment's outer base width).
 public struct LandmarkIconView: HTMLContent {
   let iconSize: CSS.Length
   let `class`: String
@@ -23,7 +24,7 @@ public struct LandmarkIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(93.09, 977.45), H(930.91))
+      path().d(M(0, 977.45), H(1024))
       path().d(M(216.2, 837.82), V(438.44))
       path().d(M(413.4, 837.82), V(438.44))
       path().d(M(610.6, 837.82), V(438.44))
