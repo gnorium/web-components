@@ -94,6 +94,10 @@ extension HTMLElementBuildable {
       }
     }
 
+    public static func remeasure(_ row: DOM.Element) {
+      measureSingle(row)
+    }
+
     private static func measureSingle(_ row: DOM.Element) {
       guard row.isConnected else { return }
       let rowWidth = row.clientWidth
