@@ -10,7 +10,8 @@ import WebTypes
 /// bubble and `square-pen` pen (ISC; THIRD_PARTY_NOTICES.md): Sharpen on a
 /// pending revision—matching `MessageSquareDiffIconView` (Revise) and
 /// `MessageSquareShareIconView` (Suggest) on the exact 959×1024 house box
-/// (`iconStrokeWidth`, butt caps, miter joins). SERVER + CLIENT.
+/// (`iconStrokeWidth`, butt caps, miter joins), with the top-right opening
+/// tightened ~1.3 stroke units to compensate for butt caps. SERVER + CLIENT.
 public struct MessageSquarePenIconView: HTMLContent {
   let iconSize: CSS.Length
   let `class`: String
@@ -26,8 +27,8 @@ public struct MessageSquarePenIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(
-        M(435, 47.38), L(47.13, 47.38), L(47.13, 912.22),
-        L(220.1, 739.33), L(912.06, 739.32), L(912.06, 525))
+        M(560, 47.38), L(47.13, 47.38), L(47.13, 912.22),
+        L(220.1, 739.33), L(912.06, 739.32), L(912.06, 400))
       path().d(
         M(884.24, 209.56), A(95, 95, 0, 0, 0, 749.88, 75.2),
         L(499.88, 325.2), L(432.06, 527.38), L(634.24, 459.56), Z())
