@@ -46,6 +46,7 @@ public struct PaginationView: HTMLContent {
   public let size: Size
   public let showControls: Bool
   public let kind: String
+  public let queryParam: String
   public let inputID: String?
   public let totalID: String?
   public let totalDisplay: String?
@@ -71,6 +72,7 @@ public struct PaginationView: HTMLContent {
     size: Size = .normal,
     showControls: Bool = true,
     kind: String = "",
+    queryParam: String = "page",
     inputID: String? = nil,
     totalID: String? = nil,
     totalDisplay: String? = nil,
@@ -93,6 +95,7 @@ public struct PaginationView: HTMLContent {
     self.size = size
     self.showControls = showControls
     self.kind = kind
+    self.queryParam = queryParam
     self.inputID = inputID
     self.totalID = totalID
     self.totalDisplay = totalDisplay
@@ -246,6 +249,7 @@ public struct PaginationView: HTMLContent {
     .data("index", "\(safePage)")
     .data("count", "\(safeTotal)")
     .data("pager-kind", kind)
+    .data("page-param", queryParam)
     .ariaLabel(ariaLabel)
     .style {
       selector("&") {
@@ -552,16 +556,17 @@ public struct PaginationView: HTMLContent {
 
     private func navigateToPage(_ page: String, in view: DOM.Element) {
       guard !stringIsEmpty(page) else { return }
+      let param = view.getAttribute("data-page-param") ?? "page"
 
       // A list held in a fragment host (a dialog's table) asks the page
       // into the host, from the list it holds; any other, the page.
       if let host = view.closest("[data-fragment-host-view]") {
         FragmentHostView.load(
-          host, url: ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: FragmentHostView.url(of: host))))
+          host, url: ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: FragmentHostView.url(of: host), param: param)))
         return
       }
       // A list counting the reader's days asks again with their zone.
-      window.location.href = ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: window.location.href))
+      window.location.href = ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: window.location.href, param: param))
     }
   }
 #endif
