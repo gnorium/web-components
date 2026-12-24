@@ -73,24 +73,23 @@ extension HTMLElementBuildable {
 
       // Two-pass batched initial measure: unstack all visible rows, perform one
       // read pass across every row, then write final states (1 reflow vs 2N).
-      var visibleRows: [(row: DOM.Element, width: Double)] = []
+      var visibleRows: [DOM.Element] = []
       visibleRows.reserveCapacity(rows.count)
       for row in rows {
-        let width = row.clientWidth
-        if width > 0 { visibleRows.append((row, width)) }
+        if row.clientWidth > 0 { visibleRows.append(row) }
       }
       guard !visibleRows.isEmpty else { return }
 
-      for entry in visibleRows {
-        entry.row.setAttribute(data("wrap-stacked"), "false")
+      for row in visibleRows {
+        row.setAttribute(data("wrap-stacked"), "false")
       }
       var stacked: [Bool] = []
       stacked.reserveCapacity(visibleRows.count)
-      for entry in visibleRows {
-        stacked.append(exceedsWidth(entry.row, rowWidth: entry.width))
+      for row in visibleRows {
+        stacked.append(exceedsWidth(row))
       }
-      for (index, entry) in visibleRows.enumerated() {
-        entry.row.setAttribute(data("wrap-stacked"), stacked[index] ? "true" : "false")
+      for (index, row) in visibleRows.enumerated() {
+        row.setAttribute(data("wrap-stacked"), stacked[index] ? "true" : "false")
       }
     }
 
@@ -99,16 +98,30 @@ extension HTMLElementBuildable {
     }
 
     private static func measureSingle(_ row: DOM.Element) {
-      guard row.isConnected else { return }
-      let rowWidth = row.clientWidth
-      guard rowWidth > 0 else { return }
+      guard row.isConnected, row.clientWidth > 0 else { return }
       row.setAttribute(data("wrap-stacked"), "false")
-      let shouldStack = exceedsWidth(row, rowWidth: rowWidth)
+      let shouldStack = exceedsWidth(row)
       row.setAttribute(data("wrap-stacked"), shouldStack ? "true" : "false")
     }
 
-    private static func exceedsWidth(_ row: DOM.Element, rowWidth: Double) -> Bool {
-      let gap = parseDouble(stringRemoveSuffix(window.getComputedStyle(row).getPropertyValue("column-gap"), "px")) ?? 0
+    private static func exceedsWidth(_ row: DOM.Element) -> Bool {
+      let style = window.getComputedStyle(row)
+      // Use the unstacked fractional content-box width so shrink-to-fit
+      // inline-flex rows aren't mismeasured against integer-rounded
+      // `clientWidth` or stale widths from a prior stacked grid layout.
+      let rowWidth: Double
+      if let rect = row.getBoundingClientRect() {
+        let bl = parseDouble(stringRemoveSuffix(style.getPropertyValue("border-left-width"), "px")) ?? 0
+        let br = parseDouble(stringRemoveSuffix(style.getPropertyValue("border-right-width"), "px")) ?? 0
+        let pl = parseDouble(stringRemoveSuffix(style.getPropertyValue("padding-left"), "px")) ?? 0
+        let pr = parseDouble(stringRemoveSuffix(style.getPropertyValue("padding-right"), "px")) ?? 0
+        let inner = rect.width - bl - br - pl - pr
+        rowWidth = inner > 0 ? inner : 0
+      } else {
+        rowWidth = row.clientWidth
+      }
+      guard rowWidth > 0 else { return false }
+      let gap = parseDouble(stringRemoveSuffix(style.getPropertyValue("column-gap"), "px")) ?? 0
       let children = row.querySelectorAll(":scope > *")
       var visibleCount = 0
       var required = 0.0
