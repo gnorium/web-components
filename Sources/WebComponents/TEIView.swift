@@ -2404,8 +2404,8 @@ public enum TEISentenceSelection {
             "\"top-left top top-right\" \"margin-left type-area margin-right\" \"bottom-left bottom bottom-right\"")
           CSS.Property("grid-template-columns", "auto max-content auto")
           CSS.Property("grid-template-rows", "auto auto auto")
-          CSS.Property("justify-content", "center")
-          CSS.Property("align-content", "center")
+          justifyContent(.center)
+          alignContent(.center)
           boxSizing(.borderBox)
           // Physical sides: a leaf's fold is on its left or its right
           // whatever its text's direction.

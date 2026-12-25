@@ -13,8 +13,26 @@ public struct NumberRangeValue: Sendable {
   public let end: String?
 
   public init(start: String?, end: String?) {
-    self.start = start
-    self.end = end
+    if let start { self.start = Self.canonical(start) } else { self.start = nil }
+    if let end { self.end = Self.canonical(end) } else { self.end = nil }
+  }
+
+  /// Drops a trailing decimal point (`"0."` → `"0"`, `"-12."` → `"-12"`) and
+  /// supplies a leading zero before a leading point (`".5"` → `"0.5"`,
+  /// `"-.5"` → `"-0.5"`) so `start..end` never produces `"..."`.
+  static func canonical(_ text: String) -> String {
+    var bytes = Array(text.utf8)
+    if bytes.count >= 2, bytes[bytes.count - 1] == 46,
+      bytes[bytes.count - 2] >= 48, bytes[bytes.count - 2] <= 57
+    {
+      bytes.removeLast()
+    }
+    if bytes.count >= 2, bytes[0] == 46, bytes[1] >= 48, bytes[1] <= 57 {
+      bytes.insert(48, at: 0)
+    } else if bytes.count >= 3, bytes[0] == 45, bytes[1] == 46, bytes[2] >= 48, bytes[2] <= 57 {
+      bytes.insert(48, at: 1)
+    }
+    return String(decoding: bytes, as: UTF8.self)
   }
 
   /// Reads `start..end`; nil for anything else, for an end below its start,

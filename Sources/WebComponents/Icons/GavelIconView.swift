@@ -32,7 +32,7 @@ public struct GavelIconView: HTMLContent {
       path().d(M(353.52, 293), L(731, 670.48))
     }
     .class(stringIsEmpty(`class`) ? "gavel-icon-view" : "gavel-icon-view \(`class`)")
-    .style { width(iconSize) }
+    .style { height(iconSize) }
     .viewBox(0, 0, 1024, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)

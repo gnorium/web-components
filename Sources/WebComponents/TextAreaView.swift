@@ -416,6 +416,26 @@ public struct TextAreaView: HTMLContent {
       }
       descendant(".text-area-start-icon") { left(calc(borderWidthBase + spacing12)) }
       descendant(".text-area-end-icon") { right(calc(borderWidthBase + spacing12)) }
+      ButtonView.phoneStepFieldCSS(".text-area-input")
+      media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
+        selector("\(ButtonView.phoneStep) &.text-area-autosize .text-area-input") {
+          minHeight(
+            calc(
+              "var(--text-area-rows, 1) * \(lineHeightSmall22.value) + 2 * \(ButtonView.ButtonSize.medium.padding.value) + 2 * \(borderWidthBase.value)"
+            )
+          ).important()
+        }
+        selector(
+          "\(ButtonView.phoneStep) & .text-area-prefix",
+          "\(ButtonView.phoneStep) & .text-area-suffix",
+          "\(ButtonView.phoneStep) & .text-area-start-control",
+          "\(ButtonView.phoneStep) & .text-area-end-control",
+          "\(ButtonView.phoneStep) & .text-area-start-icon",
+          "\(ButtonView.phoneStep) & .text-area-end-icon"
+        ) {
+          top(calc(borderWidthBase + ButtonView.ButtonSize.medium.padding))
+        }
+      }
     }
 
     if stringIsEmpty(labelText) { return styledContainer }

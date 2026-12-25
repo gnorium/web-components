@@ -116,7 +116,7 @@ final class StyleVariantTests: XCTestCase {
 
     assertSharedRules(
       unlimited.css, limited.css,
-      contains: ["[data-has-visible-limit='true'] .combobox-listbox", "var(--combobox-visible-limit-height)"])
+      contains: ["[data-has-visible-limit='true'] .combobox-menu", "var(--combobox-visible-limit-height)"])
     XCTAssertEqual(attribute("data-has-visible-limit", in: unlimited.root), "false")
     XCTAssertEqual(attribute("data-has-visible-limit", in: limited.root), "true")
     XCTAssertFalse((attribute("style", in: unlimited.root) ?? "").contains("--combobox-visible-limit-height"))

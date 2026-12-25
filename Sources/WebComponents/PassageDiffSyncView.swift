@@ -28,7 +28,9 @@ public enum PassageDiffSyncViewHydration {
     for reader in root.querySelectorAll(".testament-view") {
       let translated = stringEquals(reader.querySelector(".artifact-view")?.getAttribute("data-translated") ?? "false", "true")
       let layer = translated ? "translated-markup" : "markup"
-      if let source = reader.querySelector(".artifact-markup .tei-page[data-active='true'] [data-layer='" + layer + "'] .code-code"),
+      let selector = stringJoin(
+        [".artifact-markup .tei-page[data-active='true'] [data-layer='", layer, "'] .code-code"], separator: "")
+      if let source = reader.querySelector(selector),
         let slot = reader.querySelector(".testament-diff[data-active='true']") {
         let box = translated ? slot.querySelector(".testament-translation-diff .diff-box") : slot.querySelector(".frame-diff-view .diff-box")
         bind(reader, source: source, box: box)
@@ -58,7 +60,8 @@ public enum PassageDiffSyncViewHydration {
       element.removeAttribute("data-passage-scroll")
     } else {
       element.setAttribute(
-        "data-passage-scroll", doubleToString(element.scrollLeft) + " " + doubleToString(element.scrollTop))
+        "data-passage-scroll",
+        stringJoin([doubleToString(element.scrollLeft), doubleToString(element.scrollTop)], separator: " "))
     }
   }
 
@@ -191,7 +194,8 @@ public enum PassageDiffSyncViewHydration {
       let padEnd = pixels(lineStyle?.getPropertyValue("padding-inline-end") ?? "0")
       let drawn = first?.getBoundingClientRect()?.width ?? 0
       let column = wraps ? max(0, drawn - (padStart + padEnd) * scale) : 0
-      let signature = wrap + family + doubleToString(size) + ":" + doubleToString(leading) + ":" + doubleToString(column)
+      let signature = stringJoin(
+        [wrap, family, doubleToString(size), doubleToString(leading), doubleToString(column)], separator: "|")
       // Its text column under the source's, wrapped or not, each time it is
       // shown (it is measured only while both are drawn, neither scrolled
       // across): the first line's text moved by what still parts it from
@@ -201,7 +205,7 @@ public enum PassageDiffSyncViewHydration {
       // horizontal `--passage-shift` across separate columns.
       if box.closest(".artifact-compare") != nil {
         let gutter = max(0, padStart * scale)
-        box.style.setProperty("--code-start", doubleToString(gutter) + "px")
+        box.style.setProperty("--code-start", pxString(gutter))
         _ = box.style.removeProperty("--passage-shift")
       } else if box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
         let line = first?.getBoundingClientRect(),
@@ -216,11 +220,11 @@ public enum PassageDiffSyncViewHydration {
           let boxRect = box.getBoundingClientRect()
         {
           let gutter = max(0, codeLeft - boxRect.left)
-          box.style.setProperty("--code-start", doubleToString(gutter) + "px")
+          box.style.setProperty("--code-start", pxString(gutter))
           if let label = box.parentElement?.querySelector(".diff-label"),
             let icon = label.querySelector("svg")?.getBoundingClientRect()
           {
-            let side = doubleToString(max(0, (gutter - icon.width) / 2)) + "px"
+            let side = pxString(max(0, (gutter - icon.width) / 2))
             label.style.setProperty("padding-inline-start", side)
             (label.querySelector(".icon-label-view") ?? label).style.setProperty("gap", side)
           }
@@ -229,7 +233,7 @@ public enum PassageDiffSyncViewHydration {
         // Either way (user, 2026-11-17: a diff's text stood 3px right of
         // its code's and could never move left): the row's inset takes it.
         if abs(codeLeft - text.left) >= 0.5 {
-          box.style.setProperty("--passage-shift", doubleToString(shift) + "px")
+          box.style.setProperty("--passage-shift", pxString(shift))
         }
       }
       if stringEquals(signature, presentationKey) { return }
@@ -238,15 +242,15 @@ public enum PassageDiffSyncViewHydration {
       box.setAttribute("data-passage-linked", "true")
       box.setAttribute("data-passage-wrap", wraps ? "true" : "false")
       if column > 0 {
-        box.style.setProperty("--passage-column", doubleToString(column) + "px")
+        box.style.setProperty("--passage-column", pxString(column))
       } else {
         _ = box.style.removeProperty("--passage-column")
       }
       lines.style.setProperty("font-family", family)
-      lines.style.setProperty("font-size", doubleToString(size) + "px")
+      lines.style.setProperty("font-size", pxString(size))
       if leading > 0 {
-        lines.style.setProperty("line-height", doubleToString(leading) + "px")
-        box.style.setProperty("--passage-line-height", doubleToString(leading) + "px")
+        lines.style.setProperty("line-height", pxString(leading))
+        box.style.setProperty("--passage-line-height", pxString(leading))
       }
     }
 
@@ -317,7 +321,7 @@ public enum PassageDiffSyncViewHydration {
       let mirror = document.createElement(.div)
       for (index, name) in names.enumerated() { mirror.style.setProperty(name, values[index]) }
       let padding = pixels(style.getPropertyValue("padding-left")) + pixels(style.getPropertyValue("padding-right"))
-      mirror.style.setProperty("width", doubleToString(max(1, source.clientWidth - padding)) + "px")
+      mirror.style.setProperty("width", pxString(max(1, source.clientWidth - padding)))
       mirror.style.setProperty("position", "fixed")
       mirror.style.setProperty("visibility", "hidden")
       mirror.style.setProperty("pointer-events", "none")
@@ -445,5 +449,6 @@ public enum PassageDiffSyncViewHydration {
   }
 
   private static func pixels(_ value: String) -> Double { parseDouble(stringRemoveSuffix(value, "px")) ?? 0 }
+  private static func pxString(_ value: Double) -> String { stringJoin([doubleToString(value), "px"], separator: "") }
 }
 #endif

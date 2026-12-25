@@ -31,7 +31,7 @@
         path().d(M(651.64, 186.2), L(837.82, 372.38))
       }
       .class(stringIsEmpty(`class`) ? "pencil-icon-view" : "pencil-icon-view \(`class`)")
-      .style { width(iconSize) }
+      .style { height(iconSize) }
       .viewBox(0, 0, 1024, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)

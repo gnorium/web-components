@@ -148,7 +148,7 @@
             minWidth(px(160))
             maxWidth(px(320))
             backgroundColor(backgroundColorBase)
-            border(borderWidthBase, .solid, borderColorBase)
+            border(borderWidthBase, .solid, borderColorSubtle)
             borderRadius(borderRadiusBase)
             zIndex(zIndexDropdown)
             display(.none)

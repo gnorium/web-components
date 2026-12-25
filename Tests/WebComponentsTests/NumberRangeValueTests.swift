@@ -41,6 +41,35 @@ final class NumberRangeValueTests: XCTestCase {
     XCTAssertEqual(NumberRangeInputView.param(start: "", end: ""), "")
   }
 
+  /// Trailing decimal points are stripped (and leading points gain a leading
+  /// zero) before joining `start..end`, so `"0."` + `"2"` serializes as
+  /// `"0..2"` instead of `"0...2"` (which would misparse as `0..0.2`).
+  func testTrailingAndLeadingDecimalPointsCanonicalizeBeforeSerializing() throws {
+    let fromTrailing = try XCTUnwrap(NumberRangeValue.from(start: "0.", end: "2"))
+    XCTAssertEqual(fromTrailing.start, "0")
+    XCTAssertEqual(fromTrailing.end, "2")
+    XCTAssertEqual(fromTrailing.param, "0..2")
+    let roundTripped = try XCTUnwrap(NumberRangeValue.parse(fromTrailing.param))
+    XCTAssertEqual(roundTripped.start, "0")
+    XCTAssertEqual(roundTripped.end, "2")
+    XCTAssertEqual(NumberRangeInputView.param(start: "0.", end: "2"), "0..2")
+
+    let openEnd = try XCTUnwrap(NumberRangeValue.from(start: "0.", end: ""))
+    XCTAssertEqual(openEnd.param, "0..")
+    XCTAssertEqual(NumberRangeValue.parse(openEnd.param)?.param, "0..")
+
+    let openStart = try XCTUnwrap(NumberRangeValue.from(start: "", end: "2."))
+    XCTAssertEqual(openStart.param, "..2")
+
+    let negatives = try XCTUnwrap(NumberRangeValue.from(start: "-12.", end: "-3."))
+    XCTAssertEqual(negatives.param, "-12..-3")
+
+    let leadingDot = try XCTUnwrap(NumberRangeValue.from(start: "0.", end: ".5"))
+    XCTAssertEqual(leadingDot.param, "0..0.5")
+    XCTAssertEqual(NumberRangeValue.from(start: "-.5", end: ".5")?.param, "-0.5..0.5")
+    XCTAssertEqual(NumberRangeValue.parse(".5..12.")?.param, "0.5..12")
+  }
+
   func testInputDrawsStartAndEnd() {
     let html = NumberRangeInputView(id: "tokens", name: "tokens", value: "1000..", label: "Tokens").render()
     // The ends named for what the range is of, placeholder as label.

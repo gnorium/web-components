@@ -63,8 +63,27 @@ public struct DateRangeValue: Sendable {
       end = bound
     }
     if case .none = start, case .none = end { return nil }
-    if case .instant(let first)? = start, case .instant(let last)? = end, last <= first { return nil }
+    if isInverted(start, end) { return nil }
     return DateRangeValue(start: start, end: end)
+  }
+
+  /// Whether `start..end` is guaranteed empty or inverted regardless of
+  /// `now` and the reader's time zone.
+  static func isInverted(_ start: Bound?, _ end: Bound?) -> Bool {
+    switch (start, end) {
+    case (.instant(let first)?, .instant(let last)?):
+      return last <= first
+    case (.days(let first)?, .days(let last)?):
+      return first < last
+    case (.hours(let first)?, .hours(let last)?):
+      return first <= last
+    case (.days(let first)?, .hours(let last)?):
+      return Int64(last) >= Int64(first) * 24
+    case (.hours(let first)?, .days(let last)?):
+      return last >= 2 && Int64(first) <= Int64(last - 2) * 24
+    default:
+      return false
+    }
   }
 
   /// `2026-09-30T18:30Z`, `-7d` or `-1h`.

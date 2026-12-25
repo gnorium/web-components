@@ -45,4 +45,35 @@ final class ViewerZoneTests: XCTestCase {
       XCTAssertEqual(DateRangeValue.instantText(result), "\(day.adding(days: -1).iso)T18:30Z")
     }
   }
+
+  func testRelativeDateQueryDetectorHandlesOpenStartAndMixedBounds() {
+    for url in [
+      "?fashionedOn=..-2d",
+      "/mission-control/overtures?fashionedOn=..-2d",
+      "/mission-control/overtures?fashionedOn=..-1h",
+      "/mission-control/overtures?sort=desc&fashionedOn=..-2d#top",
+      "/mission-control/overtures?fashionedOn=-7d..",
+      "/mission-control/overtures?fashionedOn=-7d..-1d",
+      "/mission-control/overtures?fashionedOn=2026-10-01T00:00Z..-2d",
+      "/mission-control/overtures?fashionedOn=2026-10-01T00%3A00Z..-2d",
+    ] {
+      XCTAssertTrue(ViewerZone.countsReaderDays(url), url)
+      ViewerZone.$named.withValue("Asia/Kolkata") {
+        XCTAssertTrue(ViewerZone.zonedIfCounting(url).contains("tz=Asia/Kolkata"), url)
+      }
+    }
+
+    for url in [
+      "/mission-control/overtures",
+      "/mission-control/overtures?fashionedOn=2026-10-01T00:00Z..2026-10-08T00:00Z",
+      "/mission-control/overtures?q=-2d",
+      "/mission-control/overtures?fashionedOn=..-0d",
+      "/mission-control/overtures?fashionedOn=-0h..",
+    ] {
+      XCTAssertFalse(ViewerZone.countsReaderDays(url), url)
+      ViewerZone.$named.withValue("Asia/Kolkata") {
+        XCTAssertEqual(ViewerZone.zonedIfCounting(url), url)
+      }
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import CSSBuilder
 import DOMBuilder
+import Foundation
 import HTMLBuilder
 import WebTypes
 import XCTest
@@ -20,8 +21,8 @@ final class StatusMarkTests: XCTestCase {
 
   func testMarksOwnTheirClassesSizesAndAccessibleLabels() throws {
     let cases: [(String, String, () -> DOM.Node)] = [
-      ("rotating-sector-view", "Explication running", {
-        RotatingSectorView(size: px(16), class: "roster-mark").build()
+      ("rotating-disc-sector-view", "Explication running", {
+        RotatingDiscSectorView(size: px(16), class: "roster-mark").build()
       }),
       ("rotating-dotted-ring-sector-view", "Loading", {
         RotatingDottedRingSectorView(size: px(16), class: "roster-mark").build()
@@ -79,7 +80,7 @@ final class StatusMarkTests: XCTestCase {
     }
   }
 
-  func testDottedRingsDrawTwelveAndFiveRoundDotsOnTheSameCircle() throws {
+  func testDottedRingsDrawTwelveAndFiveSquareMarksOnTheSameCircle() throws {
     let still = try XCTUnwrap(DottedRingView(size: px(16)).build() as? DOM.Element)
     XCTAssertEqual(attribute("class", in: still), "dotted-ring-view")
     XCTAssertEqual(attribute("viewBox", in: still), "0 0 1024 1024")
@@ -88,37 +89,44 @@ final class StatusMarkTests: XCTestCase {
     let sector = try XCTUnwrap(turning.children[0] as? DOM.Element)
     for part in [ring, sector] {
       XCTAssertEqual(part.tag, "path")
-      XCTAssertEqual(attribute("stroke-linecap", in: part), "round")
+      XCTAssertEqual(attribute("stroke-linecap", in: part), "butt")
       XCTAssertEqual(attribute("stroke-width", in: part), attribute("stroke-width", in: ring))
       XCTAssertEqual(attribute("stroke", in: part), "currentColor")
       XCTAssertEqual(attribute("fill", in: part), "none")
     }
-    // Tight (user, 2026-10-21): the dots' outer edge on the box, as the
+    // Tight (user, 2026-10-21): the marks' outer edge on the box, as the
     // ring's, the stroke 2 of Lucide's 24.
     XCTAssertEqual(DottedRingView.radius, 512 - iconStrokeWidth / 2, accuracy: 0.001)
     XCTAssertEqual(DottedRingView.radius + iconStrokeWidth / 2, 512, accuracy: 0.001)
     XCTAssertEqual(DottedRingView.radius * 2 * Double.pi / DottedRingView.step, 12, accuracy: 0.001)
-    // The pattern repeats each step: a point of a dash, the rest a gap.
+    // The pattern repeats each step: a square dash equal to the stroke width, the rest a gap.
+    XCTAssertEqual(DottedRingView.dash, iconStrokeWidth, accuracy: 0.001)
     let pattern = try XCTUnwrap(attribute("stroke-dasharray", in: ring)).split(separator: " ").compactMap { Double($0) }
     XCTAssertEqual(pattern.count, 2)
+    XCTAssertEqual(pattern[0], DottedRingView.dash, accuracy: 0.001)
     XCTAssertEqual(pattern[0] + pattern[1], DottedRingView.step, accuracy: 0.001)
     XCTAssertEqual(attribute("stroke-dasharray", in: sector), attribute("stroke-dasharray", in: ring))
-    // The sector's 120° is four steps: five dots, both ends included.
+    // The sector's 120° is four steps: five square marks centered at 0°, 30°, 60°, 90°, 120°.
     XCTAssertEqual(DottedRingView.radius * 2 * Double.pi / 3 / DottedRingView.step, 4, accuracy: 0.001)
     let d = try XCTUnwrap(attribute("d", in: sector))
-    // It starts at the top of the same circle: M 512,(512 − r) A r,r …
+    // Under butt caps the arc starts half a dash before 0° and ends half a dash
+    // past 120° so no end square is clipped in half.
+    let halfAngle = (DottedRingView.dash / 2) / DottedRingView.radius
+    let endAngle = 2 * Double.pi / 3 + halfAngle
     let numbers = d.split(whereSeparator: { !"0123456789.".contains($0) }).compactMap { Double($0) }
     XCTAssertTrue(d.hasPrefix("M"), d)
-    XCTAssertGreaterThanOrEqual(numbers.count, 4, d)
-    XCTAssertEqual(numbers[0], 512, accuracy: 0.01, d)
-    XCTAssertEqual(numbers[1], 512 - DottedRingView.radius, accuracy: 0.01, d)
+    XCTAssertEqual(numbers.count, 9, d)
+    XCTAssertEqual(numbers[0], 512 + DottedRingView.radius * sin(-halfAngle), accuracy: 0.01, d)
+    XCTAssertEqual(numbers[1], 512 - DottedRingView.radius * cos(-halfAngle), accuracy: 0.01, d)
     XCTAssertEqual(numbers[2], DottedRingView.radius, accuracy: 0.01, d)
     XCTAssertEqual(numbers[3], DottedRingView.radius, accuracy: 0.01, d)
+    XCTAssertEqual(numbers[7], 512 + DottedRingView.radius * sin(endAngle), accuracy: 0.01, d)
+    XCTAssertEqual(numbers[8], 512 - DottedRingView.radius * cos(endAngle), accuracy: 0.01, d)
   }
 
   func testEveryMarkStopsRotationForReducedMotionWithoutHidingTheShape() throws {
     for build in [
-      { RotatingSectorView().build() },
+      { RotatingDiscSectorView().build() },
       { RotatingDottedRingSectorView().build() },
       { RotatingRingSectorView().build() },
       { RotatingRingSectorWithDiscView().build() },
@@ -136,7 +144,7 @@ final class StatusMarkTests: XCTestCase {
 
   func testDecorativeMarksDoNotAnnounceLabels() throws {
     let marks = [
-      RotatingSectorView(ariaHidden: true).build(),
+      RotatingDiscSectorView(ariaHidden: true).build(),
       RotatingDottedRingSectorView(ariaHidden: true).build(),
       RotatingRingSectorView(ariaHidden: true).build(),
       RotatingRingSectorWithDiscView(ariaHidden: true).build(),
@@ -150,22 +158,22 @@ final class StatusMarkTests: XCTestCase {
 
   func testLabeledSectorRetainsItsOwnScopeAndDoesNotAnimateTheLabel() throws {
     let (root, owner, css) = try capture {
-      RotatingSectorView(showLabel: true, ariaLabel: "Working", class: "custom") {
+      RotatingDiscSectorView(showLabel: true, ariaLabel: "Working", class: "custom") {
         "Working"
       }.build()
     }
     XCTAssertEqual(root.tag, "div")
-    XCTAssertEqual(attribute("class", in: root), "rotating-sector-view custom")
-    XCTAssertEqual(owner, "rotating-sector-view")
+    XCTAssertEqual(attribute("class", in: root), "rotating-disc-sector-view custom")
+    XCTAssertEqual(owner, "rotating-disc-sector-view")
     XCTAssertEqual(root.children.count, 2)
     let svg = try XCTUnwrap(root.children[0] as? DOM.Element)
     let label = try XCTUnwrap(root.children[1] as? DOM.Element)
     XCTAssertEqual(svg.tag, "svg")
     XCTAssertEqual(attribute("aria-hidden", in: svg), "true")
-    XCTAssertEqual(attribute("class", in: label), "rotating-sector-label")
+    XCTAssertEqual(attribute("class", in: label), "rotating-disc-sector-label")
     XCTAssertTrue(css.contains("gap: var(--spacing-8);"))
     for block in css.components(separatedBy: "}").filter({ $0.contains("animation:") }) {
-      XCTAssertTrue(block.contains(".rotating-sector-shape"))
+      XCTAssertTrue(block.contains(".rotating-disc-sector-shape"))
     }
   }
 

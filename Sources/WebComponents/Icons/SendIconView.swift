@@ -25,8 +25,8 @@ public struct SendIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(944, 80), L(651, 896), L(493, 531), L(128, 373), Z())
-      path().d(M(944, 80), L(493, 531))
+      path().d(M(946.84, 77.16), L(652.28, 897.51), L(493.44, 530.56), L(126.49, 371.72), Z())
+      path().d(M(946.84, 77.16), L(493.44, 530.56))
     }
     .class(stringIsEmpty(`class`) ? "send-icon-view" : "send-icon-view \(`class`)")
     .style { height(iconSize) }

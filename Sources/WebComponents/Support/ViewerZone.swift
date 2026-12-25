@@ -1,9 +1,9 @@
+import EmbeddedSwiftUtilities
 #if SERVER
   import Foundation
 #endif
 #if CLIENT
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import WebAPIs
   import WebTypes
 #endif
@@ -132,56 +132,104 @@ public enum ViewerZone {
   }
 }
 
-#if CLIENT
-  extension ViewerZone {
-    /// `url` with the reader's zone as its `tz` query parameter, in place of
-    /// any it held: for a request whose answer counts the reader's days (a
-    /// live region summed by day, a relative range of days). The zone's `/`
-    /// stays as it is, as a query may hold it; a `+` (`Etc/GMT+5`) is
-    /// escaped, or it would read as a space.
-    public static func zoned(_ url: String) -> String {
-      let bytes = Array(url.utf8)
-      let end = bytes.firstIndex(of: 35) ?? bytes.count  // "#"
-      let question = bytes[..<end].firstIndex(of: 63)  // "?"
-      var out = Array(bytes[..<(question ?? end)])
-      out.append(63)
-      if let question {
-        for pair in bytes[(question + 1)..<end].split(separator: 38) {  // "&"
-          if pair.starts(with: [116, 122, 61]) { continue }  // "tz="
-          out.append(contentsOf: pair)
-          out.append(38)
-        }
+extension ViewerZone {
+  /// `url` with the reader's zone as its `tz` query parameter, in place of
+  /// any it held: for a request whose answer counts the reader's days (a
+  /// live region summed by day, a relative range of days). The zone's `/`
+  /// stays as it is, as a query may hold it; a `+` (`Etc/GMT+5`) is
+  /// escaped, or it would read as a space.
+  public static func zoned(_ url: String) -> String {
+    let bytes = Array(url.utf8)
+    let end = bytes.firstIndex(of: 35) ?? bytes.count  // "#"
+    let question = bytes[..<end].firstIndex(of: 63)  // "?"
+    var out = Array(bytes[..<(question ?? end)])
+    out.append(63)
+    if let question {
+      for pair in bytes[(question + 1)..<end].split(separator: 38) {  // "&"
+        if pair.starts(with: [116, 122, 61]) { continue }  // "tz="
+        out.append(contentsOf: pair)
+        out.append(38)
       }
-      out.append(contentsOf: [116, 122, 61])
-      for byte in Array(name().utf8) {
-        if byte == 43 { out.append(contentsOf: [37, 50, 66]) } else { out.append(byte) }  // "+" as "%2B"
-      }
-      out.append(contentsOf: bytes[end...])
-      return String(decoding: out, as: UTF8.self)
     }
-
-    /// `url` zoned when its query counts the reader's days, as it is
-    /// otherwise: a sort header's or a pager's address.
-    public static func zonedIfCounting(_ url: String) -> String {
-      countsReaderDays(url) ? zoned(url) : url
+    out.append(contentsOf: [116, 122, 61])
+    for byte in Array(name().utf8) {
+      if byte == 43 { out.append(contentsOf: [37, 50, 66]) } else { out.append(byte) }  // "+" as "%2B"
     }
-
-    /// Whether a URL's query counts the reader's days: a range counting back
-    /// from now, or a span of the day. URLs without a `?` query string never match.
-    public static func countsReaderDays(_ url: String) -> Bool {
-      let bytes = Array(url.utf8)
-      let end = bytes.firstIndex(of: 35) ?? bytes.count
-      guard let question = bytes[..<end].firstIndex(of: 63) else { return false }
-      let query = String(decoding: bytes[(question + 1)..<end], as: UTF8.self)
-      return queryCountsReaderDays(query)
-    }
-
-    /// Whether a bare query string (`a=b&c=d`) counts the reader's days.
-    public static func queryCountsReaderDays(_ query: String) -> Bool {
-      ViewerZoneHydration.countsRelativeRange(query) || ViewerZoneHydration.carriesTimeSpan(query)
-    }
+    out.append(contentsOf: bytes[end...])
+    return String(decoding: out, as: UTF8.self)
   }
 
+  /// `url` zoned when its query counts the reader's days, as it is
+  /// otherwise: a sort header's or a pager's address.
+  public static func zonedIfCounting(_ url: String) -> String {
+    countsReaderDays(url) ? zoned(url) : url
+  }
+
+  /// Whether a URL's query counts the reader's days: a range counting back
+  /// from now, or a span of the day. URLs without a `?` query string never match.
+  public static func countsReaderDays(_ url: String) -> Bool {
+    let bytes = Array(url.utf8)
+    let end = bytes.firstIndex(of: 35) ?? bytes.count
+    guard let question = bytes[..<end].firstIndex(of: 63) else { return false }
+    let query = String(decoding: bytes[(question + 1)..<end], as: UTF8.self)
+    return queryCountsReaderDays(query)
+  }
+
+  /// Whether a bare query string (`a=b&c=d`) counts the reader's days.
+  public static func queryCountsReaderDays(_ query: String) -> Bool {
+    countsRelativeRange(query) || carriesTimeSpan(query)
+  }
+
+  /// Whether `slice` is a relative date bound (`-7d`, `-1h`).
+  static func isRelativeDateBound(_ slice: ArraySlice<UInt8>) -> Bool {
+    guard slice.count >= 3 else { return false }
+    let start = slice.startIndex
+    let last = slice.index(before: slice.endIndex)
+    guard slice[start] == 45 else { return false }  // "-"
+    let unit = slice[last]
+    guard unit == 100 || unit == 104 else { return false }  // "d" or "h"
+    var count = 0
+    var cursor = slice.index(after: start)
+    while cursor < last {
+      let byte = slice[cursor]
+      guard byte >= 48 && byte <= 57 else { return false }
+      count = count * 10 + Int(byte - 48)
+      if count > 100_000 { return false }
+      cursor = slice.index(after: cursor)
+    }
+    return count > 0
+  }
+
+  /// Whether a query holds a range counting back from now on either bound:
+  /// `=-7d..`, `=..-2d`, `=-7d..-1d`, `=2026-10-01T00:00Z..-2d`, `=..-1h`.
+  static func countsRelativeRange(_ query: String) -> Bool {
+    let bytes = Array(query.utf8)
+    for pair in bytes.split(separator: 38) {  // "&"
+      guard let eq = pair.firstIndex(of: 61) else { continue }  // "="
+      let value = pair[pair.index(after: eq)...]
+      var cursor = value.startIndex
+      let end = value.endIndex
+      while cursor < end {
+        let next = value.index(after: cursor)
+        if next < end, value[cursor] == 46, value[next] == 46 {  // ".."
+          let lower = value[..<cursor]
+          let upper = value[value.index(after: next)...]
+          if isRelativeDateBound(lower) || isRelativeDateBound(upper) { return true }
+          break
+        }
+        cursor = next
+      }
+    }
+    return false
+  }
+
+  /// Whether a query holds a span of the day, its zone in brackets.
+  static func carriesTimeSpan(_ query: String) -> Bool {
+    stringContains(query, "%5B") || stringContains(query, "[")
+  }
+}
+
+#if CLIENT
   /// Sends the reader's zone—the browser's IANA zone—with the requests that
   /// count the reader's days, and with no other; nothing is stored on the
   /// reader's device (no cookie, no storage), so nothing needs consent:
@@ -243,25 +291,14 @@ public enum ViewerZone {
       form.appendChild(input)
     }
 
-    /// Whether a query holds a range counting back from now: `=-7d..`,
-    /// `=-1h..`.
+    /// Whether a query holds a range counting back from now.
     static func countsRelativeRange(_ query: String) -> Bool {
-      let bytes = Array(query.utf8)
-      var index = 0
-      while index + 2 < bytes.count {
-        if bytes[index] == 61, bytes[index + 1] == 45 {  // "=-"
-          var cursor = index + 2
-          while cursor < bytes.count, bytes[cursor] >= 48, bytes[cursor] <= 57 { cursor += 1 }
-          if cursor > index + 2, cursor < bytes.count, bytes[cursor] == 100 || bytes[cursor] == 104 { return true }
-        }
-        index += 1
-      }
-      return false
+      ViewerZone.countsRelativeRange(query)
     }
 
     /// Whether a query holds a span of the day, its zone in brackets.
     static func carriesTimeSpan(_ query: String) -> Bool {
-      stringContains(query, "%5B") || stringContains(query, "[")
+      ViewerZone.carriesTimeSpan(query)
     }
   }
 #endif

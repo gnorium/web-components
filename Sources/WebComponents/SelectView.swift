@@ -136,7 +136,7 @@
         }
         selector("&.select-compact") {
           display(.inlineBlock)
-          minWidth(px(256))
+          minWidth(size256)
         }
         descendant(".select-handle") {
           display(.flex)

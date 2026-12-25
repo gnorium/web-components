@@ -9,8 +9,8 @@
 
   /// Lucide's `brain` (ISC; THIRD_PARTY_NOTICES.md): Disputorium's room mark.
   /// Lucide's own geometry (lucide-static 1.60.0), carried flat into the house
-  /// box: the long edge 1024, the house stroke (`iconStrokeWidth`), round caps
-  /// and joins, tight to the box.
+  /// box: the long edge 1024, the house stroke (`iconStrokeWidth`), butt caps
+  /// and miter joins, tight to the box.
   public struct BrainIconView: HTMLContent {
     let iconSize: CSS.Length
     let `class`: String
@@ -35,12 +35,12 @@
         path().d(M(232.95, 191.93), A(186.16, 186.16, 0, 0, 0, 115.4, 460.46))
       }
       .class(stringIsEmpty(`class`) ? "brain-icon-view" : "brain-icon-view \(`class`)")
-      .style { width(iconSize) }
+      .style { height(iconSize) }
       .viewBox(0, 0, 1024, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)
-      .strokeWidth(93.08)
+      .strokeWidth(93.09)
       .strokeLinecap(.butt)
       .strokeLinejoin(.miter)
       .ariaHidden(true)

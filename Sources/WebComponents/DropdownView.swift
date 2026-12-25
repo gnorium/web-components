@@ -856,7 +856,7 @@ public struct DropdownView: HTMLContent {
         top(perc(100))
         insetInlineStart(0)
         // At least as wide as its longest option on one line (and as its
-        // trigger, or 250px beside a fixed-width trigger), never wider than
+        // trigger, or 256px beside a fixed-width trigger), never wider than
         // the viewport's page, its gutters aside: the options wrap only
         // when the viewport forces them to.
         width(.maxContent)
@@ -870,9 +870,9 @@ public struct DropdownView: HTMLContent {
         display(.none)
         overflow(.hidden)
       }
-      // Beside a fixed-width trigger: 250px at least, not the trigger's width.
+      // Beside a fixed-width trigger: 256px at least, not the trigger's width.
       selector("&[data-menu-width='beside-fixed-trigger'] .dropdown-menu") {
-        minWidth(px(250))
+        minWidth(size256)
       }
       selector("&[data-menu-width='custom'] .dropdown-menu") {
         width(`var`("--dropdown-menu-width") as CSS.Length)

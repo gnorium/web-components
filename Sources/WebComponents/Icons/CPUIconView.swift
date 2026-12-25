@@ -9,8 +9,8 @@
 
   /// Lucide's `cpu` (ISC; THIRD_PARTY_NOTICES.md): Computorium's room mark.
   /// Lucide's own geometry (lucide-static 1.60.0), carried flat into the house
-  /// box: the long edge 1024, the house stroke (`iconStrokeWidth`), round caps
-  /// and joins, tight to the box.
+  /// box: the long edge 1024, the house stroke (`iconStrokeWidth`), butt caps
+  /// and miter joins, tight to the box.
   public struct CPUIconView: HTMLContent {
     let iconSize: CSS.Length
     let `class`: String
@@ -41,7 +41,7 @@
         rect().x(307.33).y(307.33).width(409.34).height(409.34)
       }
       .class(stringIsEmpty(`class`) ? "cpu-icon-view" : "cpu-icon-view \(`class`)")
-      .style { width(iconSize) }
+      .style { height(iconSize) }
       .viewBox(0, 0, 1024, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)

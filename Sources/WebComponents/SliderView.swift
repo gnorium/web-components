@@ -1,3 +1,51 @@
+/// Overflow-safe arithmetic shared by `SliderView` (server) and `Slider`
+/// (client, where `Int` is 32-bit on wasm32).
+enum SliderArithmetic {
+  static func saturatingAdd(_ lhs: Int, _ rhs: Int) -> Int {
+    let (result, overflow) = lhs.addingReportingOverflow(rhs)
+    if overflow { return rhs >= 0 ? Int.max : Int.min }
+    return result
+  }
+
+  static func saturatingSubtract(_ lhs: Int, _ rhs: Int) -> Int {
+    let (result, overflow) = lhs.subtractingReportingOverflow(rhs)
+    if overflow { return rhs >= 0 ? Int.min : Int.max }
+    return result
+  }
+
+  static func saturatingMultiply(_ lhs: Int, _ rhs: Int) -> Int {
+    let (result, overflow) = lhs.multipliedReportingOverflow(by: rhs)
+    if overflow { return (lhs < 0) == (rhs < 0) ? Int.max : Int.min }
+    return result
+  }
+
+  /// Where `value` stands between `low` and `high`, 0 to 1, converting
+  /// endpoints to `Double` before subtracting so wide signed spans never
+  /// overflow `Int`.
+  static func fraction(_ value: Int, min low: Int, max high: Int) -> Double {
+    guard high > low else { return 0 }
+    let held = Swift.min(Swift.max(value, low), high)
+    let span = Double(high) - Double(low)
+    guard span > 0 else { return 0 }
+    return Swift.min(Swift.max((Double(held) - Double(low)) / span, 0), 1)
+  }
+
+  /// The integer value at `fraction` (0...1) between `low` and `high`,
+  /// without overflowing `Int` subtraction or float-to-Int conversion.
+  static func value(atFraction fraction: Double, min low: Int, max high: Int) -> Int {
+    let upper = Swift.max(low, high)
+    guard upper > low, !fraction.isNaN else { return low }
+    let clamped = Swift.min(Swift.max(fraction, 0), 1)
+    if clamped <= 0 { return low }
+    if clamped >= 1 { return upper }
+    let span = Double(upper) - Double(low)
+    let raw = (Double(low) + span * clamped).rounded()
+    if raw <= Double(low) { return low }
+    if raw >= Double(upper) { return upper }
+    return Int(raw)
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -51,11 +99,17 @@
       ariaLabel: String? = nil,
       class: String = ""
     ) {
+      let safeMax = Swift.max(min, max)
+      let safeStep = Swift.max(1, step)
       self.min = min
-      self.max = Swift.max(min, max)
-      self.value = Swift.min(Swift.max(value, min), Swift.max(min, max))
-      self.step = Swift.max(1, step)
-      self.pageStep = Swift.max(1, pageStep ?? Swift.max(1, step) * 10)
+      self.max = safeMax
+      self.value = Swift.min(Swift.max(value, min), safeMax)
+      self.step = safeStep
+      if let pageStep {
+        self.pageStep = Swift.max(1, pageStep)
+      } else {
+        self.pageStep = Swift.max(1, SliderArithmetic.saturatingMultiply(safeStep, 10))
+      }
       self.valueText = valueText
       self.ticks = ticks
       self.disabled = disabled
@@ -65,8 +119,7 @@
 
     /// Where `value` stands between the ends, 0 to 1.
     static func fraction(_ value: Int, min: Int, max: Int) -> Double {
-      guard max > min else { return 0 }
-      return Double(Swift.min(Swift.max(value, min), max) - min) / Double(max - min)
+      SliderArithmetic.fraction(value, min: min, max: max)
     }
 
     public func build() -> DOM.Node {
@@ -244,8 +297,8 @@
       for slider in root.querySelectorAll(".slider-view") { bind(slider) }
     }
 
-    static func attribute(_ slider: DOM.Element, _ name: String, _ fallback: Int) -> Int {
-      Int(slider.getAttribute(name) ?? "") ?? fallback
+    static func attribute(_ slider: DOM.Element, _ name: String, _ fallback: @autoclosure () -> Int) -> Int {
+      Int(slider.getAttribute(name) ?? "") ?? fallback()
     }
 
     /// The slider's value, its least and its greatest.
@@ -270,7 +323,7 @@
       let held = min(max(value, low), high)
       slider.setAttribute("aria-valuenow", intToString(held))
       if let valueText { slider.setAttribute("aria-valuetext", valueText) }
-      let fraction = high > low ? Double(held - low) / Double(high - low) : 0
+      let fraction = SliderArithmetic.fraction(held, min: low, max: high)
       slider.style.setProperty("--slider-fraction", doubleToString(fraction))
     }
 
@@ -282,7 +335,7 @@
       let low = minimum(of: slider)
       let high = max(low, maximum(of: slider))
       let held = min(max(value, low), high)
-      let fraction = high > low ? Double(held - low) / Double(high - low) : 0
+      let fraction = SliderArithmetic.fraction(held, min: low, max: high)
       slider.style.setProperty("--slider-fraction", doubleToString(fraction))
     }
 
@@ -306,7 +359,7 @@
       for value in values where value > low && value < high {
         let tick = document.createElement(.span)
         tick.className = "slider-tick"
-        tick.style.setProperty("--slider-tick", doubleToString(Double(value - low) / Double(high - low)))
+        tick.style.setProperty("--slider-tick", doubleToString(SliderArithmetic.fraction(value, min: low, max: high)))
         layer.appendChild(tick)
       }
     }
@@ -333,10 +386,9 @@
       guard dragTrackWidth > 0 else { return nil }
       var fraction = (x - dragTrackLeft) / dragTrackWidth
       if dragRTL { fraction = 1 - fraction }
-      fraction = min(max(fraction, 0), 1)
       let low = minimum(of: slider)
       let high = maximum(of: slider)
-      return low + Int((Double(high - low) * fraction).rounded())
+      return SliderArithmetic.value(atFraction: fraction, min: low, max: high)
     }
 
     /// Moved to `value` by the reader: set, and told as an input.
@@ -415,34 +467,36 @@
       _ = slider.addEventListener(.keydown) { (event: Event) in
         guard !isDisabled(slider) else { return }
         let key = event.key
+        let low = minimum(of: slider)
+        let high = max(low, maximum(of: slider))
         let step = max(1, attribute(slider, data("step"), 1))
-        let page = max(1, attribute(slider, data("page-step"), step * 10))
+        let page = max(1, attribute(slider, data("page-step"), SliderArithmetic.saturatingMultiply(step, 10)))
         // Right and Up are forward, mirrored right to left for the arrows
         // along the track.
         let rtl = stringEquals(slider.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
         let now = value(of: slider)
         let next: Int
         if stringEquals(key, "ArrowRight") {
-          next = rtl ? now - step : now + step
+          next = rtl ? SliderArithmetic.saturatingSubtract(now, step) : SliderArithmetic.saturatingAdd(now, step)
         } else if stringEquals(key, "ArrowLeft") {
-          next = rtl ? now + step : now - step
+          next = rtl ? SliderArithmetic.saturatingAdd(now, step) : SliderArithmetic.saturatingSubtract(now, step)
         } else if stringEquals(key, "ArrowUp") {
-          next = now + step
+          next = SliderArithmetic.saturatingAdd(now, step)
         } else if stringEquals(key, "ArrowDown") {
-          next = now - step
+          next = SliderArithmetic.saturatingSubtract(now, step)
         } else if stringEquals(key, "PageUp") {
-          next = now + page
+          next = SliderArithmetic.saturatingAdd(now, page)
         } else if stringEquals(key, "PageDown") {
-          next = now - page
+          next = SliderArithmetic.saturatingSubtract(now, page)
         } else if stringEquals(key, "Home") {
-          next = minimum(of: slider)
+          next = low
         } else if stringEquals(key, "End") {
-          next = maximum(of: slider)
+          next = high
         } else {
           return
         }
         event.preventDefault()
-        let held = min(max(next, minimum(of: slider)), maximum(of: slider))
+        let held = min(max(next, low), high)
         guard held != now else { return }
         set(slider, value: held)
         tell(slider, "slider-input")

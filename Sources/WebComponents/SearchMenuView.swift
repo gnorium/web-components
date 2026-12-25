@@ -1015,9 +1015,9 @@
         let id = parseInt(idStr) ?? 0
 
         let colorValue = searchResultValue(in: str, key: resultColorKey)
-        let color = colorValue.isEmpty ? "blue" : colorValue
+        let color = stringIsEmpty(colorValue) ? "blue" : colorValue
 
-        if !textValue.isEmpty {
+        if !stringIsEmpty(textValue) {
           results.append(
             SearchResultItem(
               id: id,
