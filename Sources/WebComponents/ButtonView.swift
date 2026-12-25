@@ -1416,8 +1416,15 @@ public struct ButtonView: HTMLContent {
 
       return aBtn
     } else {
+      let htmlButtonType: HTML.Button.`Type` = {
+        switch type {
+        case .submit: return .submit
+        case .reset: return .reset
+        case .button: return .button
+        }
+      }()
       var bBtn = button { renderContent() }
-        .type(type == .submit ? .submit : type == .reset ? .reset : .button)
+        .type(htmlButtonType)
         .class(fullClass)
         .data("color", buttonColor.rawValue)
         .data("weight", weight.rawValue)

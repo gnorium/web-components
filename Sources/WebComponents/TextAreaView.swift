@@ -69,6 +69,13 @@ public struct TextAreaView: HTMLContent {
   public enum ValidationStatus: String, Sendable {
     case `default`
     case error
+
+    var isError: Bool {
+      switch self {
+      case .error: return true
+      case .default: return false
+      }
+    }
   }
 
   public init(
@@ -162,7 +169,7 @@ public struct TextAreaView: HTMLContent {
     let hasSuffix = if let _ = suffix { true } else { false }
     let hasStartControl = !startControl.isEmpty
     let hasEndControl = !endControl.isEmpty
-    let stateClass = "\(fullWidth ? "text-area-full-width " : "")\(disabled ? "text-area-disabled " : "")\(readonly ? "text-area-read-only " : "")\(status == .error ? "text-area-error " : "")\(autosize ? "text-area-autosize " : "")\(hasStartIcon ? "text-area-has-start-icon " : "")\(hasEndIcon ? "text-area-has-end-icon " : "")\(hasPrefix ? "text-area-has-prefix " : "")\(hasSuffix ? "text-area-has-suffix " : "")\(hasStartControl ? "text-area-has-start-control " : "")\(hasEndControl ? "text-area-has-end-control" : "")"
+    let stateClass = "\(fullWidth ? "text-area-full-width " : "")\(disabled ? "text-area-disabled " : "")\(readonly ? "text-area-read-only " : "")\(status.isError ? "text-area-error " : "")\(autosize ? "text-area-autosize " : "")\(hasStartIcon ? "text-area-has-start-icon " : "")\(hasEndIcon ? "text-area-has-end-icon " : "")\(hasPrefix ? "text-area-has-prefix " : "")\(hasSuffix ? "text-area-has-suffix " : "")\(hasStartControl ? "text-area-has-start-control " : "")\(hasEndControl ? "text-area-has-end-control" : "")"
     let textAreaClass = stringIsEmpty(`class`)
       ? "text-area-view \(stateClass)"
       : "text-area-view \(stateClass) \(`class`)"
@@ -199,7 +206,7 @@ public struct TextAreaView: HTMLContent {
     }
     .class(textAreaClass)
 
-    if status == .error {
+    if status.isError {
       container = container.data("status", "error")
     }
 

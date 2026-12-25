@@ -1,3 +1,89 @@
+import EmbeddedSwiftUtilities
+
+/// Tracks query generation, open intent, and active selection for SearchBarView
+/// so input edits synchronously invalidate in-flight requests and Escape or
+/// outside dismissal can never be undone by a late response.
+struct SearchBarState {
+  private(set) var sequence: Int = 0
+  private(set) var currentQuery: String = ""
+  private(set) var resultsQuery: String? = nil
+  private(set) var wantOpen: Bool = false
+  private(set) var isOpen: Bool = false
+  var activeIndex: Int = -1
+
+  /// Synchronously invalidates prior results and any in-flight request on input.
+  mutating func onInput(_ query: String) -> Int {
+    sequence += 1
+    currentQuery = query
+    resultsQuery = nil
+    activeIndex = -1
+    isOpen = false
+    wantOpen = !stringIsEmpty(query)
+    return sequence
+  }
+
+  /// Dismisses the dropdown and invalidates any pending or in-flight search.
+  mutating func dismiss() -> Int {
+    sequence += 1
+    wantOpen = false
+    isOpen = false
+    activeIndex = -1
+    return sequence
+  }
+
+  /// Starts a debounced fetch only when open intent still holds for `liveQuery`.
+  mutating func beginFetch(liveQuery: String, expectedSequence: Int) -> Int? {
+    guard expectedSequence == sequence, wantOpen, !stringIsEmpty(liveQuery) else {
+      return nil
+    }
+    sequence += 1
+    currentQuery = liveQuery
+    return sequence
+  }
+
+  /// Accepts a response only when connected, still current, still wanting to be open,
+  /// and still matching the live input.
+  mutating func acceptResponse(
+    query: String,
+    sequence asked: Int,
+    liveQuery: String,
+    isConnected: Bool,
+    resultCount: Int
+  ) -> Bool {
+    guard isConnected, asked == sequence, wantOpen, stringEquals(liveQuery, query) else {
+      return false
+    }
+    resultsQuery = resultCount > 0 ? query : nil
+    isOpen = resultCount > 0
+    activeIndex = -1
+    return true
+  }
+
+  /// Clears stale results if the current request fails.
+  mutating func failResponse(sequence asked: Int, isConnected: Bool) -> Bool {
+    guard isConnected, asked == sequence else { return false }
+    resultsQuery = nil
+    isOpen = false
+    activeIndex = -1
+    return true
+  }
+
+  func matchesResults(_ liveQuery: String) -> Bool {
+    guard !stringIsEmpty(liveQuery) else { return false }
+    if case .some(let rq) = resultsQuery {
+      return stringEquals(rq, liveQuery)
+    }
+    return false
+  }
+
+  mutating func reopenIfMatching(liveQuery: String, resultCount: Int) -> Bool {
+    guard resultCount > 0, matchesResults(liveQuery) else { return false }
+    wantOpen = true
+    isOpen = true
+    return true
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -383,12 +469,9 @@
     private var dropdown: DOM.Element?
     private var searchBarSuggestions: DOM.Element?
 
-    private var query = ""
     private var results: [SearchBarSuggestedLemma] = []
-    private var isOpen = false
-    private var activeIndex = -1
+    private var state = SearchBarState()
     private var debounceTimer: Int32?
-    private var fetchSequence = 0
     private var searchField: String = ""
     private var searchEndpoint: String = ""
     private var resultUrlBase: String = ""
@@ -469,11 +552,10 @@
       _ = document.addEventListener(.click) { (event: Event) in
         inlineInstances.removeAll { !($0.container?.isConnected ?? false) }
         guard let target = event.target else { return }
-        for bar in inlineInstances where bar.isOpen {
+        for bar in inlineInstances where bar.state.isOpen || bar.state.wantOpen || bar.debounceTimer != nil {
           guard let container = bar.container else { continue }
           if !container.contains(target) {
-            bar.isOpen = false
-            bar.render()
+            bar.dismiss()
           }
         }
       }
@@ -485,52 +567,70 @@
       document.dispatchEvent(event)
     }
 
-    private var resultsQuery: String = ""
+    private func dismiss() {
+      if let timerID = debounceTimer {
+        window.clearTimeout(timerID)
+        debounceTimer = nil
+      }
+      _ = state.dismiss()
+      render()
+    }
 
     private func onInput() {
       if let timerID = debounceTimer {
         window.clearTimeout(timerID)
         debounceTimer = nil
       }
-      activeIndex = -1
       let currentValue = (input as? HTML.HTMLInputElement)?.value ?? ""
+      let scheduledSequence = state.onInput(currentValue)
+      results = []
+      render()
       if stringIsEmpty(currentValue) {
-        fetchSequence += 1
-        results = []
-        resultsQuery = ""
-        isOpen = false
-        render()
         return
       }
       debounceTimer = window.setTimeout(Constants.debounceMs) { [self] in
         self.debounceTimer = nil
-        self.fetchResults()
+        guard self.container?.isConnected == true else { return }
+        self.fetchResults(expectedSequence: scheduledSequence)
       }
     }
 
     private func onFocus() {
-      if !results.isEmpty {
-        isOpen = true
+      let currentValue = (input as? HTML.HTMLInputElement)?.value ?? ""
+      if state.reopenIfMatching(liveQuery: currentValue, resultCount: results.count) {
         render()
       }
     }
 
     private func onKeyDown(event: Event) {
-      guard isOpen else { return }
+      if stringEquals(event.key, "Escape") {
+        if state.isOpen {
+          event.preventDefault()
+          event.stopPropagation()
+          dismiss()
+        } else if state.wantOpen || debounceTimer != nil {
+          dismiss()
+        }
+        return
+      }
+
+      guard state.isOpen else { return }
 
       // Compare keys using event.key
       if stringEquals(event.key, "ArrowDown") {
-        guard !results.isEmpty else { return }
+        let liveQuery = (input as? HTML.HTMLInputElement)?.value ?? ""
+        guard !results.isEmpty, state.matchesResults(liveQuery) else { return }
         event.preventDefault()
-        activeIndex = (activeIndex + 1) % results.count
+        state.activeIndex = (state.activeIndex + 1) % results.count
         render()
         return
       }
 
       if stringEquals(event.key, "ArrowUp") {
-        guard !results.isEmpty else { return }
+        let liveQuery = (input as? HTML.HTMLInputElement)?.value ?? ""
+        guard !results.isEmpty, state.matchesResults(liveQuery) else { return }
         event.preventDefault()
-        activeIndex = (activeIndex - 1 + results.count) % results.count
+        state.activeIndex = (state.activeIndex - 1 + results.count) % results.count
         render()
         return
       }
@@ -538,13 +638,6 @@
       if stringEquals(event.key, "Enter") {
         event.preventDefault()
         onSearch()
-        return
-      }
-
-      if stringEquals(event.key, "Escape") {
-        event.preventDefault()
-        isOpen = false
-        render()
         return
       }
     }
@@ -560,8 +653,8 @@
 
     private func onSearch() {
       let q = (input as? HTML.HTMLInputElement)?.value ?? ""
-      if activeIndex >= 0 && activeIndex < results.count && stringEquals(resultsQuery, q) {
-        let target = href(of: results[activeIndex])
+      if state.activeIndex >= 0 && state.activeIndex < results.count && state.matchesResults(q) {
+        let target = href(of: results[state.activeIndex])
         if LinkView.isSafeURL(target) {
           location.href = target
         }
@@ -575,50 +668,51 @@
       }
     }
 
-    private func fetchResults() {
-      guard let input else { return }
-      fetchSequence += 1
-      let asked = fetchSequence
+    private func fetchResults(expectedSequence: Int) {
+      guard let input, container?.isConnected == true else { return }
       let query = (input as? HTML.HTMLInputElement)?.value ?? ""
-      guard !stringIsEmpty(query) else {
-        results = []
-        isOpen = false
-        activeIndex = -1
-        render()
+      guard let asked = state.beginFetch(liveQuery: query, expectedSequence: expectedSequence) else {
+        if stringIsEmpty(query) {
+          results = []
+          render()
+        }
         return
       }
-      self.query = query
 
       let url = stringJoin([searchEndpoint, "?", searchField, "=", encodeURIComponent(query)], separator: "")
 
       input.fetch(url) { [self] (jsonString: String?) in
-        guard asked == self.fetchSequence else { return }
+        let isConnected = self.container?.isConnected == true
+        let liveQuery = (self.input as? HTML.HTMLInputElement)?.value ?? ""
+        guard isConnected, asked == self.state.sequence, self.state.wantOpen, stringEquals(liveQuery, query) else {
+          return
+        }
         guard let json = jsonString else {
           console.error("SearchBar fetch failed")
-          self.results = []
-          self.isOpen = false
-          self.activeIndex = -1
-          self.render()
+          if self.state.failResponse(sequence: asked, isConnected: isConnected) {
+            self.results = []
+            self.render()
+          }
           return
         }
 
         // Parse JSONFormattable response manually
         if let parsed = self.parseSearchResponse(json) {
-          if parsed.isEmpty { console.log("SearchBar 0 results for \(query)") }
+          guard self.state.acceptResponse(
+            query: query,
+            sequence: asked,
+            liveQuery: liveQuery,
+            isConnected: isConnected,
+            resultCount: parsed.count
+          ) else { return }
           self.results = parsed
-          self.resultsQuery = query
-          self.isOpen = !parsed.isEmpty
-          self.activeIndex = -1
-          // Drawn now: the answer was only kept, and shown at the next key
-          // press or focus.
           self.render()
         } else {
           console.error("SearchBar: Failed to parse JSONFormattable")
-          self.results = []
-          self.resultsQuery = ""
-          self.isOpen = false
-          self.activeIndex = -1
-          self.render()
+          if self.state.failResponse(sequence: asked, isConnected: isConnected) {
+            self.results = []
+            self.render()
+          }
         }
       }
     }
@@ -627,7 +721,7 @@
       guard let dropdown else { return }
       guard let searchBarSuggestions = searchBarSuggestions else { return }
 
-      dropdown.setAttribute(data("open"), isOpen)
+      dropdown.setAttribute(data("open"), state.isOpen)
       searchBarSuggestions.innerHTML = ""
 
       // Each row's detail by the clash rule (`RecordLabelView.metas`).
@@ -655,7 +749,7 @@
         let a = document.createElement(.a)
         a.className = "search-bar-suggestion-link"
 
-        if index == activeIndex {
+        if index == state.activeIndex {
           _ = a.classList.add("active")
         }
 

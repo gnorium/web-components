@@ -7,6 +7,70 @@ import HTMLBuilder
 import SVGBuilder
 import WebTypes
 
+/// Tracks query ownership and request generation for remote-backed DropdownView
+/// searches so stale options from an earlier query or failed fetch can never be
+/// highlighted or selected via click or keyboard.
+struct DropdownRemoteSearchState {
+  private(set) var sequence: Int = 0
+  private(set) var activeQuery: String = ""
+  private(set) var resultsQuery: String? = nil
+  private(set) var resultsSequence: Int = -1
+
+  /// Synchronously starts a new query (or returns to own options when empty),
+  /// invalidating any prior rendered remote result set immediately before debounce.
+  mutating func begin(query: String) -> Int {
+    sequence += 1
+    activeQuery = query
+    resultsQuery = nil
+    resultsSequence = -1
+    return sequence
+  }
+
+  /// Accepts a remote response only when its generation and query match the live input.
+  mutating func accept(query: String, sequence answerSequence: Int, liveQuery: String) -> Bool {
+    guard answerSequence == sequence,
+      !stringIsEmpty(query),
+      stringEquals(query, liveQuery),
+      stringEquals(query, activeQuery)
+    else {
+      return false
+    }
+    resultsQuery = query
+    resultsSequence = answerSequence
+    return true
+  }
+
+  /// Records failure for the current generation and ensures no stale remote result set stays active.
+  mutating func fail(sequence answerSequence: Int) -> Bool {
+    guard answerSequence == sequence else { return false }
+    resultsQuery = nil
+    resultsSequence = -1
+    return true
+  }
+
+  /// Whether the active remote result set is fresh for `liveQuery`.
+  func matchesRemoteResults(_ liveQuery: String) -> Bool {
+    guard !stringIsEmpty(liveQuery), resultsSequence == sequence else { return false }
+    if case .some(let rq) = resultsQuery {
+      return stringEquals(rq, liveQuery)
+    }
+    return false
+  }
+
+  /// Whether a remote option tagged with `(optionQuery, optionSequence)` is selectable for `liveQuery`.
+  func canSelectRemoteResult(liveQuery: String, optionQuery: String?, optionSequence: Int?) -> Bool {
+    guard matchesRemoteResults(liveQuery) else { return false }
+    guard case .some(let oq) = optionQuery, stringEquals(oq, liveQuery) else { return false }
+    guard let os = optionSequence, os == sequence else { return false }
+    return true
+  }
+
+  /// Whether own (initial) options are selectable when no remote query is active.
+  func canSelectOwnOption(liveQuery: String) -> Bool {
+    stringIsEmpty(liveQuery) && stringIsEmpty(activeQuery) && resultsSequence == -1
+  }
+}
+
 // DropdownView is available in both SERVER and CLIENT so DropdownFactory can render +
 // hydrate it dynamically (no hand-built replicas). Build() must stay embedded-safe:
 // use stringIsEmpty()/stringEquals() instead of String.isEmpty / String.==.
@@ -964,9 +1028,9 @@ public struct DropdownView: HTMLContent {
     private var multiple = false
     private var navigation = false
     private var searchTimer: Int32 = 0
-    /// Which query is the latest: an answer overtaken by a later one is
-    /// dropped.
-    private var searchSequence = 0
+    /// Tracks remote query ownership and generation so stale options are never
+    /// selectable during debounce, while a fetch is in flight, or after failure.
+    private var remoteSearch = DropdownRemoteSearchState()
     /// Whether a query is typed in its search: what it says under the
     /// options is then the search's, not its list's.
     private var hasQuery = false
@@ -1451,8 +1515,7 @@ public struct DropdownView: HTMLContent {
       }
       _ = list.addEventListener(.mousemove) { [self] event in
         guard let target = event.target, let option = target.closest("[data-dropdown-option='true']"),
-          !stringEquals(option.getAttribute(data("excluded")) ?? "", "true"),
-          !stringEquals(option.getAttribute(data("unoffered")) ?? "", "true"),
+          self.isOptionSelectable(option),
           let i = self.allOptions.firstIndex(where: { $0.id == option.id }), self.highlightIndex != i
         else { return }
         if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
@@ -1564,17 +1627,15 @@ public struct DropdownView: HTMLContent {
 
     /// Asks the server for the options matching `query`, shortly: each key
     /// typed restarts the wait, and only the latest query's answer is shown.
-    /// The wait shows under the options it shows from the key on, until
-    /// that answer is in; one that fails says so in the wait's place, the
-    /// options it shows kept (as its list's failure keeps its own), and the
-    /// next key asks again. An earlier query's answer, or its failure, says
-    /// nothing and ends no wait.
+    /// Synchronously invalidates prior remote results and selectable options
+    /// before the debounce fires so stale choices can never be selected via
+    /// click or keyboard, and clears stale results on failure.
     private func searchRemotely(_ query: String) {
       if searchTimer != 0 {
         clearTimeout(searchTimer)
         searchTimer = 0
       }
-      searchSequence += 1
+      let asked = remoteSearch.begin(query: query)
       highlightIndex = -1
       syncActiveDescendant()
       searchFailed = false
@@ -1585,25 +1646,64 @@ public struct DropdownView: HTMLContent {
         showStatus()
         return
       }
+      clearRemoteResults()
+      allOptions = []
+      setActiveListboxID(stringJoin([dropdownID, "-options"], separator: ""))
       showStatus()
-      let asked = searchSequence
       let url = stringJoin(
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
-        guard self.isConnected else { return }
+        guard self.isConnected, self.isOpen, asked == self.remoteSearch.sequence else { return }
+        let currentQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        guard stringEquals(currentQuery, query) else { return }
         // The answer is a dropdown: loaded aside, its options taken.
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
-          guard self.isConnected, asked == self.searchSequence else { return }
+          guard self.isConnected, asked == self.remoteSearch.sequence else { return }
+          let liveQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
+          if ok {
+            guard self.isOpen, self.remoteSearch.accept(query: query, sequence: asked, liveQuery: liveQuery) else {
+              return
+            }
+            self.searchBusy = false
+            self.searchFailed = false
+            self.showResults(from: answer, query: query, sequence: asked)
+            self.showStatus()
+            return
+          }
+          guard self.remoteSearch.fail(sequence: asked) else { return }
           self.searchBusy = false
+          self.clearRemoteResults()
+          self.allOptions = []
+          self.highlightIndex = -1
+          self.syncActiveDescendant()
           // Why it failed is the bridge's to log.
-          self.searchFailed = !ok
-          if ok { self.showResults(from: answer) }
+          self.searchFailed = stringEquals(liveQuery, query)
           self.showStatus()
         }
       }
+    }
+
+    private func clearRemoteResults() {
+      keepChosen()
+      if let resultsList {
+        for old in resultOptions {
+          resultsList.removeChild(old)
+          old.forgetIfDetached()
+        }
+        if let resultNote {
+          resultsList.removeChild(resultNote)
+          resultNote.forgetIfDetached()
+        }
+        resultsList.removeAttribute(data("results-query"))
+        resultsList.removeAttribute(data("results-sequence"))
+        resultsList.setAttribute(.hidden, "")
+      }
+      resultOptions = []
+      resultNote = nil
+      showingResults = false
     }
 
     /// Says, under the options it shows, the wait for or the failure of the
@@ -1619,8 +1719,8 @@ public struct DropdownView: HTMLContent {
       OptionsStatusView.show(state, in: status)
     }
 
-    private func showResults(from answer: DOM.Element) {
-      keepChosen()
+    private func showResults(from answer: DOM.Element, query: String, sequence: Int) {
+      clearRemoteResults()
       let resultsID = stringJoin([dropdownID, "-results"], separator: "")
       let results: DOM.Element
       if let resultsList {
@@ -1640,15 +1740,9 @@ public struct DropdownView: HTMLContent {
         bindList(results)
         resultsList = results
       }
-      for old in resultOptions {
-        results.removeChild(old)
-        old.forgetIfDetached()
-      }
-      if let resultNote {
-        results.removeChild(resultNote)
-        resultNote.forgetIfDetached()
-      }
-      resultNote = nil
+      let seqString = intToString(sequence)
+      results.setAttribute(data("results-query"), query)
+      results.setAttribute(data("results-sequence"), seqString)
       var options: [DOM.Element] = []
       for option in answer.querySelectorAll("[data-dropdown-option=\"true\"]") {
         let selected = isChosen(option.getAttribute(data("value")) ?? "")
@@ -1659,6 +1753,8 @@ public struct DropdownView: HTMLContent {
         }
         option.setAttribute(data("selected"), selected)
         option.setAttribute(data("hidden"), false)
+        option.setAttribute(data("results-query"), query)
+        option.setAttribute(data("results-sequence"), seqString)
         ensureOptionSemantics(option, assignUniqueID: true)
         results.appendChild(option)
         options.append(option)
@@ -1679,8 +1775,7 @@ public struct DropdownView: HTMLContent {
     }
 
     private func showOwnOptions() {
-      keepChosen()
-      resultsList?.setAttribute(.hidden, "")
+      clearRemoteResults()
       optionsList?.removeAttribute(.hidden)
       allOptions = ownOptions
       showingResults = false
@@ -1724,7 +1819,7 @@ public struct DropdownView: HTMLContent {
         }
       }
       ownOptions = options + ownOptions
-      if !showingResults { allOptions = ownOptions }
+      if !showingResults && !hasQuery { allOptions = ownOptions }
     }
 
     /// Its own list asked for (`listURL`), on its first open: once a page
@@ -1772,7 +1867,7 @@ public struct DropdownView: HTMLContent {
       }
       ownOptions = ownOptions + added
       markChosen()
-      if !showingResults {
+      if !showingResults && !hasQuery {
         allOptions = ownOptions
         applyExclusions()
         if stringIsEmpty(searchURL) { filterOptions() }
@@ -1837,12 +1932,28 @@ public struct DropdownView: HTMLContent {
       }
     }
 
-    private func selectOption(_ option: DOM.Element) {
+    private func isOptionSelectable(_ option: DOM.Element) -> Bool {
       if stringEquals(option.getAttribute(data("excluded")) ?? "", "true")
         || stringEquals(option.getAttribute(data("unoffered")) ?? "", "true")
       {
-        return
+        return false
       }
+      guard !stringIsEmpty(searchURL) else { return true }
+      let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+      if stringIsEmpty(liveQuery) {
+        guard !showingResults, remoteSearch.canSelectOwnOption(liveQuery: liveQuery) else { return false }
+        return ownOptions.contains { $0.id == option.id }
+      }
+      guard showingResults else { return false }
+      guard resultOptions.contains(where: { $0.id == option.id }) else { return false }
+      let optionQuery = option.getAttribute(data("results-query"))
+      let optionSequence = parseInt(option.getAttribute(data("results-sequence")) ?? "")
+      return remoteSearch.canSelectRemoteResult(
+        liveQuery: liveQuery, optionQuery: optionQuery, optionSequence: optionSequence)
+    }
+
+    private func selectOption(_ option: DOM.Element) {
+      guard isOptionSelectable(option) else { return }
       if multiple {
         toggleOption(option)
         return
@@ -1903,8 +2014,33 @@ public struct DropdownView: HTMLContent {
       }
     }
 
+    private func clearHighlight() {
+      if highlightIndex >= 0, highlightIndex < allOptions.count {
+        allOptions[highlightIndex].setAttribute(data("highlighted"), false)
+      }
+      highlightIndex = -1
+      syncActiveDescendant()
+    }
+
     private func moveHighlight(_ delta: Int) {
-      guard allOptions.count > 0 else { return }
+      if !stringIsEmpty(searchURL) {
+        let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        if stringIsEmpty(liveQuery) {
+          guard !showingResults, remoteSearch.canSelectOwnOption(liveQuery: liveQuery) else {
+            clearHighlight()
+            return
+          }
+        } else {
+          guard showingResults, remoteSearch.matchesRemoteResults(liveQuery) else {
+            clearHighlight()
+            return
+          }
+        }
+      }
+      guard allOptions.count > 0 else {
+        clearHighlight()
+        return
+      }
       if highlightIndex >= 0, highlightIndex < allOptions.count {
         allOptions[highlightIndex].setAttribute(data("highlighted"), false)
       }
@@ -1915,8 +2051,7 @@ public struct DropdownView: HTMLContent {
         candidate = ((candidate + delta) % allOptions.count + allOptions.count) % allOptions.count
         steps += 1
         if !stringEquals(allOptions[candidate].getAttribute(data("hidden")) ?? "", "true")
-          && !stringEquals(allOptions[candidate].getAttribute(data("excluded")) ?? "", "true")
-          && !stringEquals(allOptions[candidate].getAttribute(data("unoffered")) ?? "", "true")
+          && isOptionSelectable(allOptions[candidate])
         {
           found = true
           break

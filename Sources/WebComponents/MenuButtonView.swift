@@ -288,6 +288,8 @@
     private var chevron: AnimatedUpDownChevronInstance?
     private var isOpen: Bool = false
     private var currentFocusIndex: Int = -1
+    private var focusOutTimer: Int32 = 0
+    private var pointerDownInside: Bool = false
 
     var isConnected: Bool { menuButton.isConnected }
 
@@ -330,6 +332,34 @@
         }
       }
 
+      // Track pointer presses inside the component so Safari focusout with null
+      // relatedTarget does not prematurely close before click runs.
+      _ = menuButton.addEventListener(.mousedown) { [self] _ in
+        self.pointerDownInside = true
+      }
+
+      // Close menu when focus leaves the entire component (e.g. Tab away).
+      _ = menuButton.addEventListener("focusout") { [self] (event: Event) in
+        guard self.isOpen else { return }
+        if let next = event.payload.relatedTarget {
+          if !self.menuButton.contains(next) {
+            self.closeMenu(returnFocus: false)
+          }
+          return
+        }
+        if self.pointerDownInside { return }
+        if self.focusOutTimer != 0 {
+          clearTimeout(self.focusOutTimer)
+          self.focusOutTimer = 0
+        }
+        self.focusOutTimer = setTimeout(0) { [self] in
+          self.focusOutTimer = 0
+          guard self.isOpen, !self.pointerDownInside else { return }
+          if let active = document.activeElement, self.menuButton.contains(active) { return }
+          self.closeMenu(returnFocus: false)
+        }
+      }
+
       // Click outside to close
       Self.listen()
 
@@ -350,6 +380,12 @@
     private static func listen() {
       guard !listening else { return }
       listening = true
+      _ = document.addEventListener(.mouseup) { _ in
+        opened.removeAll { !$0.menuButton.isConnected }
+        for menu in opened {
+          menu.pointerDownInside = false
+        }
+      }
       _ = document.addEventListener(.click) { (event: Event) in
         opened.removeAll { !$0.menuButton.isConnected }
         for menu in opened {
@@ -367,6 +403,10 @@
     }
 
     private func openMenu() {
+      if focusOutTimer != 0 {
+        clearTimeout(focusOutTimer)
+        focusOutTimer = 0
+      }
       menu?.dataset["open"] = "true"
       trigger?.setAttribute(.ariaExpanded, "true")
       chevron?.setState(expanded: true)
@@ -382,6 +422,11 @@
     }
 
     private func closeMenu(returnFocus: Bool = true) {
+      if focusOutTimer != 0 {
+        clearTimeout(focusOutTimer)
+        focusOutTimer = 0
+      }
+      pointerDownInside = false
       menu?.dataset["open"] = "false"
       trigger?.setAttribute(.ariaExpanded, "false")
       chevron?.setState(expanded: false)

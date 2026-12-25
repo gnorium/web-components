@@ -406,23 +406,49 @@ public struct PopoverView: HTMLContent {
 
       // Keyboard dismissal (non-modal popovers do not trap Tab)
       _ = popover.addEventListener(.keydown) { [self] (event: Event) in
-        self.handleKeydown(event)
+        self.handleEscape(event)
+      }
+
+      // Non-modal popovers (`aria-modal="false"`) let Tab move on and close
+      // cleanly when focus leaves both the popover and its opener.
+      _ = popover.addEventListener("focusout") { [self] (event: Event) in
+        guard self.isOpen, let next = event.payload.relatedTarget else { return }
+        if self.popover.contains(next) { return }
+        if let opener = self.openerElement(), opener.contains(next) { return }
+        self.closePopover(restoreFocus: false)
       }
     }
 
     func handleOutsideClick(_ target: DOM.Element) {
-      if isOpen && !popover.contains(target) {
-        closePopover(restoreFocus: false)
+      guard isOpen, !popover.contains(target) else { return }
+      if let opener = openerElement(), opener.contains(target) { return }
+      closePopover(restoreFocus: false)
+    }
+
+    /// Whether this popover is the active Escape target: yields to any open
+    /// native `<dialog>` or `DialogSheet` that does NOT enclose this popover,
+    /// while handling Escape before an enclosing parent dialog so the popover
+    /// closes first.
+    private func ownsEscape() -> Bool {
+      guard isOpen, popover.isConnected else { return false }
+      for dialog in document.querySelectorAll("dialog[open]") {
+        if !dialog.contains(popover) { return false }
       }
+      for sheet in SheetMotion.openDialogSheets() {
+        if !sheet.contains(popover) { return false }
+      }
+      return true
     }
 
     func handleDocumentEscape(_ event: Event) {
-      if isOpen && stringEquals(event.key, "Escape") {
-        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
-        event.preventDefault()
-        event.stopPropagation()
-        closePopover(restoreFocus: true)
-      }
+      handleEscape(event)
+    }
+
+    private func handleEscape(_ event: Event) {
+      guard stringEquals(event.key, "Escape"), !event.defaultPrevented, ownsEscape() else { return }
+      event.preventDefault()
+      event.stopPropagation()
+      closePopover(restoreFocus: true)
     }
 
     private func openerElement() -> DOM.Element? {
@@ -443,57 +469,20 @@ public struct PopoverView: HTMLContent {
     }
 
     private func closePopover(restoreFocus: Bool = false) {
+      guard isOpen else { return }
       let hadFocusInside = document.activeElement.map { popover.contains($0) } ?? false
+      let opener = openerElement()
       popover.dataset["open"] = "false"
+      opener?.setAttribute("aria-expanded", "false")
 
       // Dispatch close event
       let event = CustomEvent(type: "popover-close", detail: "")
       popover.dispatchEvent(event)
 
-      if restoreFocus, let opener = openerElement(), opener.isConnected {
+      if restoreFocus, let opener, opener.isConnected {
         if hadFocusInside || (document.activeElement.map { $0.id != opener.id } ?? true) {
           opener.focus()
         }
-      }
-    }
-
-    private func handleKeydown(_ event: Event) {
-      if isOpen && stringEquals(event.key, "Escape") {
-        if event.defaultPrevented || document.querySelector("dialog[open]") != nil { return }
-        event.preventDefault()
-        event.stopPropagation()
-        closePopover(restoreFocus: true)
-      }
-    }
-
-    /// Tab stays inside while the popover is open: past the last control it
-    /// comes round to the first, and Shift+Tab the other way.
-    private func handleTabKey(_ event: Event) {
-      guard isOpen else { return }
-      let candidates = popover.querySelectorAll(
-        "button:not([disabled]), a[href], area[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])"
-      )
-      var focusableElements: [DOM.Element] = []
-      for el in candidates {
-        if el.closest("[hidden], [inert]") != nil { continue }
-        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { continue }
-        focusableElements.append(el)
-      }
-
-      guard !focusableElements.isEmpty else { return }
-
-      let firstElement = focusableElements[0]
-      let lastElement = focusableElements[focusableElements.count - 1]
-      guard let activeElement = document.activeElement else { return }
-
-      if event.shiftKey {
-        if activeElement.id == firstElement.id {
-          event.preventDefault()
-          lastElement.focus()
-        }
-      } else if activeElement.id == lastElement.id {
-        event.preventDefault()
-        firstElement.focus()
       }
     }
   }

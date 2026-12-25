@@ -115,6 +115,8 @@
     private var isOpen: Bool = false
     private var currentFocusIndex: Int = -1
     private var blurTimer: Int32 = 0
+    private var suppressFocusOpen: Bool = false
+    private var suppressFocusToken: Int = 0
 
     var isConnected: Bool { lookup.isConnected }
 
@@ -149,8 +151,12 @@
     private func bindEvents() {
       guard let input else { return }
 
-      // Input focus - open menu
+      // Input focus - open menu unless focus is returning from Escape dismissal
       _ = input.addEventListener(.focus) { [self] _ in
+        if self.suppressFocusOpen {
+          self.suppressFocusOpen = false
+          return
+        }
         self.openMenu()
       }
 
@@ -160,6 +166,22 @@
       if let menu {
         _ = menu.addEventListener(.mousedown) { event in
           event.preventDefault()
+        }
+      }
+      _ = lookup.addEventListener("focusout") { [self] (event: Event) in
+        guard self.isOpen else { return }
+        if let next = event.payload.relatedTarget {
+          if !self.lookup.contains(next) { self.closeMenu() }
+          return
+        }
+        if self.blurTimer != 0 {
+          clearTimeout(self.blurTimer)
+          self.blurTimer = 0
+        }
+        self.blurTimer = setTimeout(0) { [self] in
+          self.blurTimer = 0
+          if let active = document.activeElement, self.lookup.contains(active) { return }
+          self.closeMenu()
         }
       }
       _ = input.addEventListener(.blur) { [self] _ in
@@ -290,7 +312,15 @@
         event.preventDefault()
         event.stopPropagation()
         closeMenu()
+        suppressFocusOpen = true
+        suppressFocusToken += 1
+        let token = suppressFocusToken
         input?.focus()
+        _ = setTimeout(0) { [self] in
+          if self.suppressFocusToken == token {
+            self.suppressFocusOpen = false
+          }
+        }
       } else if stringEquals(key, "Enter") {
         selectMenuItem(menuItems[index])
       }

@@ -1,3 +1,37 @@
+import EmbeddedSwiftUtilities
+
+/// Query ownership and URL transport helpers for SearchMenuView.
+/// Live-query ownership compares the exact unstripped user query so literally
+/// quoted queries (e.g. `"hamlet"`) are never self-rejected; normalization and
+/// percent-encoding happen strictly for URL transport.
+struct SearchMenuQuery {
+  static func matchesLive(originatingQuery: String, liveQuery: String) -> Bool {
+    stringEquals(originatingQuery, liveQuery)
+  }
+
+  static func encodeForTransport(_ string: String) -> String {
+    var bytes: [UInt8] = []
+    for byte in Array(string.utf8) {
+      // RFC 3986 unreserved characters: A-Z, a-z, 0-9, -, _, ., ~
+      if (byte >= 65 && byte <= 90)
+        || (byte >= 97 && byte <= 122)
+        || (byte >= 48 && byte <= 57)
+        || byte == 45 || byte == 95 || byte == 46 || byte == 126
+      {
+        bytes.append(byte)
+      } else {
+        bytes.append(37)  // '%'
+        let upper = (byte >> 4) & 0xF
+        let lower = byte & 0xF
+        func hexChar(_ v: UInt8) -> UInt8 { v < 10 ? 48 + v : 65 + (v - 10) }
+        bytes.append(hexChar(upper))
+        bytes.append(hexChar(lower))
+      }
+    }
+    return String(decoding: bytes, as: UTF8.self)
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -594,7 +628,7 @@
         
         // Open menu with unmodified '/' shortcut
         if stringEquals(key, "/") && !self.isMenuOpen && !event.defaultPrevented && !event.metaKey && !event.ctrlKey
-          && !event.altKey && document.querySelector("dialog[open]") == nil
+          && !event.altKey && !SheetMotion.hasBlockingTopLayerOverlay()
         {
           if !KeyboardShortcuts.isEditable(event.target)
             && !KeyboardShortcuts.isEditable(document.activeElement)
@@ -711,6 +745,7 @@
               if let menu = typeahead.querySelector(".typeahead-search-menu") {
                 menu.innerHTML = ""
                 menu.removeAttribute(data("results-query"))
+                menu.removeAttribute(data("results-generation"))
                 self.setResultsMenuOpen(menu, false)
               }
               typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
@@ -774,28 +809,37 @@
       }
 
       // Click on the form area re-shows the dropdown only if it currently holds
-      // results belonging to the live query
+      // results belonging to the live query and input generation
       if let form = typeahead.querySelector(".typeahead-search-form") {
         _ = form.addEventListener(.click) { [self] _ in
           if let menu = typeahead.querySelector(".typeahead-search-menu"), menu.firstElementChild != nil {
             let liveQuery = (typeahead.querySelector("input") as? HTML.HTMLInputElement)?.value ?? ""
             let resultsQuery = menu.getAttribute(data("results-query")) ?? ""
-            if !stringIsEmpty(liveQuery) && stringEquals(liveQuery, resultsQuery) {
+            let liveGen = typeahead.getAttribute(data("input-generation")) ?? ""
+            let resultsGen = menu.getAttribute(data("results-generation")) ?? ""
+            let genMatches = stringIsEmpty(resultsGen) || stringEquals(liveGen, resultsGen)
+            if !stringIsEmpty(liveQuery) && stringEquals(liveQuery, resultsQuery) && genMatches {
               self.setResultsMenuOpen(menu, true)
             }
           }
         }
       }
 
+      // Synchronously invalidate in-flight requests as soon as the user edits the input
+      typeahead.addEventListener("typeahead-input-changed") { [self] _ in
+        self.searchSequence += 1
+      }
+
       // Listen for custom 'typeahead-input' event from TypeaheadSearchInstance
       typeahead.addEventListener("typeahead-input") { [self] event in
-        let query = decodeSearchDetail(event.detail)
+        let query = event.detail
 
         guard !stringIsEmpty(query) else {
           self.searchSequence += 1
           if let menu = typeahead.querySelector(".typeahead-search-menu") {
             menu.innerHTML = ""
             menu.removeAttribute(data("results-query"))
+            menu.removeAttribute(data("results-generation"))
             self.setResultsMenuOpen(menu, false)
           }
           typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
@@ -814,7 +858,7 @@
       }
 
       typeahead.addEventListener("typeahead-submit") { [self] event in
-        let query = decodeSearchDetail(event.detail)
+        let query = event.detail
 
         if stringIsEmpty(query) {
           if LinkView.isSafeURL(resultUrlBase) {
@@ -822,8 +866,8 @@
           }
           return
         }
-        let encodedQuery = encodeURIComponent(query)
-        let targetUrl = "\(resultUrlBase)?\(searchField)=\(encodedQuery)"
+        let encodedQuery = SearchMenuQuery.encodeForTransport(query)
+        let targetUrl = stringJoin([resultUrlBase, "?", searchField, "=", encodedQuery], separator: "")
         if LinkView.isSafeURL(targetUrl) {
           window.location.href = targetUrl
         }
@@ -847,31 +891,31 @@
     }
 
     private func performSearch(query: String, typeahead: DOM.Element) {
-      // Strip surrounding quotes if present (likely due to event serialization)
-      // Use UTF8 bytes to detect quotes (34) to avoid Grapheme breaking dependency
-      var cleanQuery = query
-      let queryBytes = Array(query.utf8)
-      if queryBytes.count >= 2, queryBytes.first == 34, queryBytes.last == 34 {
-        let innerBytes = queryBytes[1..<queryBytes.count - 1]
-        cleanQuery = String(decoding: innerBytes, as: UTF8.self)
-      }
+      guard isMenuOpen else { return }
+      // Preserve the exact live query for response validation and result tagging;
+      // normalize/percent-encode only for URL transport.
+      let originalQuery = query
+      let inputGeneration = typeahead.getAttribute(data("input-generation")) ?? ""
+      let encodedQuery = SearchMenuQuery.encodeForTransport(originalQuery)
 
-      // Encode query to be URL safe
-      let encodedQuery = encodeURIComponent(cleanQuery)
-
-      let url = "\(searchEndpoint)?\(searchField)=\(encodedQuery)"
+      let url = stringJoin([searchEndpoint, "?", searchField, "=", encodedQuery], separator: "")
       searchSequence += 1
       let sequence = searchSequence
 
       typeahead.fetch(url) { [self] (jsonString: String?) in
         guard sequence == self.searchSequence && self.isMenuOpen else { return }
         let liveQuery = (typeahead.querySelector("input") as? HTML.HTMLInputElement)?.value ?? ""
-        guard stringEquals(liveQuery, cleanQuery) else { return }
-        guard let json = jsonString else { return }
-
-        if let results = self.parseSearchResponse(json) {
-          self.updateTypeaheadMenu(typeahead: typeahead, results: results, query: cleanQuery)
+        guard SearchMenuQuery.matchesLive(originatingQuery: originalQuery, liveQuery: liveQuery) else { return }
+        let liveGeneration = typeahead.getAttribute(data("input-generation")) ?? ""
+        guard stringEquals(liveGeneration, inputGeneration) else { return }
+        guard let json = jsonString, let results = self.parseSearchResponse(json) else {
+          self.updateTypeaheadMenu(
+            typeahead: typeahead, results: [], query: originalQuery, generation: inputGeneration)
+          return
         }
+
+        self.updateTypeaheadMenu(
+          typeahead: typeahead, results: results, query: originalQuery, generation: inputGeneration)
       }
     }
 
@@ -890,38 +934,14 @@
       return nil
     }
 
-    private func encodeURIComponent(_ string: String) -> String {
-      var bytes: [UInt8] = []
-      for byte in Array(string.utf8) {
-        // RFC 3986 unreserved characters: A-Z, a-z, 0-9, -, _, ., ~
-        if (byte >= 65 && byte <= 90)  // A-Z
-          || (byte >= 97 && byte <= 122)  // a-z
-          || (byte >= 48 && byte <= 57)  // 0-9
-          || byte == 45 || byte == 95 || byte == 46 || byte == 126
-        {  // - _ . ~
-          bytes.append(byte)
-        } else {
-          bytes.append(37)  // %
-          // Convert byte to hex manually to avoid String overhead
-          let upper = (byte >> 4) & 0xF
-          let lower = byte & 0xF
-
-          func hexChar(_ v: UInt8) -> UInt8 {
-            return v < 10 ? 48 + v : 65 + (v - 10)
-          }
-
-          bytes.append(hexChar(upper))
-          bytes.append(hexChar(lower))
-        }
-      }
-      return String(decoding: bytes, as: UTF8.self)
-    }
-
-    private func updateTypeaheadMenu(typeahead: DOM.Element, results: [SearchResultItem], query: String) {
+    private func updateTypeaheadMenu(
+      typeahead: DOM.Element, results: [SearchResultItem], query: String, generation: String
+    ) {
       if results.isEmpty {
         if let existing = typeahead.querySelector(".typeahead-search-menu") {
           existing.innerHTML = ""
           existing.removeAttribute(data("results-query"))
+          existing.removeAttribute(data("results-generation"))
           setResultsMenuOpen(existing, false)
         }
         typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
@@ -941,6 +961,11 @@
         typeahead.appendChild(menu)
       }
       menu.setAttribute(data("results-query"), query)
+      if !stringIsEmpty(generation) {
+        menu.setAttribute(data("results-generation"), generation)
+      } else {
+        menu.removeAttribute(data("results-generation"))
+      }
       setResultsMenuOpen(menu, true)
 
       menu.innerHTML = ""
@@ -1215,6 +1240,7 @@
         if let resultsMenu = menu.querySelector(".typeahead-search-menu") {
           resultsMenu.innerHTML = ""
           resultsMenu.removeAttribute(data("results-query"))
+          resultsMenu.removeAttribute(data("results-generation"))
           setResultsMenuOpen(resultsMenu, false)
         }
         if let typeahead = menu.querySelector(".search-menu-typeahead") {

@@ -270,5 +270,28 @@
       let state = sheet.getAttribute(data("state")) ?? ""
       return stringEquals(state, "open") || stringEquals(state, "opening")
     }
+
+    /// Every `.dialog-sheet` currently open or opening (`data-state="open"` or `"opening"`).
+    public static func openDialogSheets() -> [DOM.Element] {
+      var open: [DOM.Element] = []
+      for sheet in document.querySelectorAll(".dialog-sheet") where isOpen(sheet) {
+        open.append(sheet)
+      }
+      return open
+    }
+
+    /// Whether a modal or manual top-layer overlay currently covers the page:
+    /// native `<dialog open>`, fullscreen element, fill-window artifact viewer,
+    /// open manual top-layer popover, or open `DialogSheetView`.
+    public static func hasBlockingTopLayerOverlay() -> Bool {
+      if document.querySelector("dialog[open]") != nil { return true }
+      if document.fullscreenElement != nil { return true }
+      if document.querySelector(".artifact-view[data-fills-window='true']") != nil { return true }
+      if document.querySelector("[popover]:popover-open") != nil { return true }
+      for sheet in document.querySelectorAll(".dialog-sheet") where isOpen(sheet) {
+        return true
+      }
+      return false
+    }
   }
 #endif

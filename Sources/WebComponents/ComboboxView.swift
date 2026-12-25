@@ -693,10 +693,11 @@ public struct ComboboxView: HTMLContent {
         _ = toggle.addEventListener(.click) { [self] _ in
           if self.isOpen {
             self.close()
+            self.field.focus()
           } else {
+            self.field.focus()
             self.open(all: true)
           }
-          self.field.focus()
         }
       }
       // A press in the list keeps the focus in the field.
@@ -798,6 +799,8 @@ public struct ComboboxView: HTMLContent {
           event.preventDefault()
           event.stopPropagation()
           close()
+        } else if searchTimer != 0 || searchBusy {
+          cancelSearch()
         } else if !stringIsEmpty(text), root.closest("dialog") == nil {
           // Outside a dialog, a second Escape clears the field; inside a dialog
           // Escape closes the dialog directly (one Escape per visible layer).
@@ -830,7 +833,7 @@ public struct ComboboxView: HTMLContent {
       if !results.isEmpty && !searchState.matches(currentQuery) { showOwn() }
       if !stringIsEmpty(searchURL) && isNarrowing && !searchState.matches(currentQuery) {
         // Asked again after a failure too: its next open asks again.
-        search(stringTrim(text))
+        search(currentQuery, keepOpen: true)
       } else if searchFailed {
         // Nothing to ask (the text is a suggestion's name): the failure
         // said no more.
@@ -870,6 +873,12 @@ public struct ComboboxView: HTMLContent {
 
     private func close() {
       setActive(-1)
+      // Dismissing via Escape, outside click, focusout, or Tab cancels any
+      // pending debounce and invalidates in-flight remote searches so a late
+      // success or error can never reopen the dismissed menu.
+      if searchTimer != 0 || searchBusy {
+        cancelSearch()
+      }
       guard isOpen else { return }
       isOpen = false
       Self.opened.removeAll { $0.number == number }
@@ -954,7 +963,7 @@ public struct ComboboxView: HTMLContent {
     /// one that fails says so in the wait's place, those suggestions kept,
     /// and the next key asks again. An earlier query's answer, or its
     /// failure, says nothing and ends no wait.
-    private func search(_ query: String) {
+    private func search(_ query: String, keepOpen: Bool = false) {
       if searchTimer != 0 {
         clearTimeout(searchTimer)
         searchTimer = 0
@@ -972,17 +981,17 @@ public struct ComboboxView: HTMLContent {
         return
       }
       filter(query)
-      if isTypedIn { reveal() } else { close() }
+      if isTypedIn || keepOpen { reveal() } else { close() }
       let url = stringJoin(
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
-        guard self.root.isConnected else { return }
+        guard self.root.isConnected, asked == self.searchState.sequence, self.isOpen else { return }
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
-          // Overtaken by a later query, whose own answer ends the wait.
-          guard self.root.isConnected, asked == self.searchState.sequence else { return }
+          // Overtaken by a later query or dismissed while in flight.
+          guard self.root.isConnected, asked == self.searchState.sequence, self.isOpen else { return }
           self.searchBusy = false
           let current = stringTrim(self.text)
           if ok, self.searchState.receive(query: query, sequence: asked, currentQuery: current) {
@@ -996,7 +1005,7 @@ public struct ComboboxView: HTMLContent {
           // asking: nothing to say.
           self.searchFailed = !ok && stringEquals(query, current)
           self.showStatus()
-          if self.searchFailed && self.isTypedIn {
+          if self.searchFailed && self.isTypedIn && self.isOpen {
             self.reveal()
           } else if self.visibleCount() == 0 {
             self.close()
@@ -1062,7 +1071,7 @@ public struct ComboboxView: HTMLContent {
       }
       results = found
       shown = found
-      if isTypedIn && (found.count > 0 || resultNote != nil) {
+      if isTypedIn && isOpen && (found.count > 0 || resultNote != nil) {
         open(all: true)
       } else {
         close()

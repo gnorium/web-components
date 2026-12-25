@@ -27,6 +27,13 @@ public struct RadioView: HTMLContent {
   public enum ValidationStatus: String, Sendable {
     case `default`
     case error
+
+    var isError: Bool {
+      switch self {
+      case .error: return true
+      case .default: return false
+      }
+    }
   }
 
   public init(
@@ -115,7 +122,7 @@ public struct RadioView: HTMLContent {
     .data("inline", inline)
     .data("hide-label", hideLabel)
 
-    if status == .error {
+    if status.isError {
       radioView = radioView.data("status", "error")
     }
 

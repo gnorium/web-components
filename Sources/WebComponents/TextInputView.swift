@@ -103,6 +103,13 @@ public struct TextInputView: HTMLContent {
   public enum ValidationStatus: String, Sendable {
     case `default`
     case error
+
+    var isError: Bool {
+      switch self {
+      case .error: return true
+      case .default: return false
+      }
+    }
   }
 
   public init(
@@ -192,7 +199,7 @@ public struct TextInputView: HTMLContent {
     let hasSuffix = if let _ = suffix { true } else { false }
     let hasEndControl = !endControl.isEmpty
     let htmlInputType = getHTMLInputType(type)
-    let stateClass = "\(fullWidth ? "text-input-full-width " : "")\(disabled ? "text-input-disabled " : "")\(readonly ? "text-input-read-only " : "")\(status == .error ? "text-input-error " : "")\(hasStartIcon ? "text-input-has-start-icon " : "")\(hasEndIcon ? "text-input-has-end-icon " : "")\(clearable ? "text-input-clearable " : "")\(hasPrefix ? "text-input-has-prefix " : "")\(hasSuffix ? "text-input-has-suffix " : "")\(hasEndControl ? "text-input-has-end-control" : "")"
+    let stateClass = "\(fullWidth ? "text-input-full-width " : "")\(disabled ? "text-input-disabled " : "")\(readonly ? "text-input-read-only " : "")\(status.isError ? "text-input-error " : "")\(hasStartIcon ? "text-input-has-start-icon " : "")\(hasEndIcon ? "text-input-has-end-icon " : "")\(clearable ? "text-input-clearable " : "")\(hasPrefix ? "text-input-has-prefix " : "")\(hasSuffix ? "text-input-has-suffix " : "")\(hasEndControl ? "text-input-has-end-control" : "")"
     let textInputClass = stringIsEmpty(`class`)
       ? "text-input-view \(stateClass)"
       : "text-input-view \(stateClass) \(`class`)"
@@ -336,7 +343,7 @@ public struct TextInputView: HTMLContent {
     }
     .class(textInputClass)
 
-    if status == .error {
+    if status.isError {
       container = container.data("status", "error")
     }
 

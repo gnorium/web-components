@@ -178,6 +178,18 @@
     /// Generation counter for popover open turns so an older `setTimeout(0)`
     /// cannot clear `opening` during a subsequent `pop(...)`.
     private var popGeneration = 0
+    /// Open `DialogSheet` instances ordered by most recent open/pop so only the
+    /// topmost sheet handles Escape, Tab focus trapping, and arrow suppression.
+    private nonisolated(unsafe) static var openStack: [DialogSheet] = []
+
+    private static func pushOpen(_ instance: DialogSheet) {
+      openStack.removeAll { !$0.isOpen || !$0.sheet.isConnected || $0.sheet.id == instance.sheet.id }
+      openStack.append(instance)
+    }
+
+    private static func removeOpen(_ instance: DialogSheet) {
+      openStack.removeAll { !$0.sheet.isConnected || $0.sheet.id == instance.sheet.id }
+    }
 
     /// Whether a sheet opened here opens as a popover: on a wide screen,
     /// past the tablet breakpoint (`minWidthBreakpointTablet`); a narrow one
@@ -307,6 +319,7 @@
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
+      Self.pushOpen(self)
       // Without a scroll: the panel slides in from above its host, and the
       // page would jump up to where it starts.
       sheet.querySelector(".dialog-sheet-close")?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
@@ -353,6 +366,7 @@
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
+      Self.pushOpen(self)
       if !cssAnchored { place() }
       sheet.querySelector(".dialog-sheet-close")?.focus(
         DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
@@ -423,6 +437,7 @@
       closeGeneration += 1
       let generation = closeGeneration
       opening = false
+      Self.removeOpen(self)
       SheetMotion.close(sheet)
       host?.removeAttribute(data("sheet-covered"))
       host = nil
@@ -472,21 +487,39 @@
       }
     }
 
+    /// Whether this sheet is currently the topmost keyboard owner: no newer
+    /// `DialogSheet`, non-enclosing native `<dialog open>`, or nested
+    /// fill-window `ArtifactView` sits above it.
+    private func ownsKeyboard() -> Bool {
+      guard isOpen, sheet.isConnected else { return false }
+      Self.openStack.removeAll { !$0.isOpen || !$0.sheet.isConnected }
+      if let topmost = Self.openStack.last, topmost.sheet.id != sheet.id {
+        return false
+      }
+      for dialog in document.querySelectorAll("dialog[open]") {
+        if !dialog.contains(moving) { return false }
+      }
+      for viewer in document.querySelectorAll(".artifact-view[data-fills-window='true']") {
+        if moving.contains(viewer) { return false }
+      }
+      return true
+    }
+
     private func key(_ event: Event) {
       guard isOpen else { return }
       let key = event.key
       if stringEquals(key, "Escape") {
-        let openDialog = document.querySelector("dialog[open]")
-        let insideOpenDialog = openDialog != nil && moving.closest("dialog[open]") != nil
-        if event.defaultPrevented || (openDialog != nil && !insideOpenDialog) { return }
+        guard !event.defaultPrevented, ownsKeyboard() else { return }
         event.preventDefault()
         event.stopPropagation()
         close(fromKeyboard: true)
       } else if stringEquals(key, "Tab") {
         // A popover holds nothing modal: Tab moves on.
-        if !isPopover { trapTab(event) }
+        guard !isPopover, !event.defaultPrevented, ownsKeyboard() else { return }
+        trapTab(event)
       } else if stringEquals(key, "ArrowLeft") || stringEquals(key, "ArrowRight") {
         // A reader under it pages on these.
+        guard ownsKeyboard() else { return }
         event.stopPropagation()
       }
     }
@@ -498,15 +531,24 @@
         "button:not([disabled]), a[href], area[href], summary, input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable=\"false\"]), [tabindex]:not([tabindex=\"-1\"])"
       ).filter { el in
         if el.closest("[hidden], [inert]") != nil { return false }
+        if let covered = el.closest("[data-sheet-covered='true']"), content.contains(covered),
+          el.closest(".dialog-sheet")?.id == sheet.id
+        {
+          return false
+        }
         if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
         return true
       }
-      guard !focusable.isEmpty, let active = document.activeElement else { return }
+      guard !focusable.isEmpty else {
+        event.preventDefault()
+        return
+      }
+      guard let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]
       guard let inside = active.closest(".dialog-sheet-content"), inside.id == content.id else {
         event.preventDefault()
-        focusInside(first)
+        focusInside(event.shiftKey ? last : first)
         return
       }
       if event.shiftKey {

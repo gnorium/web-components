@@ -130,7 +130,12 @@ public struct InfoChipView: HTMLContent {
 
   public func build() -> DOM.Node {
     // Beside the chip's text: its line (22px, or 30px large).
-    let iconLength: CSS.Length = size == .large ? sizeIconMedium : lineHeightSmall22
+    let iconLength: CSS.Length = {
+      switch size {
+      case .large: return sizeIconMedium
+      case .medium: return lineHeightSmall22
+      }
+    }()
 
     let hasIconContent = !iconContent.isEmpty
     let resolvedIcon: Icon = {
@@ -151,7 +156,12 @@ public struct InfoChipView: HTMLContent {
       return true
     }()
 
-    let sizeClass = size == .medium ? "" : " info-chip-\(size.rawValue)"
+    let sizeClass: String = {
+      switch size {
+      case .medium: return ""
+      case .large: return " info-chip-large"
+      }
+    }()
 
     return span {
       if shouldShowIcon {

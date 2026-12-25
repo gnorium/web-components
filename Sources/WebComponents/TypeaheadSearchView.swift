@@ -1,50 +1,87 @@
 import EmbeddedSwiftUtilities
 
-/// Tracks query ownership and active option selection for TypeaheadSearchView.
-/// Input edits synchronously invalidate any previous highlight and reject
-/// selections or late menu updates belonging to an earlier query.
+/// Tracks query ownership, request generation, and active option selection for
+/// TypeaheadSearchView. Input edits synchronously invalidate any previous
+/// results and reject clicks, keyboard navigation, or late menu updates
+/// belonging to an earlier query or generation.
 struct TypeaheadSearchState {
   private(set) var currentQuery: String
+  private(set) var inputGeneration: Int = 0
   private(set) var resultsQuery: String?
+  private(set) var resultsGeneration: Int
   private(set) var selectedIndex: Int = -1
 
   init(initialQuery: String = "", hasInitialResults: Bool = false) {
     self.currentQuery = initialQuery
     self.resultsQuery = hasInitialResults ? initialQuery : nil
+    self.resultsGeneration = hasInitialResults ? 0 : -1
   }
 
   mutating func onInput(_ query: String) {
     currentQuery = query
+    inputGeneration += 1
     selectedIndex = -1
-    if !matchesResults(query) {
-      resultsQuery = nil
-    }
+    resultsQuery = nil
+    resultsGeneration = -1
   }
 
-  mutating func acceptMenuUpdate(originatingQuery: String?, liveQuery: String, itemCount: Int) -> Bool {
+  mutating func acceptMenuUpdate(
+    originatingQuery: String?,
+    liveQuery: String,
+    itemCount: Int,
+    originatingGeneration: Int? = nil
+  ) -> Bool {
     currentQuery = liveQuery
     selectedIndex = -1
     guard itemCount > 0 else {
       resultsQuery = nil
+      resultsGeneration = -1
       return true
+    }
+    if let originatingGeneration, originatingGeneration != inputGeneration {
+      resultsQuery = nil
+      resultsGeneration = -1
+      return false
     }
     if let originatingQuery {
       guard stringEquals(originatingQuery, liveQuery) else {
         resultsQuery = nil
+        resultsGeneration = -1
         return false
       }
       resultsQuery = originatingQuery
     } else {
       resultsQuery = liveQuery
     }
+    resultsGeneration = inputGeneration
     return true
   }
 
   func matchesResults(_ query: String) -> Bool {
+    guard resultsGeneration == inputGeneration else { return false }
     if case .some(let resultsQuery) = resultsQuery {
       return stringEquals(resultsQuery, query)
     }
     return false
+  }
+
+  func canSelect(
+    index: Int,
+    liveQuery: String,
+    itemCount: Int,
+    itemQuery: String? = nil,
+    itemGeneration: Int? = nil
+  ) -> Bool {
+    guard index >= 0, index < itemCount, matchesResults(liveQuery) else {
+      return false
+    }
+    if case .some(let iq) = itemQuery {
+      guard stringEquals(iq, liveQuery) else { return false }
+    }
+    if let ig = itemGeneration {
+      guard ig == inputGeneration else { return false }
+    }
+    return true
   }
 
   mutating func moveSelection(delta: Int, itemCount: Int, liveQuery: String) -> Bool {
@@ -337,6 +374,16 @@ struct TypeaheadSearchState {
         initialQuery: initialQuery,
         hasInitialResults: !self.menuItems.isEmpty
       )
+      typeaheadSearch.setAttribute(data("input-generation"), intToString(self.state.inputGeneration))
+      if !self.menuItems.isEmpty {
+        let genStr = intToString(self.state.resultsGeneration)
+        self.menuElement?.setAttribute(data("results-query"), initialQuery)
+        self.menuElement?.setAttribute(data("results-generation"), genStr)
+        for item in self.menuItems {
+          item.setAttribute(data("results-query"), initialQuery)
+          item.setAttribute(data("results-generation"), genStr)
+        }
+      }
 
       bindEvents()
     }
@@ -345,9 +392,15 @@ struct TypeaheadSearchState {
       (inputElement as? HTML.HTMLInputElement)?.value ?? state.currentQuery
     }
 
-    private func decodeDetail(_ raw: String) -> String {
-      if let decoded = jsonStringLiteral(raw) { return decoded }
-      return raw
+    private func clearRenderedResults() {
+      if let menu = menuElement {
+        menu.innerHTML = ""
+        menu.removeAttribute(data("results-query"))
+        menu.removeAttribute(data("results-generation"))
+      }
+      menuItems = []
+      updateMenuItemStates()
+      hideMenu()
     }
 
     private func bindEvents() {
@@ -417,28 +470,53 @@ struct TypeaheadSearchState {
       }
       let items = Array(menu.querySelectorAll(".menu-item-view"))
       let liveQuery = liveInputValue()
+      if items.isEmpty && stringIsEmpty(liveQuery) {
+        if let timer = debounceTimer {
+          clearTimeout(timer)
+          debounceTimer = nil
+        }
+        if !stringIsEmpty(state.currentQuery) {
+          state.onInput("")
+          typeaheadSearchElement.setAttribute(data("input-generation"), intToString(state.inputGeneration))
+        }
+      }
       let originatingQuery: String?
       if let attr = menu.getAttribute(data("results-query")) {
         originatingQuery = attr
       } else {
         let rawDetail = event.detail
         if !stringIsEmpty(rawDetail) && !stringEquals(rawDetail, "{}") {
-          originatingQuery = decodeDetail(rawDetail)
+          originatingQuery = rawDetail
         } else {
           originatingQuery = nil
         }
       }
+      let originatingGeneration = parseInt(menu.getAttribute(data("results-generation")) ?? "")
 
-      guard state.acceptMenuUpdate(originatingQuery: originatingQuery, liveQuery: liveQuery, itemCount: items.count) else {
-        menu.innerHTML = ""
-        menu.removeAttribute(data("results-query"))
-        self.menuItems = []
-        updateMenuItemStates()
-        hideMenu()
+      guard state.acceptMenuUpdate(
+        originatingQuery: originatingQuery,
+        liveQuery: liveQuery,
+        itemCount: items.count,
+        originatingGeneration: originatingGeneration
+      ) else {
+        clearRenderedResults()
         return
       }
 
       self.menuItems = items
+      if !items.isEmpty {
+        let resultQuery = state.resultsQuery ?? liveQuery
+        let genStr = intToString(state.resultsGeneration)
+        menu.setAttribute(data("results-query"), resultQuery)
+        menu.setAttribute(data("results-generation"), genStr)
+        for item in items {
+          item.setAttribute(data("results-query"), resultQuery)
+          item.setAttribute(data("results-generation"), genStr)
+        }
+      } else {
+        menu.removeAttribute(data("results-query"))
+        menu.removeAttribute(data("results-generation"))
+      }
       updateMenuItemStates()
 
       // Show menu if we have items
@@ -459,10 +537,14 @@ struct TypeaheadSearchState {
       }
 
       let hadQuery = !stringIsEmpty(state.currentQuery)
-      // Synchronously clear any active option and aria-activedescendant so
-      // pressing Enter during the debounce window can never select a stale row.
+      // Synchronously invalidate rendered options, active selection, and
+      // request generation before debounce so stale rows can never be clicked
+      // or selected with keyboard during the 250ms debounce window.
       state.onInput(newValue)
-      updateMenuItemStates()
+      let scheduledGeneration = state.inputGeneration
+      typeaheadSearchElement.setAttribute(data("input-generation"), intToString(scheduledGeneration))
+      clearRenderedResults()
+      typeaheadSearchElement.dispatchEvent(CustomEvent(type: "typeahead-input-changed", detail: newValue))
 
       // Clear immediately when input is emptied (backspace or Clear button)
       if stringIsEmpty(newValue) {
@@ -472,7 +554,10 @@ struct TypeaheadSearchState {
 
       debounceTimer = setTimeout(250) { [self] in
         self.debounceTimer = nil
-        guard self.typeaheadSearchElement.isConnected else { return }
+        guard self.typeaheadSearchElement.isConnected,
+          self.state.inputGeneration == scheduledGeneration,
+          stringEquals(self.liveInputValue(), self.state.currentQuery)
+        else { return }
         self.emitInputEvent()
       }
     }
@@ -515,6 +600,10 @@ struct TypeaheadSearchState {
           selectResult(index: index)
         }
       } else if stringEquals(key, "Escape") || stringEquals(key, "Esc") {
+        if let timer = debounceTimer {
+          clearTimeout(timer)
+          debounceTimer = nil
+        }
         hideMenu()
         state.clearSelection()
         updateMenuItemStates()
@@ -524,6 +613,16 @@ struct TypeaheadSearchState {
     private func selectResult(index: Int) {
       guard typeaheadSearchElement.isConnected, index >= 0 && index < menuItems.count else { return }
       let item = menuItems[index]
+      let liveQuery = liveInputValue()
+      let itemQuery = item.getAttribute(data("results-query"))
+      let itemGeneration = parseInt(item.getAttribute(data("results-generation")) ?? "")
+      guard state.canSelect(
+        index: index,
+        liveQuery: liveQuery,
+        itemCount: menuItems.count,
+        itemQuery: itemQuery,
+        itemGeneration: itemGeneration
+      ) else { return }
 
       if let url = item.getAttribute(data("url")), !stringIsEmpty(url), LinkView.isSafeURL(url) {
         window.location.href = url
