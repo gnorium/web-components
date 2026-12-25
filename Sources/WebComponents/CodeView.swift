@@ -486,6 +486,15 @@ public enum CodeLines {
       digits += 1
       rest /= 10
     }
-    return String(decoding: [UInt8(0x30 + digits)], as: UTF8.self) + "ch"
+    var bytes: [UInt8] = []
+    var value = digits
+    while value > 0 {
+      bytes.append(UInt8(0x30 + (value % 10)))
+      value /= 10
+    }
+    bytes.reverse()
+    bytes.append(0x63)  // 'c'
+    bytes.append(0x68)  // 'h'
+    return String(decoding: bytes, as: UTF8.self)
   }
 }

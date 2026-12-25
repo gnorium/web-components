@@ -79,11 +79,12 @@
         .ariaDescribedby(descriptionID)
         .class("toggle-switch-input")
 
-      span {
+      label {
         span {}
           .class("toggle-switch-grip")
           .ariaHidden(true)
       }
+      .for(id)
       .class("toggle-switch-switch")
       .ariaHidden(true)
 
@@ -144,12 +145,14 @@
             opacity(opacityMedium).important()
           }
         }
+        pseudoClass(.checked) {
+          selector("+ .toggle-switch-switch .toggle-switch-grip") {
+            insetInlineStart(spacingToggleSwitchGripEnd).important()
+          }
+        }
         pseudoClass(.checked, .not(.disabled)) {
           nextSibling(".toggle-switch-switch") {
             backgroundColor(backgroundColorInputBinaryChecked).important()
-          }
-          selector("+ .toggle-switch-switch .toggle-switch-grip") {
-            left(spacingToggleSwitchGripEnd).important()
           }
         }
         pseudoClass(.focus) {
@@ -182,7 +185,7 @@
       descendant(".toggle-switch-grip") {
         position(.absolute)
         top(perc(50))
-        left(spacingToggleSwitchGripStart)
+        insetInlineStart(spacingToggleSwitchGripStart)
         transform(translateY(perc(-50)))
         width(minSizeToggleSwitchGrip)
         height(minSizeToggleSwitchGrip)

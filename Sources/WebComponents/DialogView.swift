@@ -213,6 +213,7 @@
           }
           .class("dialog-footer-actions")
           .data("stacked", stackedActions)
+          .wrapToStackView()
         }
       }
       .class("dialog-footer")
@@ -288,6 +289,7 @@
           backgroundColor(backgroundColorBase)
           borderRadius(borderRadiusBase)
           overflow(.hidden)
+          containerType(.inlineSize)
         }
         descendant(".dialog-header-title") {
           fontFamily(typographyFontSans)
@@ -353,6 +355,8 @@
         descendant(".dialog-footer-actions") {
           display(.flex)
           gap(spacing12)
+          width(perc(100))
+          minWidth(0)
         }
         descendant(".dialog-footer-actions[data-stacked='true']") {
           flexDirection(.columnReverse)
@@ -360,8 +364,19 @@
         }
         descendant(".dialog-footer-actions[data-stacked='false']") {
           flexDirection(.rowReverse)
+          flexWrap(.wrap)
           alignItems(.center)
           justifyContent(.flexStart)
+        }
+        descendant(".dialog-footer-actions[data-wrap-stacked='true']") {
+          flexDirection(.columnReverse)
+          alignItems(.stretch)
+        }
+        selector(
+          "& .dialog-footer-actions[data-stacked='true'] .button-view",
+          "& .dialog-footer-actions[data-wrap-stacked='true'] .button-view"
+        ) {
+          width(perc(100))
         }
         descendant(".dialog-footer[data-default='true']") {
           display(.flex)
@@ -373,6 +388,21 @@
           flexDirection(.row)
           alignItems(.center)
           justifyContent(.flexEnd)
+        }
+        container(maxWidth(px(420))) {
+          descendant(".dialog-footer[data-default='true'][data-has-footer-text='false']") {
+            flexDirection(.column)
+            alignItems(.stretch)
+          }
+          descendant(".dialog-footer-actions[data-stacked='false']") {
+            flexDirection(.columnReverse)
+            alignItems(.stretch)
+          }
+          descendant(".dialog-footer-actions .button-view") {
+            width(perc(100))
+            whiteSpace(.normal)
+            height(.auto)
+          }
         }
         descendant(".dialog-body") {
           fontFamily(typographyFontSans)
@@ -523,6 +553,9 @@
       if dialog.hasAttribute("open"), let modal = dialog as? HTML.HTMLDialogElement {
         modal.close()
         modal.showModal()
+        if let actions = dialog.querySelector(".dialog-footer-actions[data-wrap-stacked]") {
+          WrapToStackHydration.remeasure(actions)
+        }
       }
     }
 
@@ -579,6 +612,9 @@
       guard !dialog.hasAttribute("open"), let modal = dialog as? HTML.HTMLDialogElement else { return }
       self.opener = opener
       modal.showModal()
+      if let actions = dialog.querySelector(".dialog-footer-actions[data-wrap-stacked]") {
+        WrapToStackHydration.remeasure(actions)
+      }
     }
   }
 #endif

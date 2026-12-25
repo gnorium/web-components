@@ -78,18 +78,22 @@
       bindEvents()
     }
 
+    private nonisolated func savedColorScheme() -> CSS.PrefersColorScheme? {
+      guard let saved = localStorage.getItem("color-scheme") else { return nil }
+      if stringEquals(saved, "dark") { return .dark }
+      if stringEquals(saved, "light") { return .light }
+      return nil
+    }
+
     private nonisolated func initialize() {
-      var scheme: CSS.PrefersColorScheme = .light
-      if let saved = localStorage.getItem("color-scheme") {
-        let isDark = saved.withCString { ptr in
-          ptr[0] == 100 && ptr[1] == 97 && ptr[2] == 114 && ptr[3] == 107 && ptr[4] == 0  // "dark"
-        }
-        scheme = isDark ? .dark : .light
+      let scheme: CSS.PrefersColorScheme
+      if let saved = savedColorScheme() {
+        scheme = saved
       } else {
         let prefersDark = window.matchMedia(prefersColorScheme(.dark))
         scheme = prefersDark ? .dark : .light
       }
-      applyScheme(scheme)
+      applyScheme(scheme, persist: false)
     }
 
     private nonisolated func bindEvents() {
@@ -97,25 +101,27 @@
         let buttons = group.querySelectorAll(".button-group-button")
         for button in buttons {
           _ = button.addEventListener("button-group-click") { [self] (event: Event) in
-            let detail = event.detail
-            let isDark = detail.withCString { ptr in
-              ptr[0] == 100 && ptr[1] == 97 && ptr[2] == 114 && ptr[3] == 107  // "dark"
-            }
-            self.applyScheme(isDark ? .dark : .light)
+            let isDark = stringEquals(event.detail, "dark")
+            self.applyScheme(isDark ? .dark : .light, persist: true)
           }
         }
       }
+
+      _ = window.onMediaQueryChange(prefersColorScheme(.dark)) { [self] prefersDark in
+        if let _ = self.savedColorScheme() { return }
+        self.applyScheme(prefersDark ? .dark : .light, persist: false)
+      }
     }
 
-    private nonisolated func applyScheme(_ scheme: CSS.PrefersColorScheme) {
+    private nonisolated func applyScheme(_ scheme: CSS.PrefersColorScheme, persist: Bool) {
       let htmlElement = document.querySelector("html")
       switch scheme {
       case .dark:
         htmlElement?.dataset.colorScheme("dark")
-        localStorage.setItem("color-scheme", "dark")
+        if persist { localStorage.setItem("color-scheme", "dark") }
       case .light:
         htmlElement?.dataset.colorScheme("light")
-        localStorage.setItem("color-scheme", "light")
+        if persist { localStorage.setItem("color-scheme", "light") }
       }
 
       let selectedValue: String

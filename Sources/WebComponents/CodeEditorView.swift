@@ -862,11 +862,11 @@
         span.className = "code-line"
         // Its number its own, as the server draws a line (`CodeView`).
         span.setAttribute(CodeLines.numberAttribute, intToString(index + 1))
-        span.textContent = line.text + (index < all.count - 1 ? "\n" : "")
+        span.textContent = index < all.count - 1 ? stringJoin([line.text, "\n"], separator: "") : line.text
         spans.append(span)
       }
       code.replaceChildren(spans)
-      code.setAttribute(.style, "--gutter: " + CodeLines.gutter(lines: all.count))
+      code.setAttribute(.style, stringJoin(["--gutter: ", CodeLines.gutter(lines: all.count)], separator: ""))
       guard caret >= 0, let selection = window.getSelection() else { return }
       var start = 0
       let walker = document.createTreeWalker(code, DOM.NodeFilter.SHOW_TEXT)
@@ -936,7 +936,7 @@
       if starts.isEmpty {
         let number = document.createElement(.span)
         number.textContent = "1"
-        number.setAttribute(.style, "top: " + intToString(Int(codeRect.top - parentRect.top)) + "px")
+        number.setAttribute(.style, stringJoin(["top: ", intToString(Int(codeRect.top - parentRect.top)), "px"], separator: ""))
         number.setAttribute(data("top"), doubleToString(codeRect.top - parentRect.top))
         numbers.append(number)
       }
@@ -955,7 +955,7 @@
         tops.append(top)
         let number = document.createElement(.span)
         number.textContent = intToString(line + 1)
-        number.setAttribute(.style, "top: " + intToString(Int(top)) + "px")
+        number.setAttribute(.style, stringJoin(["top: ", intToString(Int(top)), "px"], separator: ""))
         number.setAttribute(data("top"), doubleToString(top))
         numbers.append(number)
       }
@@ -967,7 +967,7 @@
         offsets.append(total)
         let number = document.createElement(.span)
         number.textContent = intToString(starts.count + 1)
-        number.setAttribute(.style, "top: " + intToString(Int(trailingTop)) + "px")
+        number.setAttribute(.style, stringJoin(["top: ", intToString(Int(trailingTop)), "px"], separator: ""))
         number.setAttribute(data("top"), doubleToString(trailingTop))
         numbers.append(number)
       }
@@ -978,7 +978,7 @@
       let width = CodeLines.gutter(lines: max(numbers.count, 1))
       code.style.setProperty("--gutter", width)
       gutter.setAttribute(
-        .style, "left: " + intToString(Int(codeRect.left - parentRect.left)) + "px; --gutter: " + width)
+        .style, stringJoin(["left: ", intToString(Int(codeRect.left - parentRect.left)), "px; --gutter: ", width], separator: ""))
       gutter.replaceChildren(numbers)
       markCurrentLine(code)
       // Where its lines stand, for the stretches painted (`paintWindow`).
@@ -1033,7 +1033,10 @@
         view.insertBefore(made, first)
         band = made
       }
-      band?.setAttribute(.style, "top: " + doubleToString(top) + "px; height: " + doubleToString(bottom - top) + "px")
+      band?.setAttribute(
+        .style,
+        stringJoin(["top: ", doubleToString(top), "px; height: ", doubleToString(bottom - top), "px"], separator: "")
+      )
       for (index, number) in numbers.enumerated() {
         if index == current {
           number.setAttribute(data("current"), "true")

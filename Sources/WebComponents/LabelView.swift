@@ -18,6 +18,8 @@ public struct LabelView: HTMLContent {
   let visuallyHidden: Bool
   let isLegend: Bool
   let inputID: String?
+  let labelID: String?
+  let isLabelable: Bool
   let descriptionID: String?
   let disabled: Bool
   let labelContent: [DOM.Node]
@@ -41,6 +43,8 @@ public struct LabelView: HTMLContent {
     labelFontSize: CSS.Length = fontSizeMedium16,
     tooltip: String? = nil,
     class: String = "",
+    labelID: String? = nil,
+    isLabelable: Bool = true,
     @HTMLBuilder label: () -> [DOM.Node],
     @HTMLBuilder description: () -> [DOM.Node] = { [] }
   ) {
@@ -51,6 +55,8 @@ public struct LabelView: HTMLContent {
     self.visuallyHidden = visuallyHidden
     self.isLegend = isLegend
     self.inputID = inputID
+    self.labelID = labelID
+    self.isLabelable = isLabelable
     self.descriptionID = descriptionID
     self.disabled = disabled
     self.labelFontWeight = labelFontWeight
@@ -73,8 +79,8 @@ public struct LabelView: HTMLContent {
     let root: HTML.HTMLElement
 
     if isLegend {
-      root = legend {
-        span {
+      let legendText: HTML.HTMLSpanElement = {
+        var el = span {
           if let iconValue = icon {
             span { iconValue }
               .class("label-icon")
@@ -96,6 +102,14 @@ public struct LabelView: HTMLContent {
           }
         }
         .class("label-text")
+        if let labelID, !stringIsEmpty(labelID) {
+          el = el.id(labelID)
+        }
+        return el
+      }()
+
+      root = legend {
+        legendText
 
         if hasDescription {
           span { descriptionContent }
@@ -105,9 +119,59 @@ public struct LabelView: HTMLContent {
       }
     } else {
       root = div {
-        if let forID = inputID {
+        if isLabelable, let forID = inputID, !stringIsEmpty(forID) {
           span {
-            label {
+            let labelControl: HTML.HTMLLabelElement = {
+              var el = label {
+                if let iconValue = icon {
+                  span { iconValue }
+                    .class("label-icon")
+                    .ariaHidden(true)
+                }
+
+                labelContent
+
+                if optional {
+                  span { " \(optionalFlag)" }
+                    .class("label-optional-flag")
+                }
+              }
+              .for(forID)
+              .class("label-control")
+              if let labelID, !stringIsEmpty(labelID) {
+                el = el.id(labelID)
+              }
+              return el
+            }()
+            labelControl
+
+            labelMarks
+
+            if let tooltip {
+              TooltipView(tooltip: tooltip) { IconView(icon: { size in InfoIconView(size: size) }, size: infoIconSize) }
+            }
+          }
+          .class("label-text")
+        } else {
+          span {
+            if let labelID, !stringIsEmpty(labelID) {
+              span {
+                if let iconValue = icon {
+                  span { iconValue }
+                    .class("label-icon")
+                    .ariaHidden(true)
+                }
+
+                labelContent
+
+                if optional {
+                  span { " \(optionalFlag)" }
+                    .class("label-optional-flag")
+                }
+              }
+              .id(labelID)
+              .class("label-control")
+            } else {
               if let iconValue = icon {
                 span { iconValue }
                   .class("label-icon")
@@ -120,30 +184,6 @@ public struct LabelView: HTMLContent {
                 span { " \(optionalFlag)" }
                   .class("label-optional-flag")
               }
-            }
-            .for(forID)
-            .class("label-control")
-
-            labelMarks
-
-            if let tooltip {
-              TooltipView(tooltip: tooltip) { IconView(icon: { size in InfoIconView(size: size) }, size: infoIconSize) }
-            }
-          }
-          .class("label-text")
-        } else {
-          span {
-            if let iconValue = icon {
-              span { iconValue }
-                .class("label-icon")
-                .ariaHidden(true)
-            }
-
-            labelContent
-
-            if optional {
-              span { " \(optionalFlag)" }
-                .class("label-optional-flag")
             }
 
             labelMarks
@@ -266,6 +306,8 @@ public struct LabelView: HTMLContent {
       labelFontWeight: CSS.FontWeight = fontWeightSemiBold,
       labelFontSize: CSS.Length = fontSizeMedium16,
       class: String = "",
+      labelID: String? = nil,
+      isLabelable: Bool = true,
       title: String = "",
       description: String = ""
     ) -> DOM.Element {
@@ -281,6 +323,8 @@ public struct LabelView: HTMLContent {
         labelFontWeight: labelFontWeight,
         labelFontSize: labelFontSize,
         class: `class`,
+        labelID: labelID,
+        isLabelable: isLabelable,
         label: { title },
         description: { description }
       )

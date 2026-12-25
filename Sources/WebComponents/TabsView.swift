@@ -433,6 +433,7 @@
     private func bindEvents() {
       for button in tabButtons {
         _ = button.addEventListener(.click) { [self, button] (event: Event) in
+          if self.isTabDisabled(button) { return }
           if let href = button.getAttribute(.href), !stringIsEmpty(href) {
             if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 {
               return

@@ -25,6 +25,8 @@
     let noResultsContent: [DOM.Node]
     let showNoResultsSlot: Bool?
     let `class`: String
+    let listID: String?
+    let ariaLabelledby: String?
 
     /// Data structure for menu groups (groups multiple MenuItems)
     public struct MenuGroupData: Sendable {
@@ -64,6 +66,8 @@
       multiselect: Bool = false,
       showNoResultsSlot: Bool? = nil,
       class: String = "",
+      listID: String? = nil,
+      ariaLabelledby: String? = nil,
       @HTMLBuilder pending: () -> [DOM.Node] = { [] },
       @HTMLBuilder noResults: () -> [DOM.Node] = { [] }
     ) {
@@ -81,6 +85,8 @@
       self.multiselect = multiselect
       self.showNoResultsSlot = showNoResultsSlot
       self.`class` = `class`
+      self.listID = listID
+      self.ariaLabelledby = ariaLabelledby
       self.pendingContent = pending()
       self.noResultsContent = noResults()
     }
@@ -95,7 +101,7 @@
       let limitClass = hasVisibleLimit ? " menu-has-visible-limit" : ""
       let menuClass = `class`.isEmpty ? "menu-view\(limitClass)" : "menu-view\(limitClass) \(`class`)"
 
-      let idPrefix = "menu-\(UUID().uuidString.prefix(8))"
+      let idPrefix = (listID.flatMap { $0.isEmpty ? nil : $0 }) ?? "menu-\(UUID().uuidString.prefix(8))"
       // Render individual menu item using MenuItemView
       func renderMenuItem(_ item: MenuItemView.MenuItemData, itemIndex: Int, isFooter: Bool = false)
         -> MenuItemView
@@ -130,86 +136,94 @@
       }
       let ungroupedStart = nextIndex
 
-      var container = div {
-        ul {
-          // Pending state
-          if showPending {
+      var menuList = ul {
+        // Pending state
+        if showPending {
+          li {
+            ProgressBarView(inline: true)
+
+            if hasPendingContent && !hasItems {
+              div { pendingContent }
+                .class("menu-pending-content")
+            }
+          }
+          .class("menu-pending")
+        }
+
+        // No results message
+        if shouldShowNoResults && !noResultsContent.isEmpty && !showPending {
+          li {
+            noResultsContent
+          }
+          .class("menu-no-results")
+        }
+
+        // Menu groups
+        if hasGroups {
+          for (index, group) in menuGroups.enumerated() {
             li {
-              ProgressBarView(inline: true)
-
-              if hasPendingContent && !hasItems {
-                div { pendingContent }
-                  .class("menu-pending-content")
+              // Group divider (for visually-hidden titles)
+              if group.hideTitle && index > 0 {
+                hr()
+                  .class("menu-group-divider")
+                  .ariaHidden(true)
               }
-            }
-            .class("menu-pending")
-          }
 
-          // No results message
-          if shouldShowNoResults && !noResultsContent.isEmpty && !showPending {
-            li {
-              noResultsContent
-            }
-            .class("menu-no-results")
-          }
+              // Group header
+              let groupTitleID = "\(idPrefix)-group-\(index)-title"
+              div {
+                h3 { group.title }
+                  .id(groupTitleID)
+                  .class("menu-group-title")
+                  .data("hidden", group.hideTitle)
 
-          // Menu groups
-          if hasGroups {
-            for (index, group) in menuGroups.enumerated() {
-              li {
-                // Group divider (for visually-hidden titles)
-                if group.hideTitle && index > 0 {
-                  hr()
-                    .class("menu-group-divider")
-                    .ariaHidden(true)
+                if let desc = group.description {
+                  p { desc }
+                    .class("menu-group-description")
                 }
-
-                // Group header
-                let groupTitleID = "\(idPrefix)-group-\(index)-title"
-                div {
-                  h3 { group.title }
-                    .id(groupTitleID)
-                    .class("menu-group-title")
-                    .data("hidden", group.hideTitle)
-
-                  if let desc = group.description {
-                    p { desc }
-                      .class("menu-group-description")
-                  }
-                }
-                .class("menu-group-header")
-                .data("title-hidden", group.hideTitle)
-
-                // Group items
-                ul {
-                  for (offset, item) in group.items.enumerated() {
-                    let currentIndex = groupStarts[index] + offset
-                    renderMenuItem(item, itemIndex: currentIndex)
-                  }
-                }
-                .class("menu-group-list")
-                .role(.group)
-                .ariaLabelledby(groupTitleID)
               }
-              .class("menu-group")
-            }
-          }
+              .class("menu-group-header")
+              .data("title-hidden", group.hideTitle)
 
-          // Individual menu items (not in groups)
-          if !menuItems.isEmpty {
-            for (offset, item) in menuItems.enumerated() {
-              renderMenuItem(item, itemIndex: ungroupedStart + offset)
+              // Group items
+              ul {
+                for (offset, item) in group.items.enumerated() {
+                  let currentIndex = groupStarts[index] + offset
+                  renderMenuItem(item, itemIndex: currentIndex)
+                }
+              }
+              .class("menu-group-list")
+              .role(.group)
+              .ariaLabelledby(groupTitleID)
             }
-          }
-
-          // Footer item
-          if let footerItem = footer {
-            renderMenuItem(footerItem, itemIndex: allItems.count, isFooter: true)
+            .class("menu-group")
           }
         }
-        .class("menu-list")
-        .role(multiselect ? .listbox : .listbox)
-        .ariaMultiselectable(multiselect)
+
+        // Individual menu items (not in groups)
+        if !menuItems.isEmpty {
+          for (offset, item) in menuItems.enumerated() {
+            renderMenuItem(item, itemIndex: ungroupedStart + offset)
+          }
+        }
+
+        // Footer item
+        if let footerItem = footer {
+          renderMenuItem(footerItem, itemIndex: allItems.count, isFooter: true)
+        }
+      }
+      .class("menu-list")
+      .role(.listbox)
+      .ariaMultiselectable(multiselect)
+      if let listID, !listID.isEmpty {
+        menuList = menuList.id(listID)
+      }
+      if let ariaLabelledby, !ariaLabelledby.isEmpty {
+        menuList = menuList.ariaLabelledby(ariaLabelledby)
+      }
+
+      var container = div {
+        menuList
       }
       .class(menuClass)
       .setAttribute(data("expanded"), expanded)
@@ -465,8 +479,8 @@
         if index == highlightedIndex {
           item.setAttribute(data("highlighted"), true)
 
-          // Dispatch keyboard navigation event
-          let event = CustomEvent(type: "menu-item-keyboard-nav", detail: "")
+          // Dispatch keyboard navigation event carrying the active option ID
+          let event = CustomEvent(type: "menu-item-keyboard-nav", detail: item.getAttribute("id") ?? "")
           menu.dispatchEvent(event)
         } else {
           item.dataset["highlighted"] = "false"

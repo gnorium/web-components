@@ -22,6 +22,9 @@
     let submitFormOnChange: Bool
     let `class`: String
     let fullWidth: Bool
+    let ariaLabelledby: String?
+    let ariaDescribedby: String?
+    let ariaRequired: Bool
 
     public enum ValidationStatus: String, Sendable {
       case `default`
@@ -41,7 +44,10 @@
       visibleItemLimit: Int? = nil,
       submitFormOnChange: Bool = false,
       class: String = "",
-      fullWidth: Bool = true
+      fullWidth: Bool = true,
+      ariaLabelledby: String? = nil,
+      ariaDescribedby: String? = nil,
+      ariaRequired: Bool = false
     ) {
       self.id = id
       self.name = name
@@ -56,6 +62,9 @@
       self.submitFormOnChange = submitFormOnChange
       self.`class` = `class`
       self.fullWidth = fullWidth
+      self.ariaLabelledby = ariaLabelledby
+      self.ariaDescribedby = ariaDescribedby
+      self.ariaRequired = ariaRequired
     }
 
     public func build() -> DOM.Node {
@@ -69,6 +78,7 @@
       let widthClass = fullWidth ? "select-full-width" : "select-compact"
       let stateClass = "\(widthClass)\(disabled ? " select-disabled" : "")\(status == .error ? " select-error" : "")"
       let selectClass = `class`.isEmpty ? "select-view \(stateClass)" : "select-view \(stateClass) \(`class`)"
+      let listboxID = id.isEmpty ? nil : "\(id)-listbox"
 
       var selectHandle = div {
         if let icon = displayIcon {
@@ -99,6 +109,19 @@
       .ariaDisabled(disabled)
       .data("name", name)
 
+      if let listboxID {
+        selectHandle = selectHandle.ariaControls(listboxID)
+      }
+      if let ariaLabelledby, !ariaLabelledby.isEmpty {
+        selectHandle = selectHandle.ariaLabelledby(ariaLabelledby)
+      }
+      if let ariaDescribedby, !ariaDescribedby.isEmpty {
+        selectHandle = selectHandle.ariaDescribedby(ariaDescribedby)
+      }
+      if ariaRequired {
+        selectHandle = selectHandle.addingAttribute("aria-required", "true")
+      }
+
       if !disabled {
         selectHandle = selectHandle.tabindex(0)
       }
@@ -116,7 +139,9 @@
           selected: selectedValue != nil ? [selectedValue!] : [],
           expanded: false,
           visibleItemLimit: visibleItemLimit,
-          class: "select-menu"
+          class: "select-menu",
+          listID: listboxID,
+          ariaLabelledby: ariaLabelledby
         )
 
         input()
@@ -277,11 +302,17 @@
       }
       Self.listenOutside()
 
-      // Listen for menu-item-select events from MenuView
+      // Listen for menu-item-select and keyboard navigation events from MenuView
       if let menu = menu {
         _ = menu.addEventListener("menu-item-select") { [self] event in
           let value = event.detail
           self.selectValue(value)
+        }
+        _ = menu.addEventListener("menu-item-keyboard-nav") { [self] event in
+          let optionID = event.detail
+          if self.isOpen && !stringIsEmpty(optionID) {
+            self.handle?.setAttribute("aria-activedescendant", optionID)
+          }
         }
       }
     }
@@ -322,6 +353,7 @@
       }
       menu?.dataset["expanded"] = "false"
       handle?.setAttribute(.ariaExpanded, "false")
+      handle?.removeAttribute("aria-activedescendant")
       chevron?.morph(toExpanded: false)
       isOpen = false
       Self.openSelects.removeAll { $0.select.id == select.id }

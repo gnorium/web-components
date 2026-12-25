@@ -32,6 +32,8 @@ import EmbeddedSwiftUtilities
     /// is not. Same affordance DropdownView already offers.
     let tooltip: String?
     let labelFontSize: CSS.Length
+    let labelID: String?
+    let isLabelable: Bool
 
     public enum ValidationStatus: String, Sendable {
       case `default`
@@ -66,6 +68,8 @@ import EmbeddedSwiftUtilities
       labelFontSize: CSS.Length = fontSizeMedium16,
       tooltip: String? = nil,
       class: String = "",
+      labelID: String? = nil,
+      isLabelable: Bool = true,
       @HTMLBuilder label: () -> [DOM.Node],
       @HTMLBuilder description: () -> [DOM.Node] = { [] },
       @HTMLBuilder input: () -> [DOM.Node],
@@ -84,6 +88,8 @@ import EmbeddedSwiftUtilities
       self.tooltip = tooltip
       self.labelFontSize = labelFontSize
       self.`class` = `class`
+      self.labelID = labelID
+      self.isLabelable = isLabelable
       self.labelContent = label()
       self.descriptionContent = description()
       self.inputContent = input()
@@ -110,7 +116,8 @@ import EmbeddedSwiftUtilities
             disabled: disabled,
             labelFontWeight: labelFontWeight,
             labelFontSize: labelFontSize,
-            tooltip: tooltip
+            tooltip: tooltip,
+            labelID: labelID
           ) {
             labelContent
           } description: {
@@ -182,6 +189,7 @@ import EmbeddedSwiftUtilities
         }
 
       } else {
+        let resolvedLabelID = labelID ?? (!isLabelable && !id.isEmpty ? "\(id)-label" : nil)
         return div {
           LabelView(
             icon: labelIcon,
@@ -189,12 +197,14 @@ import EmbeddedSwiftUtilities
             optionalFlag: optionalFlag,
             visuallyHidden: hideLabel,
             isLegend: false,
-            inputID: id.isEmpty ? nil : id,
+            inputID: (isLabelable && !id.isEmpty) ? id : nil,
             descriptionID: descriptionID,
             disabled: disabled,
             labelFontWeight: labelFontWeight,
             labelFontSize: labelFontSize,
-            tooltip: tooltip
+            tooltip: tooltip,
+            labelID: resolvedLabelID,
+            isLabelable: isLabelable
           ) {
             labelContent
           } description: {

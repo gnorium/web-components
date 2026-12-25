@@ -296,6 +296,7 @@ final class LucideIconTightnessTests: XCTestCase {
       ("Heart", HeartIconView(size: px(22)).build()),
       ("CircleQuestionMark", CircleQuestionMarkIconView(size: px(22)).build()),
       ("MessageCircleQuestionMark", MessageCircleQuestionMarkIconView(size: px(22)).build()),
+      ("Anchor", AnchorIconView(size: px(22)).build()),
       ("MessageCircleUndo2", MessageCircleUndo2IconView(size: px(22)).build()),
       ("MessageCircleX", MessageCircleXIconView(size: px(22)).build()),
       ("History", HistoryIconView(size: px(22)).build()),

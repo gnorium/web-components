@@ -356,7 +356,7 @@ public struct TextAreaView: HTMLContent {
         position(.absolute)
         top(calc(borderWidthBase + spacing12))
         insetInlineStart(calc(borderWidthBase + spacing12))
-        zIndex(1)
+        zIndex(zIndexStacking1)
         display(.inlineFlex)
         alignItems(.center)
         justifyContent(.center)
@@ -414,8 +414,8 @@ public struct TextAreaView: HTMLContent {
         color(colorSubtle)
         pointerEvents(.none)
       }
-      descendant(".text-area-start-icon") { left(calc(borderWidthBase + spacing12)) }
-      descendant(".text-area-end-icon") { right(calc(borderWidthBase + spacing12)) }
+      descendant(".text-area-start-icon") { insetInlineStart(calc(borderWidthBase + spacing12)) }
+      descendant(".text-area-end-icon") { insetInlineEnd(calc(borderWidthBase + spacing12)) }
       ButtonView.phoneStepFieldCSS(".text-area-input")
       media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
         selector("\(ButtonView.phoneStep) &.text-area-autosize .text-area-input") {

@@ -147,6 +147,7 @@
         div {}
           .class("search-menu-backdrop")
           .data("search-menu-backdrop", "true")
+          .ariaHidden(true)
 
         // Search menu container - full screen
         div {
@@ -234,6 +235,11 @@
         .data("tab-configs", tabConfigsJSON())
       }
       .class(`class`.isEmpty ? "search-menu-view" : "search-menu-view \(`class`)")
+      .role("dialog")
+      .ariaModal(true)
+      .ariaLabel("Search")
+      .ariaHidden(true)
+      .setAttribute("inert", "")
       .data("search-menu", "true")
       .data("state", "closed")
       .style {
@@ -552,6 +558,7 @@
     private var resultHomographKey: String = "homograph"
     private var resultColorKey: String = "color"
     private var localStorageKey: String = "search-tab"
+    private var currentTabName: String = ""
     private var isMenuOpen: Bool = false
     private var lastInvoker: DOM.Element? = nil
     private var searchSequence: Int = 0
@@ -601,6 +608,8 @@
           event.preventDefault()
           event.stopPropagation()
           self.closeMenu()
+        } else if self.isMenuOpen && stringEquals(key, "Tab") {
+          self.trapTab(event)
         }
       }
 
@@ -680,43 +689,53 @@
         _ = container.dataset["resultColorKey"] = self.resultColorKey
       }
 
-      for button in tabButtons {
-        _ = button.addEventListener(.click) { [self] _ in
-          guard let tabName = button.getAttribute(data("tab-name")),
-                let container = document.querySelector("[data-search-menu-container=\"true\"]")
-          else { return }
-
-          localStorage.setItem(lsKey, tabName)
-          self.searchSequence += 1
+      // Single shared handler for both pointer and keyboard (ArrowLeft/ArrowRight/Home/End)
+      // tab activation dispatched by TabsView.
+      if let tabsElement = container.querySelector(".search-menu-tabs") {
+        _ = tabsElement.addEventListener("update:active") { [self] event in
+          let tabName = decodeSearchDetail(event.detail)
+          guard !stringIsEmpty(tabName) else { return }
+          let tabChanged = !stringEquals(tabName, self.currentTabName)
+          self.currentTabName = tabName
           applyTabConfig(tabName, container)
 
-          // Clear current results and re-search with current query
-          if let typeahead = document.querySelector(".search-menu-typeahead"),
+          if let typeahead = container.querySelector(".search-menu-typeahead"),
              let input = typeahead.querySelector("input") as? HTML.HTMLInputElement
           {
             if stringEquals(tabName, "biblio-records") || stringEquals(tabName, "lexico-records") {
               input.setAttribute("placeholder", "Search title")
             }
 
-            if let menu = typeahead.querySelector(".typeahead-search-menu") {
-              menu.innerHTML = ""
-              self.setResultsMenuOpen(menu, false)
-            }
-            let query = input.value
-            if !stringIsEmpty(query) {
-              self.performSearch(query: query, typeahead: typeahead)
+            if tabChanged {
+              self.searchSequence += 1
+              if let menu = typeahead.querySelector(".typeahead-search-menu") {
+                menu.innerHTML = ""
+                menu.removeAttribute(data("results-query"))
+                self.setResultsMenuOpen(menu, false)
+              }
+              typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
+              let query = input.value
+              if self.isMenuOpen && !stringIsEmpty(query) {
+                self.performSearch(query: query, typeahead: typeahead)
+              }
             }
           }
         }
       }
 
-      // Restore saved tab config after handlers are bound (TabsHydration restores
+      // Initialize config from saved tab or initial active tab (TabsHydration restores
       // the visual selection via localStorageKey).
+      let initialTab = container.querySelector(".search-menu-tabs")?.getAttribute(data("active-tab")) ?? ""
+      if !stringIsEmpty(initialTab) {
+        self.currentTabName = initialTab
+        applyTabConfig(initialTab, container)
+      }
       if let savedTab = localStorage.getItem(lsKey), !stringIsEmpty(savedTab) {
         for btn in tabButtons {
           if stringEquals(btn.getAttribute(data("tab-name")) ?? "", savedTab) {
+            self.currentTabName = savedTab
             applyTabConfig(savedTab, container)
-            if let typeahead = document.querySelector(".search-menu-typeahead"),
+            if let typeahead = container.querySelector(".search-menu-typeahead"),
                let input = typeahead.querySelector("input") as? HTML.HTMLInputElement,
                stringEquals(savedTab, "biblio-records") || stringEquals(savedTab, "lexico-records")
             {
@@ -754,11 +773,16 @@
         return
       }
 
-      // Click on the form area re-shows the dropdown only if it currently holds results
+      // Click on the form area re-shows the dropdown only if it currently holds
+      // results belonging to the live query
       if let form = typeahead.querySelector(".typeahead-search-form") {
         _ = form.addEventListener(.click) { [self] _ in
           if let menu = typeahead.querySelector(".typeahead-search-menu"), menu.firstElementChild != nil {
-            self.setResultsMenuOpen(menu, true)
+            let liveQuery = (typeahead.querySelector("input") as? HTML.HTMLInputElement)?.value ?? ""
+            let resultsQuery = menu.getAttribute(data("results-query")) ?? ""
+            if !stringIsEmpty(liveQuery) && stringEquals(liveQuery, resultsQuery) {
+              self.setResultsMenuOpen(menu, true)
+            }
           }
         }
       }
@@ -771,9 +795,10 @@
           self.searchSequence += 1
           if let menu = typeahead.querySelector(".typeahead-search-menu") {
             menu.innerHTML = ""
+            menu.removeAttribute(data("results-query"))
             self.setResultsMenuOpen(menu, false)
           }
-          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: "{}"))
+          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
           return
         }
 
@@ -840,10 +865,12 @@
 
       typeahead.fetch(url) { [self] (jsonString: String?) in
         guard sequence == self.searchSequence && self.isMenuOpen else { return }
+        let liveQuery = (typeahead.querySelector("input") as? HTML.HTMLInputElement)?.value ?? ""
+        guard stringEquals(liveQuery, cleanQuery) else { return }
         guard let json = jsonString else { return }
 
         if let results = self.parseSearchResponse(json) {
-          self.updateTypeaheadMenu(typeahead: typeahead, results: results)
+          self.updateTypeaheadMenu(typeahead: typeahead, results: results, query: cleanQuery)
         }
       }
     }
@@ -890,13 +917,14 @@
       return String(decoding: bytes, as: UTF8.self)
     }
 
-    private func updateTypeaheadMenu(typeahead: DOM.Element, results: [SearchResultItem]) {
+    private func updateTypeaheadMenu(typeahead: DOM.Element, results: [SearchResultItem], query: String) {
       if results.isEmpty {
         if let existing = typeahead.querySelector(".typeahead-search-menu") {
           existing.innerHTML = ""
+          existing.removeAttribute(data("results-query"))
           setResultsMenuOpen(existing, false)
         }
-        typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: "{}"))
+        typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
         return
       }
 
@@ -912,6 +940,7 @@
         _ = menu.dataset["open"] = "false"
         typeahead.appendChild(menu)
       }
+      menu.setAttribute(data("results-query"), query)
       setResultsMenuOpen(menu, true)
 
       menu.innerHTML = ""
@@ -975,7 +1004,7 @@
       }
 
       // Dispatch event for TypeaheadSearchInstance to re-scan menu items
-      typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: "{}"))
+      typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: query))
 
       // Lock body scroll when dropdown is shown
       if !results.isEmpty {
@@ -1043,6 +1072,69 @@
       }
     }
 
+    private func setBackgroundInert(_ inert: Bool, relativeTo overlay: DOM.Element?) {
+      if !inert {
+        for element in document.querySelectorAll("[data-search-menu-inert='true']") {
+          element.removeAttribute("inert")
+          element.removeAttribute(data("search-menu-inert"))
+        }
+        return
+      }
+      guard let overlay else { return }
+      var current: DOM.Element? = overlay
+      while let node = current, let parent = node.parentElement {
+        if node.id == document.body.id || parent.id == document.documentElement.id { break }
+        for sibling in parent.querySelectorAll(":scope > *") {
+          if sibling.id == node.id { continue }
+          if sibling.hasAttribute("inert") { continue }
+          // Keep the top navbar toggle clickable so pressing Search/Ellipsis
+          // above the 96px offset still dismisses the overlay; Tab/Shift+Tab
+          // remains trapped inside the dialog panel.
+          if sibling.hasAttribute("data-search-trigger")
+            || sibling.querySelector("[data-search-trigger=\"true\"]") != nil
+          {
+            continue
+          }
+          sibling.setAttribute("inert", "")
+          sibling.setAttribute(data("search-menu-inert"), "true")
+        }
+        current = parent
+      }
+    }
+
+    private func trapTab(_ event: Event) {
+      guard let overlay = document.querySelector("[data-search-menu=\"true\"]"),
+        let container = overlay.querySelector("[data-search-menu-container=\"true\"]")
+      else { return }
+      let focusable = container.querySelectorAll(
+        "button:not([disabled]):not([tabindex=\"-1\"]), a[href]:not([tabindex=\"-1\"]), area[href]:not([tabindex=\"-1\"]), summary:not([tabindex=\"-1\"]), input:not([disabled]):not([type=\"hidden\"]):not([tabindex=\"-1\"]), select:not([disabled]):not([tabindex=\"-1\"]), textarea:not([disabled]):not([tabindex=\"-1\"]), [contenteditable]:not([contenteditable=\"false\"]):not([tabindex=\"-1\"]), [tabindex]:not([tabindex=\"-1\"])"
+      ).filter { el in
+        if el.closest("[hidden], [inert]") != nil { return false }
+        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
+        return true
+      }
+      guard !focusable.isEmpty else {
+        event.preventDefault()
+        return
+      }
+      let first = focusable[0]
+      let last = focusable[focusable.count - 1]
+      guard let active = document.activeElement, container.contains(active) else {
+        event.preventDefault()
+        (event.shiftKey ? last : first).focus()
+        return
+      }
+      if event.shiftKey {
+        if active.id == first.id {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if active.id == last.id {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
     private func openMenu() {
       // Remember the invoker so dismissing Search restores focus instead of dropping it on <body>.
       if let active = document.activeElement, active.closest("[data-search-menu='true']") == nil {
@@ -1059,6 +1151,10 @@
       let generation = menuTransitionGeneration
 
       if let menu = document.querySelector("[data-search-menu=\"true\"]") {
+        menu.removeAttribute("inert")
+        menu.removeAttribute("aria-hidden")
+        setBackgroundInert(true, relativeTo: menu)
+
         menu.scrollTop = 0
         if let container = menu.querySelector("[data-search-menu-container=\"true\"]") {
           container.scrollTop = 0
@@ -1093,7 +1189,11 @@
       menuTransitionGeneration += 1
       let generation = menuTransitionGeneration
 
+      setBackgroundInert(false, relativeTo: nil)
+
       if let menu = document.querySelector("[data-search-menu=\"true\"]") {
+        menu.setAttribute(.ariaHidden, true)
+        menu.setAttribute("inert", "")
         _ = menu.dataset["state"] = "closing"
 
         // Hide menu after animation
@@ -1114,7 +1214,11 @@
         // Clear any search results
         if let resultsMenu = menu.querySelector(".typeahead-search-menu") {
           resultsMenu.innerHTML = ""
+          resultsMenu.removeAttribute(data("results-query"))
           setResultsMenuOpen(resultsMenu, false)
+        }
+        if let typeahead = menu.querySelector(".search-menu-typeahead") {
+          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
         }
       }
 

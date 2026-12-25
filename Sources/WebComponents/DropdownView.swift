@@ -369,7 +369,7 @@ public struct DropdownView: HTMLContent {
           .id("\(id)-trigger")
           .ariaHaspopup("listbox")
           .ariaExpanded(false)
-        if navigation && !disabled { triggerButton = triggerButton.ariaControls("\(id)-options") }
+        if !disabled { triggerButton = triggerButton.ariaControls("\(id)-options") }
         div {
           if !stringIsEmpty(labelText) {
             triggerButton.ariaLabelledby("\(id)-label")
@@ -401,13 +401,23 @@ public struct DropdownView: HTMLContent {
           // Medium whatever the dropdown's size: 40 tall, its text 16px.
           div {
             SearchInputView(
-              size: .medium, placeholder: "Search", class: "dropdown-search-input", standalone: false)
+              size: .medium,
+              placeholder: "Search",
+              class: "dropdown-search-input",
+              standalone: false,
+              inputAttributes: [
+                ("role", "combobox"),
+                ("aria-autocomplete", "list"),
+                ("aria-expanded", "false"),
+                ("aria-controls", "\(id)-options"),
+              ]
+            )
           }
           .class("dropdown-search-input-wrapper")
           .data("dropdown-search", true)
 
           let list = div {
-            options.map { option -> DOM.Node in
+            options.enumerated().map { index, option -> DOM.Node in
               let isSelected = isChosen(option.value)
               var item = div {
                 // Several may be chosen: each option's checkbox says whether
@@ -438,7 +448,10 @@ public struct DropdownView: HTMLContent {
                     .data("stacked", optionLayout == .stacked)
                 }
               }
+              .id("\(id)-option-\(index)")
               .class(isSelected ? "dropdown-option is-selected" : "dropdown-option")
+              .role(.option)
+              .ariaSelected(isSelected)
               .data("dropdown-option", true)
               .data("value", option.value)
               .data("display", option.display)
@@ -450,7 +463,6 @@ public struct DropdownView: HTMLContent {
               .data("stacked", optionLayout == .stacked)
               .data("hidden", false)
               .data("depth", option.depth.map { "\($0)" } ?? "")
-              if navigation { item = item.role(.option).ariaSelected(isSelected) }
               for (attr, attrVal) in option.data {
                 item = item.data(attr, attrVal)
               }
@@ -462,10 +474,13 @@ public struct DropdownView: HTMLContent {
                 .data("dropdown-note", true)
             }
           }
+          .id("\(id)-options")
           .class("dropdown-options-list")
+          .role(.listbox)
+          .ariaLabelledby(stringIsEmpty(labelText) ? "\(id)-trigger" : "\(id)-label")
           .data("dropdown-options-list", true)
-          if navigation {
-            list.id("\(id)-options").role(.listbox).ariaLabelledby("\(id)-trigger")
+          if multiple {
+            list.ariaMultiselectable(true)
           } else {
             list
           }
@@ -959,11 +974,14 @@ public struct DropdownView: HTMLContent {
     private var searchBusy = false
     /// Whether the latest query's answer failed.
     private var searchFailed = false
+    private let dropdownID: String
+    private var nextDynamicOptionNumber: Int = 0
     private var placeholder: String = "Select an option"
 
     private var highlightIndex: Int = -1
 
     init(container: DOM.Element, dropdownID: String) {
+      self.dropdownID = dropdownID
       self.container = container
       self.everConnected = container.isConnected
       trigger = container.querySelector("[data-dropdown-trigger=\"true\"]")
@@ -1083,6 +1101,7 @@ public struct DropdownView: HTMLContent {
         for found in answer.querySelectorAll("[data-dropdown-option=\"true\"]")
         where stringEquals(found.getAttribute(data("value")) ?? "", value) {
           found.setAttribute(data("hidden"), false)
+          self.ensureOptionSemantics(found, assignUniqueID: true)
           self.listFirst([found])
           self.markChosen()
           then(found)
@@ -1161,6 +1180,47 @@ public struct DropdownView: HTMLContent {
       }
     }
 
+    /// Ensures an option element carries listbox option ARIA semantics and a
+    /// stable unique ID scoped to this dropdown for `aria-activedescendant`.
+    private func ensureOptionSemantics(_ option: DOM.Element, assignUniqueID: Bool = false) {
+      option.setAttribute(.role, .option)
+      let isIn = isChosen(option.getAttribute(data("value")) ?? "")
+      option.setAttribute("aria-selected", isIn ? "true" : "false")
+      let existingID = option.getAttribute("id") ?? ""
+      if assignUniqueID || stringIsEmpty(existingID) {
+        nextDynamicOptionNumber += 1
+        option.setAttribute(
+          "id",
+          stringJoin([dropdownID, "-option-dyn-", intToString(nextDynamicOptionNumber)], separator: "")
+        )
+      }
+    }
+
+    private func setActiveListboxID(_ listboxID: String) {
+      trigger?.querySelector("button")?.setAttribute("aria-controls", listboxID)
+      searchInput?.setAttribute("aria-controls", listboxID)
+    }
+
+    /// Keeps `aria-activedescendant` on the focused search input and trigger
+    /// synchronized with the keyboard/pointer highlighted option.
+    private func syncActiveDescendant() {
+      let triggerButton = trigger?.querySelector("button")
+      if isOpen, highlightIndex >= 0, highlightIndex < allOptions.count {
+        let option = allOptions[highlightIndex]
+        var optionID = option.getAttribute("id") ?? ""
+        if stringIsEmpty(optionID) {
+          nextDynamicOptionNumber += 1
+          optionID = stringJoin([dropdownID, "-option-dyn-", intToString(nextDynamicOptionNumber)], separator: "")
+          option.setAttribute("id", optionID)
+        }
+        searchInput?.setAttribute("aria-activedescendant", optionID)
+        triggerButton?.setAttribute("aria-activedescendant", optionID)
+      } else {
+        searchInput?.removeAttribute("aria-activedescendant")
+        triggerButton?.removeAttribute("aria-activedescendant")
+      }
+    }
+
     /// Every option of a chosen value marked chosen in the menu, its own
     /// or a search's (a value can be both: a listed language a search
     /// found), every other not.
@@ -1169,7 +1229,7 @@ public struct DropdownView: HTMLContent {
         let isIn = isChosen(opt.getAttribute(data("value")) ?? "")
         if isIn { _ = opt.classList.add("is-selected") } else { _ = opt.classList.remove("is-selected") }
         opt.setAttribute(data("selected"), isIn)
-        if navigation { opt.setAttribute("aria-selected", isIn ? "true" : "false") }
+        opt.setAttribute("aria-selected", isIn ? "true" : "false")
       }
     }
 
@@ -1400,12 +1460,14 @@ public struct DropdownView: HTMLContent {
         }
         self.highlightIndex = i
         option.setAttribute(data("highlighted"), true)
+        self.syncActiveDescendant()
       }
       _ = list.addEventListener(.mouseleave) { [self] _ in
         if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
           self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
         }
         self.highlightIndex = -1
+        self.syncActiveDescendant()
       }
     }
 
@@ -1424,9 +1486,11 @@ public struct DropdownView: HTMLContent {
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       menu?.setAttribute(data("open"), true)
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "true")
+      searchInput?.setAttribute(.ariaExpanded, "true")
       _ = container?.classList.add("is-open")
       morphChevron()
       highlightIndex = -1
+      syncActiveDescendant()
       // Typing goes to the menu's search at once, not to the field that had
       // the focus before the trigger was clicked. The page stays where it is.
       searchInput?.focus(DOM.FocusOptions(preventScroll: true))
@@ -1447,8 +1511,11 @@ public struct DropdownView: HTMLContent {
       Self.opened.removeAll { $0.number == number }
       menu?.setAttribute(data("open"), false)
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
+      searchInput?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
       morphChevron()
+      highlightIndex = -1
+      syncActiveDescendant()
       (searchInput as? HTML.HTMLInputElement)?.value = ""
       filterOptions()  // Reset filter
     }
@@ -1462,6 +1529,7 @@ public struct DropdownView: HTMLContent {
         allOptions[highlightIndex].setAttribute(data("highlighted"), false)
       }
       highlightIndex = -1
+      syncActiveDescendant()
       guard let searchInput else { return }
 
       let searchValue = (searchInput as? HTML.HTMLInputElement)?.value ?? ""
@@ -1508,6 +1576,7 @@ public struct DropdownView: HTMLContent {
       }
       searchSequence += 1
       highlightIndex = -1
+      syncActiveDescendant()
       searchFailed = false
       hasQuery = !stringIsEmpty(query)
       searchBusy = hasQuery
@@ -1552,12 +1621,19 @@ public struct DropdownView: HTMLContent {
 
     private func showResults(from answer: DOM.Element) {
       keepChosen()
+      let resultsID = stringJoin([dropdownID, "-results"], separator: "")
       let results: DOM.Element
       if let resultsList {
         results = resultsList
       } else {
         results = document.createElement(.div)
+        results.setAttribute("id", resultsID)
         _ = results.classList.add("dropdown-options-list")
+        results.setAttribute(.role, .listbox)
+        if multiple { results.setAttribute("aria-multiselectable", "true") }
+        if let labelledby = optionsList?.getAttribute("aria-labelledby"), !stringIsEmpty(labelledby) {
+          results.setAttribute("aria-labelledby", labelledby)
+        }
         results.setAttribute(data("dropdown-results"), true)
         // In its own list's place, before what it says under them.
         if let status { menu?.insertBefore(results, status) } else { menu?.appendChild(results) }
@@ -1583,6 +1659,7 @@ public struct DropdownView: HTMLContent {
         }
         option.setAttribute(data("selected"), selected)
         option.setAttribute(data("hidden"), false)
+        ensureOptionSemantics(option, assignUniqueID: true)
         results.appendChild(option)
         options.append(option)
       }
@@ -1595,8 +1672,10 @@ public struct DropdownView: HTMLContent {
       results.removeAttribute(.hidden)
       allOptions = options
       showingResults = true
+      setActiveListboxID(resultsID)
       applyExclusions()
       highlightIndex = -1
+      syncActiveDescendant()
     }
 
     private func showOwnOptions() {
@@ -1605,7 +1684,10 @@ public struct DropdownView: HTMLContent {
       optionsList?.removeAttribute(.hidden)
       allOptions = ownOptions
       showingResults = false
+      setActiveListboxID(stringJoin([dropdownID, "-options"], separator: ""))
       applyExclusions()
+      highlightIndex = -1
+      syncActiveDescendant()
     }
 
     /// The chosen options a search found that its own list lacks, moved
@@ -1681,6 +1763,7 @@ public struct DropdownView: HTMLContent {
         if ownOptions.contains(where: { stringEquals($0.getAttribute(data("value")) ?? "", value) }) { continue }
         let option = source.cloneNode(deep: true)
         option.setAttribute(data("hidden"), false)
+        ensureOptionSemantics(option, assignUniqueID: true)
         if let ownNote { optionsList.insertBefore(option, ownNote) } else { optionsList.appendChild(option) }
         added.append(option)
       }
@@ -1841,10 +1924,12 @@ public struct DropdownView: HTMLContent {
       }
       guard found else {
         highlightIndex = -1
+        syncActiveDescendant()
         return
       }
       highlightIndex = candidate
       allOptions[highlightIndex].setAttribute(data("highlighted"), true)
+      syncActiveDescendant()
       if let list = allOptions[highlightIndex].parentElement {
         let optionTop = allOptions[highlightIndex].offsetTop - list.offsetTop
         let optionBottom = optionTop + allOptions[highlightIndex].offsetHeight

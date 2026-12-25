@@ -2009,8 +2009,7 @@ public struct TableView: HTMLContent {
 
       AnimatedUpDownChevronFactory.hydrateAll(in: table)
       let pageCells = table.querySelectorAll(
-        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), "
-          + ".table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
+        ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), .table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
       for box in pageCells {
         _ = box.setAttribute(data("edge-fade-view"), "expand")
       }

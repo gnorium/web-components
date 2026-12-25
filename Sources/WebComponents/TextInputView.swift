@@ -616,12 +616,12 @@ public struct TextInputView: HTMLContent {
         color(colorSubtle)
         pointerEvents(.none)
       }
-      descendant(".text-input-start-icon") { left(calc(borderWidthBase + spacing12)) }
-      descendant(".text-input-end-icon") { right(calc(borderWidthBase + spacing12)) }
+      descendant(".text-input-start-icon") { insetInlineStart(calc(borderWidthBase + spacing12)) }
+      descendant(".text-input-end-icon") { insetInlineEnd(calc(borderWidthBase + spacing12)) }
       descendant(".text-input-clear-button") {
         position(.absolute)
         top(perc(50))
-        right(calc(borderWidthBase + spacing12))
+        insetInlineEnd(calc(borderWidthBase + spacing12))
         transform(translateY(perc(-50)))
         display(.none)
         alignItems(.center)

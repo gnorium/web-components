@@ -195,8 +195,7 @@ private func edgeFadeViewSelectors(_ selectors: [String], _ suffix: String) -> S
 /// `--edge-fade-start` and `--edge-fade-end` (`sizeEdgeFade`, or nothing),
 /// so the marks the scroll sets move the fades under one mask.
 private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
-  "linear-gradient(\(toward.rawValue), transparent, black var(--edge-fade-start), "
-    + "black calc(100% - var(--edge-fade-end)), transparent)"
+  "linear-gradient(\(toward.rawValue), transparent, black var(--edge-fade-start), black calc(100% - var(--edge-fade-end)), transparent)"
 }
 
 #if CLIENT
@@ -219,8 +218,7 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     /// What a tap already means something on: a box in one, or holding one,
     /// opens only on a tap in its fade.
     static let controls =
-      "a, button, label, summary, select, [role='link'], [role='option'], [role='menuitem'], [role='tab'], "
-      + "[role='combobox'], [role='checkbox'], [role='radio'], [role='switch'], [role='button']:not([data-edge-fade-view])"
+      "a, button, label, summary, select, [role='link'], [role='option'], [role='menuitem'], [role='tab'], [role='combobox'], [role='checkbox'], [role='radio'], [role='switch'], [role='button']:not([data-edge-fade-view])"
 
     /// Starts the watcher, whether or not the page has a box yet: one may be
     /// drawn later.

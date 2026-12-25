@@ -39,6 +39,9 @@ public struct SearchInputView: HTMLContent {
   let endControl: [DOM.Node]
   let `class`: String
   let standalone: Bool
+  /// Extra attributes on the `<input>` itself (e.g. combobox ARIA wiring when
+  /// embedded inside `DropdownView`).
+  let inputAttributes: [(String, String)]
 
   public enum ValidationStatus: String, Sendable {
     case `default`
@@ -58,7 +61,8 @@ public struct SearchInputView: HTMLContent {
     ariaLabel: String? = nil,
     endControl: [DOM.Node] = [],
     class: String = "",
-    standalone: Bool = true
+    standalone: Bool = true,
+    inputAttributes: [(String, String)] = []
   ) {
     self.modelValue = modelValue
     self.size = size
@@ -73,6 +77,7 @@ public struct SearchInputView: HTMLContent {
     self.endControl = endControl
     self.`class` = `class`
     self.standalone = standalone
+    self.inputAttributes = inputAttributes
   }
 
   public func build() -> DOM.Node {
@@ -101,20 +106,24 @@ public struct SearchInputView: HTMLContent {
       ? "search-input-view \(stateClass)"
       : "search-input-view \(stateClass) \(`class`)"
 
+    var searchInputEl = input()
+      .type(.search)
+      .name("search")
+      .class("search-input")
+      .value(modelValue)
+      .placeholder(placeholder)
+      .ariaLabel(ariaLabel ?? (stringIsEmpty(placeholder) ? "Search" : placeholder))
+      .disabled(disabled)
+      .ariaInvalid(isError)
+      // A long query fades at rest (`edgeFadeView(control:input:)`).
+      .data("edge-fade-view", true)
+    for (attrName, attrValue) in inputAttributes {
+      searchInputEl = searchInputEl.addingAttribute(attrName, attrValue)
+    }
+
     return div {
       div {
-
-        input()
-          .type(.search)
-          .name("search")
-          .class("search-input")
-          .value(modelValue)
-          .placeholder(placeholder)
-          .ariaLabel(ariaLabel ?? (stringIsEmpty(placeholder) ? "Search" : placeholder))
-          .disabled(disabled)
-          .ariaInvalid(isError)
-          // A long query fades at rest (`edgeFadeView(control:input:)`).
-          .data("edge-fade-view", true)
+        searchInputEl
 
         if clearable {
           // Clear button
@@ -320,7 +329,7 @@ public struct SearchInputView: HTMLContent {
         display(.flex)
         alignItems(.center)
         justifyContent(.center)
-        zIndex(1)
+        zIndex(zIndexStacking1)
       }
       descendant(".search-input-end-control") {
         position(.absolute)
@@ -330,7 +339,7 @@ public struct SearchInputView: HTMLContent {
         display(.inlineFlex)
         alignItems(.center)
         justifyContent(.center)
-        zIndex(1)
+        zIndex(zIndexStacking1)
       }
       selector("& .search-input-end-control:not(:has(> :not([hidden])))") {
         display(.none)

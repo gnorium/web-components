@@ -77,18 +77,22 @@
       bindEvents()
     }
 
+    private nonisolated func savedContrast() -> CSS.PrefersContrast? {
+      guard let saved = localStorage.getItem("contrast") else { return nil }
+      if stringEquals(saved, "more") { return .more }
+      if stringEquals(saved, "less") { return .less }
+      return nil
+    }
+
     private nonisolated func initialize() {
-      var contrast: CSS.PrefersContrast = .less
-      if let saved = localStorage.getItem("contrast") {
-        let isMore = saved.withCString { ptr in
-          ptr[0] == 109 && ptr[1] == 111 && ptr[2] == 114 && ptr[3] == 101 && ptr[4] == 0  // "more"
-        }
-        contrast = isMore ? .more : .less
+      let contrast: CSS.PrefersContrast
+      if let saved = savedContrast() {
+        contrast = saved
       } else {
         let prefersMore = window.matchMedia(prefersContrast(.more))
         contrast = prefersMore ? .more : .less
       }
-      applyContrast(contrast)
+      applyContrast(contrast, persist: false)
     }
 
     private nonisolated func bindEvents() {
@@ -96,26 +100,27 @@
         let buttons = group.querySelectorAll(".button-group-button")
         for button in buttons {
           _ = button.addEventListener("button-group-click") { [self] (event: Event) in
-            let detail = event.detail
-            // "increased" starts with 'i' (105)
-            let isIncreased = detail.withCString { ptr in
-              ptr[0] == 105
-            }
-            self.applyContrast(isIncreased ? .more : .less)
+            let isIncreased = stringEquals(event.detail, "increased")
+            self.applyContrast(isIncreased ? .more : .less, persist: true)
           }
         }
       }
+
+      _ = window.onMediaQueryChange(prefersContrast(.more)) { [self] prefersMore in
+        if let _ = self.savedContrast() { return }
+        self.applyContrast(prefersMore ? .more : .less, persist: false)
+      }
     }
 
-    private nonisolated func applyContrast(_ contrast: CSS.PrefersContrast) {
+    private nonisolated func applyContrast(_ contrast: CSS.PrefersContrast, persist: Bool) {
       let htmlElement = document.querySelector("html")
       switch contrast {
       case .more:
         htmlElement?.dataset.contrast("more")
-        localStorage.setItem("contrast", "more")
+        if persist { localStorage.setItem("contrast", "more") }
       case .less:
         htmlElement?.dataset.contrast("less")
-        localStorage.setItem("contrast", "less")
+        if persist { localStorage.setItem("contrast", "less") }
       default:
         break
       }

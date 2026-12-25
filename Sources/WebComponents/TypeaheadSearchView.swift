@@ -1,3 +1,83 @@
+import EmbeddedSwiftUtilities
+
+/// Tracks query ownership and active option selection for TypeaheadSearchView.
+/// Input edits synchronously invalidate any previous highlight and reject
+/// selections or late menu updates belonging to an earlier query.
+struct TypeaheadSearchState {
+  private(set) var currentQuery: String
+  private(set) var resultsQuery: String?
+  private(set) var selectedIndex: Int = -1
+
+  init(initialQuery: String = "", hasInitialResults: Bool = false) {
+    self.currentQuery = initialQuery
+    self.resultsQuery = hasInitialResults ? initialQuery : nil
+  }
+
+  mutating func onInput(_ query: String) {
+    currentQuery = query
+    selectedIndex = -1
+    if !matchesResults(query) {
+      resultsQuery = nil
+    }
+  }
+
+  mutating func acceptMenuUpdate(originatingQuery: String?, liveQuery: String, itemCount: Int) -> Bool {
+    currentQuery = liveQuery
+    selectedIndex = -1
+    guard itemCount > 0 else {
+      resultsQuery = nil
+      return true
+    }
+    if let originatingQuery {
+      guard stringEquals(originatingQuery, liveQuery) else {
+        resultsQuery = nil
+        return false
+      }
+      resultsQuery = originatingQuery
+    } else {
+      resultsQuery = liveQuery
+    }
+    return true
+  }
+
+  func matchesResults(_ query: String) -> Bool {
+    if case .some(let resultsQuery) = resultsQuery {
+      return stringEquals(resultsQuery, query)
+    }
+    return false
+  }
+
+  mutating func moveSelection(delta: Int, itemCount: Int, liveQuery: String) -> Bool {
+    guard itemCount > 0, matchesResults(liveQuery) else {
+      selectedIndex = -1
+      return false
+    }
+    if delta > 0 {
+      if selectedIndex < itemCount - 1 {
+        selectedIndex += 1
+        return true
+      }
+    } else if delta < 0 {
+      if selectedIndex >= 0 {
+        selectedIndex -= 1
+        return true
+      }
+    }
+    return false
+  }
+
+  func selectedIndexForSubmit(liveQuery: String, itemCount: Int) -> Int? {
+    guard selectedIndex >= 0, selectedIndex < itemCount, matchesResults(liveQuery) else {
+      return nil
+    }
+    return selectedIndex
+  }
+
+  mutating func clearSelection() {
+    selectedIndex = -1
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -235,8 +315,7 @@
     private var menuElement: DOM.Element?
     private var menuItems: [DOM.Element] = []
     private var debounceTimer: Int32?
-    private var currentQuery: String = ""
-    private var selectedIndex: Int = -1
+    private var state: TypeaheadSearchState
     private var highlightQuery: Bool = false
 
     init(typeaheadSearch: DOM.Element) {
@@ -253,7 +332,22 @@
         self.menuItems = Array(menu.querySelectorAll(".menu-item-view"))
       }
 
+      let initialQuery = (self.inputElement as? HTML.HTMLInputElement)?.value ?? ""
+      self.state = TypeaheadSearchState(
+        initialQuery: initialQuery,
+        hasInitialResults: !self.menuItems.isEmpty
+      )
+
       bindEvents()
+    }
+
+    private func liveInputValue() -> String {
+      (inputElement as? HTML.HTMLInputElement)?.value ?? state.currentQuery
+    }
+
+    private func decodeDetail(_ raw: String) -> String {
+      if let decoded = jsonStringLiteral(raw) { return decoded }
+      return raw
     }
 
     private func bindEvents() {
@@ -302,22 +396,49 @@
         }
       }
 
-      // Listen for menu updates from manual DOM manipulation (e.g. via SearchDialogView)
-      _ = typeaheadSearchElement.addEventListener("typeahead-menu-updated") { [self] (_: Event) in
-        self.handleMenuUpdate()
+      // Listen for menu updates from manual DOM manipulation (e.g. via SearchMenuView)
+      _ = typeaheadSearchElement.addEventListener("typeahead-menu-updated") { [self] (event: Event) in
+        self.handleMenuUpdate(event: event)
       }
     }
 
-    private func handleMenuUpdate() {
+    private func handleMenuUpdate(event: Event) {
       // Drawn with no results, the view has no menu; whoever fills it in
       // (SearchMenuHydration) adds one, found here, or the arrow keys moved
       // through nothing.
       if menuElement == nil {
         menuElement = typeaheadSearchElement.querySelector(".typeahead-search-menu")
       }
-      guard let menu = menuElement else { return }
-      self.menuItems = Array(menu.querySelectorAll(".menu-item-view"))
-      self.selectedIndex = -1 // Reset selection on new results
+      guard let menu = menuElement else {
+        menuItems = []
+        state.clearSelection()
+        updateMenuItemStates()
+        return
+      }
+      let items = Array(menu.querySelectorAll(".menu-item-view"))
+      let liveQuery = liveInputValue()
+      let originatingQuery: String?
+      if let attr = menu.getAttribute(data("results-query")) {
+        originatingQuery = attr
+      } else {
+        let rawDetail = event.detail
+        if !stringIsEmpty(rawDetail) && !stringEquals(rawDetail, "{}") {
+          originatingQuery = decodeDetail(rawDetail)
+        } else {
+          originatingQuery = nil
+        }
+      }
+
+      guard state.acceptMenuUpdate(originatingQuery: originatingQuery, liveQuery: liveQuery, itemCount: items.count) else {
+        menu.innerHTML = ""
+        menu.removeAttribute(data("results-query"))
+        self.menuItems = []
+        updateMenuItemStates()
+        hideMenu()
+        return
+      }
+
+      self.menuItems = items
       updateMenuItemStates()
 
       // Show menu if we have items
@@ -337,15 +458,17 @@
         debounceTimer = nil
       }
 
+      let hadQuery = !stringIsEmpty(state.currentQuery)
+      // Synchronously clear any active option and aria-activedescendant so
+      // pressing Enter during the debounce window can never select a stale row.
+      state.onInput(newValue)
+      updateMenuItemStates()
+
       // Clear immediately when input is emptied (backspace or Clear button)
       if stringIsEmpty(newValue) {
-        let hadQuery = !stringIsEmpty(currentQuery)
-        currentQuery = ""
         if hadQuery { emitInputEvent() } else { hideMenu() }
         return
       }
-
-      currentQuery = newValue
 
       debounceTimer = setTimeout(250) { [self] in
         self.debounceTimer = nil
@@ -355,19 +478,20 @@
     }
 
     private func emitInputEvent() {
-      let event = CustomEvent(type: "typeahead-input", detail: currentQuery)
+      let query = state.currentQuery
+      let event = CustomEvent(type: "typeahead-input", detail: query)
       typeaheadSearchElement.dispatchEvent(event)
 
-      // Show/hide menu based on query and actual items present
-      if stringIsEmpty(currentQuery) {
+      // Show/hide menu based on query and actual matching items present
+      if stringIsEmpty(query) {
         let showEmptyAttr = typeaheadSearchElement.getAttribute(data("show-empty-query")) ?? "false"
         let showEmptyQuery = stringEquals(showEmptyAttr, "true")
-        if showEmptyQuery && !menuItems.isEmpty {
+        if showEmptyQuery && !menuItems.isEmpty && state.matchesResults(query) {
           showMenu()
         } else {
           hideMenu()
         }
-      } else if !menuItems.isEmpty {
+      } else if !menuItems.isEmpty && state.matchesResults(query) {
         showMenu()
       } else {
         hideMenu()
@@ -375,25 +499,24 @@
     }
 
     private func handleKeydown(key: String) {
+      let liveQuery = liveInputValue()
       if stringEquals(key, "ArrowDown") {
-        if selectedIndex < menuItems.count - 1 {
-          selectedIndex += 1
+        if state.moveSelection(delta: 1, itemCount: menuItems.count, liveQuery: liveQuery) {
           updateMenuItemStates()
           scrollToSelected()
         }
       } else if stringEquals(key, "ArrowUp") {
-        if selectedIndex >= 0 {
-          selectedIndex -= 1
+        if state.moveSelection(delta: -1, itemCount: menuItems.count, liveQuery: liveQuery) {
           updateMenuItemStates()
           scrollToSelected()
         }
       } else if stringEquals(key, "Enter") {
-        if selectedIndex >= 0 && selectedIndex < menuItems.count {
-          selectResult(index: selectedIndex)
+        if let index = state.selectedIndexForSubmit(liveQuery: liveQuery, itemCount: menuItems.count) {
+          selectResult(index: index)
         }
       } else if stringEquals(key, "Escape") || stringEquals(key, "Esc") {
         hideMenu()
-        selectedIndex = -1
+        state.clearSelection()
         updateMenuItemStates()
       }
     }
@@ -416,10 +539,13 @@
         clearTimeout(timer)
         debounceTimer = nil
       }
-      let liveQuery = (inputElement as? HTML.HTMLInputElement)?.value ?? currentQuery
-      currentQuery = liveQuery
-      if selectedIndex >= 0 && selectedIndex < menuItems.count {
-        selectResult(index: selectedIndex)
+      let liveQuery = liveInputValue()
+      if !stringEquals(liveQuery, state.currentQuery) {
+        state.onInput(liveQuery)
+        updateMenuItemStates()
+      }
+      if let index = state.selectedIndexForSubmit(liveQuery: liveQuery, itemCount: menuItems.count) {
+        selectResult(index: index)
       } else {
         // Never reuse the native DOM "submit" event name: a bubbling form
         // SubmitEvent lacks CustomEvent.detail and would fall back to the WASM
@@ -442,9 +568,10 @@
     }
 
     private func updateMenuItemStates() {
+      let activeIndex = state.selectedIndex
       var activeID = ""
       for (index, item) in menuItems.enumerated() {
-        if index == selectedIndex {
+        if index == activeIndex {
           _ = item.classList.add("menu-item-selected")
           item.setAttribute(.ariaSelected, true)
           activeID = item.getAttribute("id") ?? ""
@@ -462,6 +589,7 @@
     }
 
     private func scrollToSelected() {
+      let selectedIndex = state.selectedIndex
       guard selectedIndex >= 0 && selectedIndex < menuItems.count,
         let menu = menuElement
       else { return }
