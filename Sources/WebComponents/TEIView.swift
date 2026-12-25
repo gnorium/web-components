@@ -63,6 +63,11 @@ public enum TEISentenceSelection {
     /// `TestamentView.direction(of:)`): a spread's pages run in it. Nil where nothing says, the pages then following the
     /// direction around them.
     let direction: String?
+    /// The CSS writing mode the document is set in (`"vertical-lr"` or
+    /// `"vertical-rl"`), when its script runs vertically rather than
+    /// horizontally (`Language.writingMode(ofTag:)`). Nil for horizontal
+    /// documents or where unspecified.
+    let writingMode: String?
     /// Where a gloss is read (user, 2026-10-08), when what the markup
     /// encodes can be opened: each word of the markup (a `<w>`, as an
     /// anchor counts the page) is then a control that opens its gloss, and
@@ -165,13 +170,14 @@ public enum TEISentenceSelection {
       teiXml: String, editable: Bool = false, translation: Translation? = nil,
       highlights: [String: [TEIHighlight]] = [:], labelsPages: Bool = false, glossURL: String? = nil,
       marksWords: Bool = false, page: Int? = nil, drawn: [Int] = [], firstIndex: Int = 0,
-      pageIndices: [Int]? = nil, direction: String? = nil,
+      pageIndices: [Int]? = nil, direction: String? = nil, writingMode: String? = nil,
       editsCode: Bool = false, parsedPages: [TEIPage]? = nil, lazyRaw: Bool = false,
       lazyZones: Bool = false, renderingOnly: Bool = false, idPrefix: String = "tei-page"
     ) {
       self.editsCode = editsCode
       self.marksWords = marksWords
       self.direction = direction
+      self.writingMode = writingMode
       self.page = page
       self.drawn = drawn
       self.firstIndex = firstIndex
@@ -1413,7 +1419,7 @@ public enum TEISentenceSelection {
         }
         return div {}.class("tei-space").ariaHidden(true)
           .data("quantity", Self.number(quantity)).data("unit", unit)
-          .style { CSS.Property("height", Self.spaceHeight(quantity: quantity, unit: unit)) }.build()
+          .style { CSS.Property("block-size", Self.spaceHeight(quantity: quantity, unit: unit)) }.build()
       case .note(let place):
         return reflowBroken(
           span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-line tei-line-note")
@@ -1592,7 +1598,7 @@ public enum TEISentenceSelection {
       // Record pages register an empty reader before fetching its contents:
       // formula styles are registered then, even with no formula yet.
       _ = TEIMathView(TEIMath(display: false, content: [])).build()
-      return div {
+      let root = div {
         if pages.isEmpty && !renderingOnly {
           p { "This document has no page breaks to read by. The raw XML is below." }
             .class("tei-empty")
@@ -1826,7 +1832,14 @@ public enum TEISentenceSelection {
       .class("tei-view")
       .data("editable", editable)
       .data("gloss", glossURL ?? "")
-      .style {
+      let view =
+        if let writingMode, !writingMode.isEmpty {
+          root.data("writing-mode", writingMode)
+        } else {
+          root
+        }
+      return view
+        .style {
         // No inset on any TEI pane (user, 2026-11-05: "yes, everywhere"):
         // not the view's, not its layers' (the rendered page, the
         // translation), in a reader's markup pane, a quote's box or a bare
@@ -1841,6 +1854,19 @@ public enum TEISentenceSelection {
           flexDirection(.column)
           minWidth(0)
           CSS.Property("font-variant-ligatures", "none")
+        }
+        selector("&[data-writing-mode='vertical-lr']") {
+          CSS.Property("writing-mode", "vertical-lr")
+        }
+        selector("&[data-writing-mode='vertical-rl']") {
+          CSS.Property("writing-mode", "vertical-rl")
+        }
+        selector(
+          "&[data-writing-mode] .tei-page-raw",
+          "&[data-writing-mode] .tei-page-translation",
+          "&[data-writing-mode] .tei-empty"
+        ) {
+          CSS.Property("writing-mode", "horizontal-tb")
         }
         descendant(".tei-page") {
           display(.flex)
@@ -2157,26 +2183,42 @@ public enum TEISentenceSelection {
         descendant(".tei-rule") {
           flexShrink(0)
           alignSelf(.stretch)
-          height(0)
+          CSS.Property("block-size", "0")
+          CSS.Property("inline-size", "100%")
           margin(0)
           border(.none)
-          borderTopWidth(borderWidthBase)
-          CSS.Property("border-top-style", "solid")
-          borderTopColor("currentcolor")
+          CSS.Property("border-block-start-width", borderWidthBase.value)
+          CSS.Property("border-block-start-style", "solid")
+          CSS.Property("border-block-start-color", "currentcolor")
           color(colorBase)
           fontSize(fontSizeMedium16)
         }
         selector("& .tei-rule[data-rend~='align(center)']") {
           CSS.Property("margin-inline", "auto")
         }
-        selector("& .tei-rule[data-rend~='align(right)']") {
+        selector(
+          "& .tei-rule[data-rend~='align(left)']",
+          "& .tei-rule[data-rend~='align(right)']:dir(rtl)"
+        ) {
+          marginInlineStart(0)
+          marginInlineEnd(.auto)
+        }
+        selector(
+          "& .tei-rule[data-rend~='align(right)']",
+          "& .tei-rule[data-rend~='align(left)']:dir(rtl)"
+        ) {
           marginInlineStart(.auto)
+          marginInlineEnd(0)
         }
         descendant(".tei-document-boundary") {
-          width(perc(100))
-          border(.none)
-          borderTop(borderWidthBase, .solid, borderColorSubtle)
+          flexShrink(0)
+          alignSelf(.stretch)
+          CSS.Property("block-size", "0")
+          CSS.Property("inline-size", "100%")
+          margin(0)
           marginBlock(spacing8)
+          border(.none)
+          CSS.Property("border-block-start", "\(borderWidthBase.value) solid \(borderColorSubtle.value)")
         }
         // How each block is set on the image, TEI's rendition style on its
         // rend: alignment and indent, on the block (or on a line standing
@@ -2599,9 +2641,26 @@ public enum TEISentenceSelection {
           color(colorBase)
           CSS.Property("isolation", "isolate")
         }
-        selector("& .tei-box[data-rend~='align(center)']") { alignSelf(.center) }
-        selector("& .tei-box[data-rend~='align(right)']") { alignSelf(.flexEnd) }
-        selector("& .tei-box[data-rend~='align(left)']") { alignSelf(.flexStart) }
+        selector("& .tei-box[data-rend~='align(center)']") {
+          alignSelf(.center)
+          marginInline(.auto)
+        }
+        selector(
+          "& .tei-box[data-rend~='align(left)']",
+          "& .tei-box[data-rend~='align(right)']:dir(rtl)"
+        ) {
+          alignSelf(.flexStart)
+          marginInlineStart(0)
+          marginInlineEnd(.auto)
+        }
+        selector(
+          "& .tei-box[data-rend~='align(right)']",
+          "& .tei-box[data-rend~='align(left)']:dir(rtl)"
+        ) {
+          alignSelf(.flexEnd)
+          marginInlineStart(.auto)
+          marginInlineEnd(0)
+        }
         // Ink (user, 2026-10-11): a rend's color(NAME), one of the 13
         // ISCC–NBS basic color names (`TEIRenderer.inks`), on a run, a block
         // or a box, and a figure's layer by its class (`ink-NAME`). The

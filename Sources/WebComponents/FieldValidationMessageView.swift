@@ -363,6 +363,13 @@ public struct ConstraintMessages: Sendable {
     /// leave an obsolete availability result blocking submission.
     public static func remoteError(_ text: String?, value: String, on control: DOM.Element) {
       if let text {
+        if !stringIsEmpty(value) {
+          if let input = control as? HTML.HTMLInputElement {
+            guard stringEquals(input.value, value) else { return }
+          } else if let textArea = control as? HTML.HTMLTextAreaElement {
+            guard stringEquals(textArea.value, value) else { return }
+          }
+        }
         _ = control.setAttribute("data-remote-error", text)
         _ = control.setAttribute("data-remote-value", value)
         show(text, on: control)

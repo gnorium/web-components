@@ -27,7 +27,7 @@
     public func build() -> DOM.Node {
       // The sheet every full-screen menu is (`SheetView`): its backdrop,
       // its panel, its motion.
-      SheetView(
+      let node = SheetView(
         id: "navbar-ellipsis-menu",
         class: `class`.isEmpty ? "ellipsis-menu-view" : "ellipsis-menu-view \(`class`)",
         placement: .belowNavbar(height: navbarHeight)
@@ -47,6 +47,12 @@
         }
       }
       .build()
+      if let element = node as? DOM.Element {
+        _ = element.addingAttribute("role", "dialog")
+        _ = element.addingAttribute("aria-modal", "true")
+        _ = element.addingAttribute("aria-label", "Settings")
+      }
+      return node
     }
   }
 #endif

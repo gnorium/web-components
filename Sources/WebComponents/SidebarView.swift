@@ -12,17 +12,20 @@
   /// (emitted globally so NavbarHydration's class-toggle works uniformly on any
   /// sidebar).
   public struct SidebarView: HTMLContent {
+    let id: String
     let `class`: String
     let sidebarWidth: CSS.Length
     let collapsed: Bool
     let sidebarBody: DOM.Node
 
     public init(
+      id: String = "page-sidebar",
       class: String,
       width: CSS.Length = px(256),
       collapsed: Bool = false,
       @HTMLBuilder content: () -> [DOM.Node]
     ) {
+      self.id = id
       self.class = `class`
       self.sidebarWidth = width
       self.collapsed = collapsed
@@ -32,7 +35,7 @@
 
     public func build() -> DOM.Node {
       let baseClass = `class`.isEmpty ? "sidebar-view" : "sidebar-view \(`class`)"
-      return aside {
+      var element = aside {
         div {
           sidebarBody
         }
@@ -149,6 +152,13 @@
         }
       }
       .class(collapsed ? "\(baseClass) sidebar-collapsed" : baseClass)
+      if !id.isEmpty {
+        element = element.id(id)
+      }
+      if collapsed {
+        element = element.setAttribute("inert", "")
+      }
+      return element
     }
   }
 #endif

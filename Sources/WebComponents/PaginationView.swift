@@ -47,6 +47,8 @@ public struct PaginationView: HTMLContent {
   public let showControls: Bool
   public let kind: String
   public let queryParam: String
+  public let stripParams: [String]
+  public let fragment: String?
   public let inputID: String?
   public let totalID: String?
   public let totalDisplay: String?
@@ -73,6 +75,8 @@ public struct PaginationView: HTMLContent {
     showControls: Bool = true,
     kind: String = "",
     queryParam: String = "page",
+    stripParams: [String] = [],
+    fragment: String? = nil,
     inputID: String? = nil,
     totalID: String? = nil,
     totalDisplay: String? = nil,
@@ -96,6 +100,8 @@ public struct PaginationView: HTMLContent {
     self.showControls = showControls
     self.kind = kind
     self.queryParam = queryParam
+    self.stripParams = stripParams
+    self.fragment = fragment
     self.inputID = inputID
     self.totalID = totalID
     self.totalDisplay = totalDisplay
@@ -110,14 +116,21 @@ public struct PaginationView: HTMLContent {
     self.`class` = `class`
   }
 
-  public func build() -> DOM.Node {
-    let safeTotal = max(1, totalPages)
-    let safePage = min(currentPage, safeTotal)
-    let totalPagesStr = totalDisplay ?? (totalPages > 0 ? formatNumberWithCommas(totalPages) : "—")
-    let digitSource = totalDisplay ?? "\(max(1, totalPages))"
-    let digitCount = max(1, digitSource.utf8.count)
-    // The chrome size (medium) sets "of" and the total apart and keeps its
-    // chevrons beside the number.
+  /// Number of base-10 digits needed to display a positive page number (at least 1).
+  public static func decimalDigits(of value: Int) -> Int {
+    var digits = 1
+    var n = value
+    while n >= 10 {
+      n /= 10
+      digits += 1
+    }
+    return digits
+  }
+
+  /// CSS length expression for `--page-box-width`, shared between server
+  /// rendering and client hydration (`ArtifactView.updateUI`).
+  public static func boxWidthCSS(digitCount: Int, size: Size) -> String {
+    let digits = max(1, digitCount)
     let chrome: Bool
     switch size {
     case .normal: chrome = false
@@ -132,9 +145,35 @@ public struct PaginationView: HTMLContent {
     // The number, the box's inset at both sides (a medium control's 8)
     // and its border; a sans number's figures run a little wider than a
     // mono `ch`.
-    let inputWidth = chrome
-      ? calc("\(ch(digitCount).value) + \(inset.value) * 2 + \(borderWidthBase.value) * 2")
-      : calc("\(ch(digitCount).value) + \(spacing8.value) * 2 + \(borderWidthBase.value) * 2 + \(spacing4.value)")
+    let width = chrome
+      ? calc("\(ch(digits).value) + \(inset.value) * 2 + \(borderWidthBase.value) * 2")
+      : calc("\(ch(digits).value) + \(spacing8.value) * 2 + \(borderWidthBase.value) * 2 + \(spacing4.value)")
+    return width.value
+  }
+
+  public func build() -> DOM.Node {
+    let safeTotal = max(1, totalPages)
+    let safePage = min(currentPage, safeTotal)
+    let totalPagesStr = totalDisplay ?? (totalPages > 0 ? formatNumberWithCommas(totalPages) : "—")
+    let digitCount: Int
+    if let display = totalDisplay {
+      if stringEquals(display, "—") || stringIsEmpty(display) {
+        digitCount = max(1, Self.decimalDigits(of: safePage))
+      } else {
+        digitCount = max(1, max(display.unicodeScalars.count, Self.decimalDigits(of: safePage)))
+      }
+    } else {
+      let digitSource = "\(safeTotal)"
+      digitCount = max(1, digitSource.unicodeScalars.count)
+    }
+    // The chrome size (medium) sets "of" and the total apart and keeps its
+    // chevrons beside the number.
+    let chrome: Bool
+    switch size {
+    case .normal: chrome = false
+    case .medium, .large: chrome = true
+    }
+    let inputWidth = Self.boxWidthCSS(digitCount: digitCount, size: size)
     let useButtons = stringEquals(previousUrl, nil) && stringEquals(nextUrl, nil) && showControls
     // Its chevrons (user, 2026-11-03): subtle icon-only circles one size
     // smaller than the control between them—a large one's medium, a
@@ -172,7 +211,7 @@ public struct PaginationView: HTMLContent {
       ? stringJoin(["pagination-view", sizeClass], separator: " ")
       : stringJoin(["pagination-view", sizeClass, `class`], separator: " ")
 
-    return section {
+    let root = section {
       if showControls {
         div {
           chevron(next: false)
@@ -194,7 +233,7 @@ public struct PaginationView: HTMLContent {
               .min(1)
               .max(safeTotal)
               .ariaLabel(inputAriaLabel)
-              .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
+              .addingAttribute("style", "--page-box-width: \(inputWidth)")
               .addingAttribute("size", "\(digitCount)")
             if stringIsEmpty(kind) {
               field.name("page")
@@ -209,7 +248,7 @@ public struct PaginationView: HTMLContent {
               .min(1)
               .max(safeTotal)
               .ariaLabel(inputAriaLabel)
-              .addingAttribute("style", "--page-box-width: \(inputWidth.value)")
+              .addingAttribute("style", "--page-box-width: \(inputWidth)")
               .addingAttribute("size", "\(digitCount)")
             if stringIsEmpty(kind) {
               field.name("page")
@@ -251,7 +290,21 @@ public struct PaginationView: HTMLContent {
     .data("pager-kind", kind)
     .data("page-param", queryParam)
     .ariaLabel(ariaLabel)
-    .style {
+
+    var cleanStripParams: [String] = []
+    for param in stripParams where !stringIsEmpty(param) {
+      cleanStripParams.append(param)
+    }
+    let withStrip = cleanStripParams.isEmpty
+      ? root
+      : root.data("page-strip", stringJoin(cleanStripParams, separator: ","))
+    let normalizedFragment = fragment.map { stringRemovePrefix($0, "#") } ?? ""
+    let withFragment = stringIsEmpty(normalizedFragment)
+      ? withStrip
+      : withStrip.data("page-fragment", normalizedFragment)
+
+    return withFragment
+      .style {
       selector("&") {
         display(.flex)
         flexDirection(.row)
@@ -444,6 +497,17 @@ public struct PaginationView: HTMLContent {
   import WebAPIs
   import WebTypes
 
+  extension PaginationView {
+    /// Updates both `--page-box-width` and `size` on a host-owned pager's number
+    /// input whenever the known digit count changes, sharing the server sizing
+    /// calculation.
+    public static func updateBoxWidth(of input: DOM.Element, digitCount: Int, size: Size = .medium) {
+      let digits = max(1, digitCount)
+      input.style.setProperty("--page-box-width", boxWidthCSS(digitCount: digits, size: size))
+      input.setAttribute("size", intToString(digits))
+    }
+  }
+
   public class PaginationHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: PaginationHydration?
 
@@ -557,16 +621,33 @@ public struct PaginationView: HTMLContent {
     private func navigateToPage(_ page: String, in view: DOM.Element) {
       guard !stringIsEmpty(page) else { return }
       let param = view.getAttribute("data-page-param") ?? "page"
+      let rawStrip = view.getAttribute("data-page-strip") ?? ""
+      var stripParams: [String] = []
+      if !stringIsEmpty(rawStrip) {
+        for part in stringSplit(rawStrip, separator: ",") {
+          let trimmed = stringTrim(part)
+          if !stringIsEmpty(trimmed) { stripParams.append(trimmed) }
+        }
+      }
+      let rawFragment = view.getAttribute("data-page-fragment") ?? ""
+      let fragment: String? = stringIsEmpty(rawFragment) ? nil : rawFragment
 
       // A list held in a fragment host (a dialog's table) asks the page
       // into the host, from the list it holds; any other, the page.
       if let host = view.closest("[data-fragment-host-view]") {
         FragmentHostView.load(
-          host, url: ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: FragmentHostView.url(of: host), param: param)))
+          host,
+          url: ViewerZone.zonedIfCounting(
+            PaginationURL.settingPage(
+              page, in: FragmentHostView.url(of: host), param: param,
+              stripParams: stripParams, fragment: fragment)))
         return
       }
       // A list counting the reader's days asks again with their zone.
-      window.location.href = ViewerZone.zonedIfCounting(PaginationURL.settingPage(page, in: window.location.href, param: param))
+      window.location.href = ViewerZone.zonedIfCounting(
+        PaginationURL.settingPage(
+          page, in: window.location.href, param: param,
+          stripParams: stripParams, fragment: fragment))
     }
   }
 #endif

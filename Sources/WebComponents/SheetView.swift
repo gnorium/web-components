@@ -78,6 +78,7 @@
       .data("state", "closed")
       .data("placement", placementName)
       .ariaHidden(true)
+      .setAttribute("inert", "")
       .style {
         selector("&") {
           display(.none)
@@ -236,6 +237,7 @@
       motionToken += 1
       let token = intToString(motionToken)
       sheet.setAttribute(data("sheet-motion"), token)
+      sheet.removeAttribute("inert")
       sheet.setAttribute(.ariaHidden, false)
       sheet.setAttribute(data("state"), "opening")
       window.requestAnimationFrame {
@@ -251,6 +253,7 @@
       motionToken += 1
       let token = intToString(motionToken)
       sheet.setAttribute(data("sheet-motion"), token)
+      sheet.setAttribute("inert", "")
       sheet.setAttribute(.ariaHidden, true)
       sheet.setAttribute(data("state"), "closing")
       window.setTimeout(duration) {

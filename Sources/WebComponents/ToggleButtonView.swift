@@ -220,6 +220,8 @@ public struct ToggleButtonView: HTMLContent {
     private var button: DOM.Element
     private var modelValue: Bool = false
 
+    var isConnected: Bool { button.isConnected }
+
     init(button: DOM.Element) {
       self.button = button
 
@@ -256,17 +258,31 @@ public struct ToggleButtonView: HTMLContent {
     public static nonisolated(unsafe) var instance: ToggleButtonHydration?
     private var instances: [ToggleButtonInstance] = []
 
+    /// Number of currently retained toggle controllers (diagnostic counter).
+    public static var activeCount: Int {
+      instance?.instances.count ?? 0
+    }
+
     public init(in root: DOM.Element = document.body) {
       hydrateAllToggleButtons(in: root)
     }
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".toggle-button-view") != nil else { return }
-      instance = ToggleButtonHydration()
+      if let existing = instance {
+        existing.hydrateAllToggleButtons(in: document.body)
+      } else {
+        instance = ToggleButtonHydration()
+      }
     }
 
-    /// The toggles under `root`—a fragment swapped in after the page's own
-    /// pass—join the page's.
+    /// Drops controllers whose toggle root has been detached from the document.
+    public static func pruneDisconnected() {
+      instance?.instances.removeAll { !$0.isConnected }
+    }
+
+    /// The toggles at or under `root`—a control or fragment swapped in after
+    /// the page's own pass—join the page's.
     public static func hydrate(in root: DOM.Element) {
       if let instance {
         instance.hydrateAllToggleButtons(in: root)
@@ -275,17 +291,23 @@ public struct ToggleButtonView: HTMLContent {
       }
     }
 
-    private func hydrateAllToggleButtons(in root: DOM.Element) {
-      let allButtons = root.querySelectorAll("[data-toggle-button=\"true\"]")
+    private func hydrateOne(_ button: DOM.Element) {
+      // Readers and other fragments can arrive after the document's first
+      // hydration pass. Mark each binding so a later pass wires only those
+      // new controls, rather than making every existing toggle fire twice.
+      guard !stringEquals(button.getAttribute(data("toggle-hydrated")) ?? "", "true") else { return }
+      button.setAttribute(data("toggle-hydrated"), "true")
+      let instance = ToggleButtonInstance(button: button)
+      instances.append(instance)
+    }
 
-      for button in allButtons {
-        // Readers and other fragments can arrive after the document's first
-        // hydration pass. Mark each binding so a later pass wires only those
-        // new controls, rather than making every existing toggle fire twice.
-        guard !stringEquals(button.dataset["toggleHydrated"] ?? "false", "true") else { continue }
-        button.dataset["toggleHydrated"] = "true"
-        let instance = ToggleButtonInstance(button: button)
-        instances.append(instance)
+    private func hydrateAllToggleButtons(in root: DOM.Element) {
+      Self.pruneDisconnected()
+      if stringEquals(root.getAttribute(data("toggle-button")) ?? "", "true") {
+        hydrateOne(root)
+      }
+      for button in root.querySelectorAll("[data-toggle-button=\"true\"]") {
+        hydrateOne(button)
       }
     }
   }

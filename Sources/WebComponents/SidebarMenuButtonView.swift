@@ -67,11 +67,13 @@
       guard let button = document.querySelector(".sidebar-menu-btn") else { return nil }
       self.button = button
 
-      if window.matchMedia("(min-width: 1025px)"),
-        let sidebar = document.querySelector(".sidebar-view")
-      {
-        button.setAttribute(.ariaExpanded, !sidebar.classList.contains("sidebar-collapsed"))
-      }
+      syncDesktopControlState()
+
+      _ = window.addEventListener(
+        "resize",
+        { [self] (_: Event) in
+          self.syncDesktopControlState()
+        }, capture: false, passive: true)
 
       _ = button.addEventListener(.click) { [self] (event: Event) in
         event.preventDefault()
@@ -83,6 +85,41 @@
       {
         document.documentElement.removeAttribute("data-early-action")
         handleToggle()
+      }
+    }
+
+    private func desktopSidebarID(for sidebar: DOM.Element) -> String {
+      let existing = sidebar.getAttribute(.id) ?? ""
+      if !stringIsEmpty(existing) { return existing }
+      sidebar.setAttribute(.id, "page-sidebar")
+      return "page-sidebar"
+    }
+
+    private func syncDesktopControlState() {
+      // `minWidthBreakpointDesktop`, the width SidebarView shows from.
+      // matchMedia takes a StaticString, so the token's value is spelled out.
+      if window.matchMedia("(min-width: 1025px)") {
+        guard let sidebar = document.querySelector(".sidebar-view") else { return }
+        let sidebarID = desktopSidebarID(for: sidebar)
+        let collapsed = sidebar.classList.contains("sidebar-collapsed")
+        button.setAttribute("aria-controls", sidebarID)
+        button.setAttribute(.ariaExpanded, !collapsed)
+        if collapsed {
+          sidebar.setAttribute("inert", "")
+          button.classList.add("sidebar-btn-collapsed")
+        } else {
+          sidebar.removeAttribute("inert")
+          button.classList.remove("sidebar-btn-collapsed")
+        }
+      } else {
+        button.setAttribute("aria-controls", "navbar-slide-menu")
+        let isOpen: Bool
+        if let slideWrapper = document.querySelector(".navbar-slide-wrapper") {
+          isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
+        } else {
+          isOpen = false
+        }
+        button.setAttribute(.ariaExpanded, isOpen)
       }
     }
 
@@ -98,14 +135,18 @@
 
     private func toggleDesktopSidebar() {
       guard let sidebar = document.querySelector(".sidebar-view") else { return }
+      let sidebarID = desktopSidebarID(for: sidebar)
+      button.setAttribute("aria-controls", sidebarID)
       let collapsed = sidebar.classList.contains("sidebar-collapsed")
       if collapsed {
         sidebar.classList.remove("sidebar-collapsed")
+        sidebar.removeAttribute("inert")
         button.classList.remove("sidebar-btn-collapsed")
         button.setAttribute(.ariaExpanded, true)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "false", maxAge: 31_536_000)
       } else {
         sidebar.classList.add("sidebar-collapsed")
+        sidebar.setAttribute("inert", "")
         button.classList.add("sidebar-btn-collapsed")
         button.setAttribute(.ariaExpanded, false)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "true", maxAge: 31_536_000)
@@ -116,6 +157,7 @@
       guard let slideWrapper = document.querySelector(".navbar-slide-wrapper") else { return }
       let isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
       let slideMenu = document.querySelector("#navbar-slide-menu")
+      button.setAttribute("aria-controls", "navbar-slide-menu")
       if !isOpen {
         document.dispatchEvent(CustomEvent(type: "slide-menu-opened", detail: "{}"))
         slideMenu?.removeAttribute("inert")

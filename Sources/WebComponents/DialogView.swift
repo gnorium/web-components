@@ -540,6 +540,10 @@
     let dialog: DOM.Element
     /// What opened it, which has the focus again when it closes.
     private var opener: DOM.Element?
+    /// Stable reactors host id of `opener` (when opened from a reaction
+    /// count button), used to resolve a replacement opener if the original
+    /// chip was swapped while the dialog was open.
+    private var openerHostID: String = ""
     /// Whether the press a click ends began on the backdrop: a drag from
     /// inside the dialog that ends outside it (an image panned) closes
     /// nothing.
@@ -578,12 +582,46 @@
       }
 
       // However it closes (Escape, its close button, the backdrop, the page),
-      // what opened it has the focus again.
+      // what opened it has the focus again. If the original opener was
+      // detached (e.g. a reaction chip swapped or removed while the reactors
+      // dialog was open), resolve the current matching host button or fall
+      // back to the enclosing reaction picker trigger.
       _ = dialog.addEventListener(.close) { [self] _ in
         self.pressedOnBackdrop = false
-        guard let opener = self.opener else { return }
+        let opener = self.opener
+        let hostID = self.openerHostID
         self.opener = nil
-        opener.focus(DOM.FocusOptions(preventScroll: true))
+        self.openerHostID = ""
+        guard opener != nil || !stringIsEmpty(hostID) else { return }
+        if let opener, opener.isConnected {
+          opener.focus(DOM.FocusOptions(preventScroll: true))
+          return
+        }
+        let reactionsView = self.dialog.closest(".reactions-view")
+        if !stringIsEmpty(hostID) {
+          let selector = stringJoin(
+            ["[data-reactors-host=\"", cssEscapeString(hostID), "\"]"],
+            separator: "")
+          if let replacement = (reactionsView?.querySelector(selector) ?? document.querySelector(selector)),
+            replacement.isConnected
+          {
+            replacement.focus(DOM.FocusOptions(preventScroll: true))
+            return
+          }
+        }
+        if let reactionsView {
+          if let trigger = reactionsView.querySelector(".reaction-picker-trigger:not([disabled])"),
+            trigger.isConnected
+          {
+            trigger.focus(DOM.FocusOptions(preventScroll: true))
+            return
+          }
+          if let fallback = reactionsView.querySelector(
+            ".reactions-count-button:not([disabled]), .reactions-actions-trigger:not([disabled]), .reactions-when[tabindex]"
+          ), fallback.isConnected {
+            fallback.focus(DOM.FocusOptions(preventScroll: true))
+          }
+        }
       }
 
       if let primaryButton = dialog.querySelector(".dialog-primary-button") {
@@ -611,6 +649,7 @@
     func open(opener: DOM.Element?) {
       guard !dialog.hasAttribute("open"), let modal = dialog as? HTML.HTMLDialogElement else { return }
       self.opener = opener
+      self.openerHostID = opener?.getAttribute("data-reactors-host") ?? ""
       modal.showModal()
       if let actions = dialog.querySelector(".dialog-footer-actions[data-wrap-stacked]") {
         WrapToStackHydration.remeasure(actions)

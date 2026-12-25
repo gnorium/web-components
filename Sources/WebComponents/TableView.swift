@@ -9,6 +9,51 @@ import EmbeddedSwiftUtilities
 import HTMLBuilder
 import WebTypes
 
+/// Keyboard actions supported by a `.table-resizer` vertical separator.
+public enum TableResizerKeyboardAction: Equatable, Sendable {
+  case adjustWidth(delta: Double)
+  case autoFit
+}
+
+/// Pure keyboard-resizing and width-clamping helpers for `TableView` column
+/// resizers (shared between SSR tests and Embedded Swift WASM hydration).
+public enum TableResizerLogic {
+  public static let defaultMinimumWidth: Double = 50.0
+  public static let maximumWidth: Double = 2000.0
+  public static let step: Double = 16.0
+  public static let largeStep: Double = 48.0
+
+  /// Maps a `keydown` event on `.table-resizer` to a column resize action.
+  /// RTL mirrors `ArrowLeft` / `ArrowRight` so moving toward the inline-end
+  /// edge always widens the column.
+  public static func action(
+    key: String,
+    shiftKey: Bool,
+    ctrlKey: Bool = false,
+    metaKey: Bool = false,
+    altKey: Bool = false,
+    isRTL: Bool
+  ) -> TableResizerKeyboardAction? {
+    if ctrlKey || metaKey || altKey { return nil }
+    if stringEquals(key, "ArrowLeft") || stringEquals(key, "ArrowRight") {
+      let amount = shiftKey ? largeStep : step
+      let widens = isRTL ? stringEquals(key, "ArrowLeft") : stringEquals(key, "ArrowRight")
+      return .adjustWidth(delta: widens ? amount : -amount)
+    }
+    if stringEquals(key, "Enter") || stringEquals(key, " ") || stringEquals(key, "Home") {
+      return .autoFit
+    }
+    return nil
+  }
+
+  /// Clamps a proposed column width between the column's minimum floor (never
+  /// below `defaultMinimumWidth`) and `maximumWidth`.
+  public static func clampedWidth(_ proposed: Double, minWidth: Double) -> Double {
+    let floor = max(defaultMinimumWidth, minWidth)
+    return min(max(proposed, floor), maximumWidth)
+  }
+}
+
 /// A structural component used to arrange data in rows and columns.
 public struct TableView: HTMLContent {
   public let captionContent: String
@@ -523,6 +568,7 @@ public struct TableView: HTMLContent {
               if selectionMode != nil {
                 col()
                   .class("table-col-selection")
+                  .data("table-column-id", "selection")
                   .setAttribute("width", "44")
               }
               for column in columns {
@@ -568,9 +614,15 @@ public struct TableView: HTMLContent {
                         .class("table-selection-container")
                       }
 
-                      // Industry standard column resizer handle
+                      // Column resizer separator handle
                       div { "" }
                         .class("table-resizer")
+                        .role(.separator)
+                        .addingAttribute("aria-orientation", "vertical")
+                        .tabindex(0)
+                        .ariaLabel("Resize selection column")
+                        .ariaValueMin(50)
+                        .ariaValueNow(44)
                     }
                 .scope(.col)
                     .data("table-column-id", "selection")
@@ -587,6 +639,19 @@ public struct TableView: HTMLContent {
                       }
                       return "none"
                     }()
+                    let resizerLabel = stringIsEmpty(column.label)
+                      ? (stringIsEmpty(column.id) ? "Resize column" : "Resize \(column.id) column")
+                      : "Resize \(column.label) column"
+                    var resizerNode = div { "" }
+                      .class("table-resizer")
+                      .role(.separator)
+                      .addingAttribute("aria-orientation", "vertical")
+                      .tabindex(0)
+                      .ariaLabel(resizerLabel)
+                      .ariaValueMin(50)
+                    if let initialWidth = column.fittedHeaderWidth {
+                      resizerNode = resizerNode.ariaValueNow(initialWidth)
+                    }
                     var thNode = th {
                       if column.sortable {
                         button {
@@ -631,9 +696,8 @@ public struct TableView: HTMLContent {
                           .class("table-header-label")
                       }
 
-                      // Industry standard column resizer handle
-                      div { "" }
-                        .class("table-resizer")
+                      // Column resizer separator handle
+                      resizerNode
                     }
                     .scope(.col)
                     .data("table-column-id", column.id)
@@ -1266,6 +1330,7 @@ public struct TableView: HTMLContent {
         paddingInlineEnd(0)
         boxSizing(.contentBox).important()
         cursor(.colResize)
+        touchAction(.none)
         zIndex(10)
         userSelect(.none)
         backgroundColor(borderColorBase)
@@ -1275,7 +1340,18 @@ public struct TableView: HTMLContent {
           backgroundColor(borderColorInteractiveHover)
           opacity(1)
         }
-        selector("&.resizing") {
+        pseudoClass(.focus) {
+          outline(.none)
+        }
+        pseudoClass(.focusVisible) {
+          width(px(2))
+          backgroundColor(borderColorBlueFocus).important()
+          outline(borderWidthThick, .solid, borderColorBlueFocus)
+          outlineOffset(px(-2))
+          borderRadius(borderRadiusBase)
+          opacity(1).important()
+        }
+        selector("&.resizing", "&[data-resizing='true']") {
           backgroundColor(borderColorInteractiveActive).important()
           opacity(1).important()
         }
@@ -1358,6 +1434,13 @@ public struct TableView: HTMLContent {
       }
       descendant(".table-column-header:nth-last-child(2) .table-resizer:hover") {
         backgroundColor(borderColorInteractiveHover)
+      }
+      selector(
+        "& .table-column-header:nth-last-child(2) .table-resizer:focus-visible",
+        "& .table-column-header:nth-last-child(2) .table-resizer[data-resizing='true']",
+        "& .table-column-header:nth-last-child(2) .table-resizer.resizing"
+      ) {
+        backgroundColor(borderColorBlueFocus)
       }
       descendant(".table-th-spacer") {
         width(px(16))
@@ -1539,8 +1622,12 @@ public struct TableView: HTMLContent {
     private var currentPage: Int = 1
     private var selectionMode: String = ""
     private var activeResizer: DOM.Element?
+    private var activeColumnID: String = ""
+    private var activeIsPointerDrag: Bool = false
+    private var activePointerID: Int = -1
     private var startX: Double = 0
     private var startWidth: Double = 0
+    private var startSpacerWidth: Double = 0
 
     /// The column a header cell heads, by the id its column was declared
     /// with: the cells carry no element ids, so two tables on a page never
@@ -1551,6 +1638,7 @@ public struct TableView: HTMLContent {
     private var targetTh: DOM.Element?
     private var moveListenerID: Int32 = -1
     private var upListenerID: Int32 = -1
+    private var cancelListenerID: Int32 = -1
     private var blurListenerID: Int32 = -1
     private struct WidthPair {
       let key: String
@@ -1558,7 +1646,7 @@ public struct TableView: HTMLContent {
     }
 
     private var startWidths: [WidthPair] = []
-    private var dragFloor: Double = 150.0
+    private var dragFloor: Double = TableResizerLogic.defaultMinimumWidth
     private var hasDragged: Bool = false
 
     private func getStartWidth(for key: String) -> Double? {
@@ -1581,6 +1669,10 @@ public struct TableView: HTMLContent {
     }
 
     private func setColumnWidth(for header: DOM.Element, width: Double) {
+      let rounded = intToString(Int(ceil(width)))
+      if let resizer = header.querySelector(".table-resizer") {
+        _ = resizer.setAttribute("aria-valuenow", rounded)
+      }
       guard let columnID = header.getAttribute(data("table-column-id")) else { return }
       var column: DOM.Element?
       for candidate in tableTable.querySelectorAll("col[data-table-column-id]") {
@@ -1589,13 +1681,109 @@ public struct TableView: HTMLContent {
           break
         }
       }
+      if column == nil && stringEquals(columnID, "selection") {
+        column = tableTable.querySelector("col.table-col-selection")
+      }
       guard let column else { return }
-      column.setAttribute("width", intToString(Int(ceil(width))))
+      column.setAttribute("width", rounded)
     }
 
     private func setTableWidth(_ width: Double) {
       tableTable.setAttribute("width", intToString(Int(ceil(width))))
       EdgeFadeViewHydration.scheduleRefresh()
+    }
+
+    private func ownedResizer(for event: Event) -> DOM.Element? {
+      guard let resizer = event.target?.closest(".table-resizer") else { return nil }
+      guard resizer.closest(".table-view")?.id == self.table.id else { return nil }
+      return resizer
+    }
+
+    private func findHeader(columnID: String) -> DOM.Element? {
+      guard !stringIsEmpty(columnID) else { return nil }
+      for header in table.querySelectorAll("thead th") {
+        if stringEquals(columnKey(header), columnID) {
+          return header
+        }
+      }
+      return nil
+    }
+
+    private func columnMinimumWidth(for th: DOM.Element) -> Double {
+      var floor = TableResizerLogic.defaultMinimumWidth
+      let headerWidth = ceil(measureCellContent(th))
+      if headerWidth > floor { floor = headerWidth }
+      let cssMinWidth = window.getComputedStyle(th).getPropertyValue("min-width")
+      if stringEndsWith(cssMinWidth, "px"),
+        let parsed = parseDouble(stringRemoveSuffix(cssMinWidth, "px")),
+        ceil(parsed) > floor
+      {
+        floor = ceil(parsed)
+      }
+      return floor
+    }
+
+    private func syncMissingResizerAria() {
+      let headers = Array(self.table.querySelectorAll("thead th"))
+        .filter { !$0.classList.contains("table-th-spacer") }
+      var missing: [(resizer: DOM.Element, header: DOM.Element)] = []
+      for header in headers {
+        if let resizer = header.querySelector(".table-resizer"), !resizer.hasAttribute("aria-valuenow") {
+          missing.append((resizer: resizer, header: header))
+        }
+      }
+      guard !missing.isEmpty else { return }
+      var widths: [Double] = []
+      widths.reserveCapacity(missing.count)
+      for entry in missing {
+        widths.append(Double(entry.header.getBoundingClientRect()?.width ?? 0))
+      }
+      for (index, entry) in missing.enumerated() where widths[index] > 0 {
+        _ = entry.resizer.setAttribute("aria-valuenow", intToString(Int(ceil(widths[index]))))
+      }
+    }
+
+    private func applyResizedWidths(
+      activeHeader: DOM.Element,
+      newWidth: Double,
+      minWidth: Double?,
+      useStartWidths: Bool
+    ) {
+      let headers = Array(self.table.querySelectorAll("thead th")).filter {
+        !$0.classList.contains("table-th-spacer")
+      }
+      let activeID = columnKey(activeHeader)
+      var resolvedWidths: [Double] = []
+      resolvedWidths.reserveCapacity(headers.count)
+      for header in headers {
+        let headerID = columnKey(header)
+        if !stringIsEmpty(headerID) && stringEquals(headerID, activeID) {
+          resolvedWidths.append(newWidth)
+        } else if useStartWidths, let saved = getStartWidth(for: headerID) {
+          resolvedWidths.append(saved)
+        } else {
+          resolvedWidths.append(Double(header.getBoundingClientRect()?.width ?? 100.0))
+        }
+      }
+      let spacerWidth: Double
+      if useStartWidths {
+        spacerWidth = startSpacerWidth
+      } else {
+        spacerWidth = Double(
+          tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
+        )
+      }
+      tableTable.setAttribute(data("manually-resized"), "true")
+      var total: Double = 0
+      for (index, header) in headers.enumerated() {
+        let w = resolvedWidths[index]
+        setColumnWidth(for: header, width: w)
+        total += ceil(w)
+      }
+      if let minWidth, let resizer = activeHeader.querySelector(".table-resizer") {
+        _ = resizer.setAttribute("aria-valuemin", intToString(Int(ceil(minWidth))))
+      }
+      setTableWidth(total + ceil(spacerWidth))
     }
 
     /// Whether the column `header` heads is as wide as its heading: its
@@ -1769,6 +1957,13 @@ public struct TableView: HTMLContent {
         fittedWidths.append(fittedWidth)
         total += ceil(fittedWidth)
       }
+      // Populate initial `aria-valuenow` on flex columns whose width was not
+      // known at SSR time without triggering an extra layout pass.
+      for (index, header) in headers.enumerated() where currentWidths[index] > 0 {
+        if let resizer = header.querySelector(".table-resizer"), !resizer.hasAttribute("aria-valuenow") {
+          _ = resizer.setAttribute("aria-valuenow", intToString(Int(ceil(currentWidths[index]))))
+        }
+      }
       // Leave fluid tables untouched when every header already fits; freezing
       // fractional widths with `ceil()` plus the 16px trailing spacer overflows
       // the scroll container by ~1–2px and forces horizontal/vertical bars.
@@ -1846,15 +2041,29 @@ public struct TableView: HTMLContent {
     }
 
     private func bindEvents() {
-      // Column resizing
-      let resizers = table.querySelectorAll(".table-resizer")
-      for resizer in resizers {
-        _ = resizer.addEventListener(.mousedown) { [self] event in
-          self.initResize(event, resizer: resizer)
+      // Column resizing delegated on the stable table root so morphed or newly
+      // inserted `.table-resizer` nodes stay interactive without rebinding.
+      _ = table.addEventListener(.pointerdown) { [self] event in
+        guard event.button == 0 else { return }
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.initResize(event, resizer: resizer, isPointer: true)
+      }
+      _ = table.addEventListener(.mousedown) { [self] event in
+        guard event.button == 0 else { return }
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        if self.activeResizer != nil {
+          event.preventDefault()
+          return
         }
-        _ = resizer.addEventListener(.dblclick) { [self] event in
-          self.snapResize(event, resizer: resizer)
-        }
+        self.initResize(event, resizer: resizer, isPointer: false)
+      }
+      _ = table.addEventListener(.dblclick) { [self] event in
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.snapResize(event, resizer: resizer)
+      }
+      _ = table.addEventListener(.keydown) { [self] event in
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.handleResizerKeydown(event, resizer: resizer)
       }
       // Select all checkbox (only for multiple selection mode)
       if stringEquals(selectionMode, "multiple") {
@@ -1946,6 +2155,10 @@ public struct TableView: HTMLContent {
     /// Binds newly inserted body rows (e.g. after a live-region SSE morph),
     /// refreshes cell edge-fades, and reapplies zebra striping idempotently.
     func refreshRows() {
+      if let currentTable = table.querySelector(".table-table") {
+        self.tableTable = currentTable
+      }
+      syncMissingResizerAria()
       rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
       for input in rowInputs {
         guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
@@ -2017,19 +2230,28 @@ public struct TableView: HTMLContent {
       TableInstance.updateZebraStriping(for: table)
     }
 
-    private func initResize(_ event: Event, resizer: DOM.Element) {
-      let mouseEvent = MouseEvent(event)
+    private func initResize(_ event: Event, resizer: DOM.Element, isPointer: Bool) {
+      if activeResizer != nil {
+        stopResize(event)
+      }
+      guard let th = resizer.closest("th") ?? resizer.parentElement else { return }
       activeResizer = resizer
-      targetTh = resizer.parentElement
-      startX = mouseEvent.clientX
+      targetTh = th
+      activeColumnID = columnKey(th)
+      activeIsPointerDrag = isPointer
+      activePointerID = isPointer ? event.pointerId : -1
+      startX = event.clientX
       hasDragged = false
-      let currentRect = targetTh?.getBoundingClientRect()
+      let currentRect = th.getBoundingClientRect()
       startWidth = Double(currentRect?.width ?? 0)
-      
-      targetTh?.setAttribute(data("original-width"), "\(Int(startWidth))")
-      
+      startSpacerWidth = Double(
+        tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
+      )
+
+      th.setAttribute(data("original-width"), intToString(Int(startWidth)))
+
       // Snapshot the starting width of EVERY header in the table to avoid reading
-      // getBoundingClientRect() during mouse moves, preventing layout thrashing and width trading.
+      // getBoundingClientRect() during pointer moves, preventing layout thrashing and width trading.
       startWidths.removeAll()
       let headers = Array(self.table.querySelectorAll("thead th"))
       for header in headers {
@@ -2038,94 +2260,112 @@ public struct TableView: HTMLContent {
           setStartWidth(for: id, value: Double(header.getBoundingClientRect()?.width ?? 0))
         }
       }
-      
-      // Calculate dynamic floor limit for this manual resize
-      let parentTr = targetTh?.parentElement
-      let headerCells = parentTr?.querySelectorAll("th") ?? Array<DOM.Element>()
-      let colIndex = headerCells.firstIndex(where: { stringEquals(columnKey($0), targetTh.map { columnKey($0) } ?? "") }) ?? -1
-      
-      if colIndex >= 0 {
-        var maxWidth: Double = 0
-        if let th = targetTh {
-          maxWidth = max(maxWidth, measureCellContent(th))
-        }
-        // A column that fits its heading is never widened by its values.
-        let bodyRows = targetTh.map { fitsHeader($0) } ?? false
-          ? [] : table.querySelectorAll(".table-tbody tr:not(.table-group-header)")
-        for row in bodyRows {
-          if row.querySelector("[colspan]") != nil { continue }
-          if let rect = row.getBoundingClientRect(), rect.height > 0 {
-            let rowCells = row.querySelectorAll(":scope > td, :scope > th")
-            if colIndex < rowCells.count {
-              let cell = rowCells[colIndex]
-              maxWidth = max(maxWidth, measureCellContent(cell))
-            }
-          }
-        }
-        dragFloor = maxWidth >= 150.0 ? 150.0 : maxWidth
-      } else {
-        dragFloor = 50.0
+
+      dragFloor = columnMinimumWidth(for: th)
+      _ = resizer.setAttribute("aria-valuemin", intToString(Int(ceil(dragFloor))))
+      if startWidth > 0 {
+        _ = resizer.setAttribute("aria-valuenow", intToString(Int(ceil(startWidth))))
       }
-      
+
       resizer.classList.add("resizing")
+      _ = resizer.setAttribute(data("resizing"), "true")
       document.body.setAttribute(data("table-resizing"), true)
+      if isPointer && activePointerID >= 0 {
+        resizer.setPointerCapture(activePointerID)
+      }
 
       clearResizeListeners()
-      moveListenerID = window.addEventListener(.mousemove, onResize)
-      upListenerID = window.addEventListener(.mouseup, stopResize)
-      blurListenerID = window.addEventListener("blur", stopResize)
-      
+      if isPointer {
+        moveListenerID = window.addEventListener(.pointermove) { [self] e in self.onPointerResize(e) }
+        upListenerID = window.addEventListener(.pointerup) { [self] e in self.stopPointerResize(e) }
+        cancelListenerID = window.addEventListener(.pointercancel) { [self] e in self.stopPointerResize(e) }
+      } else {
+        moveListenerID = window.addEventListener(.mousemove) { [self] e in self.onResize(e) }
+        upListenerID = window.addEventListener(.mouseup) { [self] e in self.stopResize(e) }
+      }
+      blurListenerID = window.addEventListener(.blur) { [self] e in self.stopResize(e) }
+
       // Prevent text selection during drag
-      mouseEvent.preventDefault()
+      event.preventDefault()
+    }
+
+    private func onPointerResize(_ event: Event) {
+      if activePointerID >= 0 && event.pointerId >= 0 && event.pointerId != activePointerID { return }
+      onResize(event)
+    }
+
+    private func stopPointerResize(_ event: Event) {
+      if activePointerID >= 0 && event.pointerId >= 0 && event.pointerId != activePointerID { return }
+      stopResize(event)
     }
 
     private func onResize(_ event: Event) {
-      guard let th = targetTh else { return }
-      let mouseEvent = MouseEvent(event)
-      let isRTL = stringEquals(window.getComputedStyle(th).getPropertyValue("direction"), "rtl")
-      let delta = isRTL ? (startX - mouseEvent.clientX) : (mouseEvent.clientX - startX)
-      hasDragged = true
-      let newWidth = max(dragFloor, startWidth + delta)
-      tableTable.setAttribute(data("manually-resized"), "true")
-      
-      setColumnWidth(for: th, width: newWidth)
-      
-      // Update tableTable width to sum of all columns, pinning each column explicitly
-      // to prevent table-layout: fixed from redistributing widths during resize.
-      let headers = Array(self.table.querySelectorAll("thead th")).filter { !$0.classList.contains("table-th-spacer") }
-      var total: Double = 0
-      let activeId = columnKey(th)
-      for header in headers {
-        let headerId = columnKey(header)
-        var w: Double = 0
-        if !stringIsEmpty(headerId) && stringEquals(headerId, activeId) {
-          w = newWidth
-          setColumnWidth(for: header, width: w)
-          total += w
-        } else {
-          w = getStartWidth(for: headerId) ?? Double(header.getBoundingClientRect()?.width ?? 100)
-          setColumnWidth(for: header, width: w)
-          total += w
+      var resolvedTh: DOM.Element?
+      if let existing = targetTh, existing.isConnected {
+        resolvedTh = existing
+      } else if let refound = findHeader(columnID: activeColumnID) {
+        targetTh = refound
+        if let resizer = refound.querySelector(".table-resizer") {
+          activeResizer = resizer
+          resizer.classList.add("resizing")
+          _ = resizer.setAttribute(data("resizing"), "true")
         }
+        resolvedTh = refound
       }
+      guard let th = resolvedTh else { return }
+      let isRTL = stringEquals(window.getComputedStyle(th).getPropertyValue("direction"), "rtl")
+      let delta = isRTL ? (startX - event.clientX) : (event.clientX - startX)
+      hasDragged = true
+      let newWidth = TableResizerLogic.clampedWidth(startWidth + delta, minWidth: dragFloor)
+      applyResizedWidths(activeHeader: th, newWidth: newWidth, minWidth: dragFloor, useStartWidths: true)
+    }
 
-      setTableWidth(total)
+    private func handleResizerKeydown(_ event: Event, resizer: DOM.Element) {
+      guard let th = resizer.closest("th") ?? resizer.parentElement else { return }
+      let isRTL = stringEquals(window.getComputedStyle(th).getPropertyValue("direction"), "rtl")
+      guard let action = TableResizerLogic.action(
+        key: event.key,
+        shiftKey: event.shiftKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        isRTL: isRTL
+      ) else { return }
+      event.preventDefault()
+      event.stopPropagation()
+      switch action {
+      case .adjustWidth(let delta):
+        let currentWidth = Double(th.getBoundingClientRect()?.width ?? 0)
+        let minWidth = columnMinimumWidth(for: th)
+        let baseWidth: Double
+        if currentWidth > 0 {
+          baseWidth = currentWidth
+        } else if let attr = resizer.getAttribute("aria-valuenow"), let parsed = parseDouble(attr) {
+          baseWidth = parsed
+        } else {
+          baseWidth = minWidth
+        }
+        let newWidth = TableResizerLogic.clampedWidth(baseWidth + delta, minWidth: minWidth)
+        applyResizedWidths(activeHeader: th, newWidth: newWidth, minWidth: minWidth, useStartWidths: false)
+      case .autoFit:
+        snapResize(event, resizer: resizer)
+      }
     }
 
     private func snapResize(_ event: Event, resizer: DOM.Element) {
-      guard let th = resizer.parentElement else { return }
+      guard let th = resizer.closest("th") ?? resizer.parentElement else { return }
       guard let parentTr = th.parentElement else { return }
-      
+
       // Determine column index of this header cell
       let headerCells = parentTr.querySelectorAll("th")
       let colIndex = headerCells.firstIndex(where: { stringEquals(columnKey($0), columnKey(th)) }) ?? -1
       guard colIndex >= 0 else { return }
-      
+
       var maxWidth: Double = 0
-      
+
       // Measure the header cell's content
       maxWidth = max(maxWidth, measureCellContent(th))
-      
+
       // Measure body cells at the same column index (only for currently visible rows to prevent hidden content from skewing widths)
       // A column that fits its heading snaps to its heading alone.
       let bodyRows = fitsHeader(th) ? [] : table.querySelectorAll(".table-tbody tr")
@@ -2139,52 +2379,55 @@ public struct TableView: HTMLContent {
           }
         }
       }
-      
+
       // Snap to the measured content width, rounded up to avoid fractional
-      // subpixel truncation in Safari. The colgroup owns the resulting width.
-      let clampedWidth = min(max(ceil(maxWidth), 40.0), 2000.0)
-      tableTable.setAttribute(data("manually-resized"), "true")
-
-      let headers = Array(self.table.querySelectorAll("thead th")).filter { !$0.classList.contains("table-th-spacer") }
-
-      var total: Double = 0
-      let activeId = columnKey(th)
-      for header in headers {
-        let headerId = columnKey(header)
-        if !stringIsEmpty(headerId) && stringEquals(headerId, activeId) {
-          setColumnWidth(for: header, width: clampedWidth)
-          total += clampedWidth
-        } else {
-          let w = getStartWidth(for: headerId) ?? Double(header.getBoundingClientRect()?.width ?? 150.0)
-          setColumnWidth(for: header, width: w)
-          total += w
-        }
-      }
-
-      setTableWidth(total)
+      // subpixel truncation. The colgroup owns the resulting width.
+      let minWidth = columnMinimumWidth(for: th)
+      let clampedWidth = TableResizerLogic.clampedWidth(ceil(maxWidth), minWidth: minWidth)
+      applyResizedWidths(activeHeader: th, newWidth: clampedWidth, minWidth: minWidth, useStartWidths: false)
     }
 
     private func clearResizeListeners() {
       if moveListenerID >= 0 {
-        window.removeEventListener(.mousemove, moveListenerID)
+        window.removeEventListener(activeIsPointerDrag ? .pointermove : .mousemove, moveListenerID)
         moveListenerID = -1
       }
       if upListenerID >= 0 {
-        window.removeEventListener(.mouseup, upListenerID)
+        window.removeEventListener(activeIsPointerDrag ? .pointerup : .mouseup, upListenerID)
         upListenerID = -1
       }
+      if cancelListenerID >= 0 {
+        window.removeEventListener(.pointercancel, cancelListenerID)
+        cancelListenerID = -1
+      }
       if blurListenerID >= 0 {
-        window.removeEventListener("blur", blurListenerID)
+        window.removeEventListener(.blur, blurListenerID)
         blurListenerID = -1
       }
     }
 
     private func stopResize(_ event: Event) {
-      activeResizer?.classList.remove("resizing")
+      if let resizer = activeResizer {
+        if activeIsPointerDrag && activePointerID >= 0 {
+          resizer.releasePointerCapture(activePointerID)
+        }
+        resizer.classList.remove("resizing")
+        resizer.removeAttribute(data("resizing"))
+      }
+      if let header = findHeader(columnID: activeColumnID),
+        let liveResizer = header.querySelector(".table-resizer")
+      {
+        liveResizer.classList.remove("resizing")
+        liveResizer.removeAttribute(data("resizing"))
+      }
       document.body.setAttribute(data("table-resizing"), false)
       clearResizeListeners()
       activeResizer = nil
       targetTh = nil
+      activeColumnID = ""
+      activePointerID = -1
+      activeIsPointerDrag = false
+      startWidths.removeAll()
     }
 
     private func toggleGroup(_ header: DOM.Element) {

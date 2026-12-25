@@ -39,14 +39,14 @@ import WebTypes
 // folds on a click off its link, or anywhere off it. Focused (by a click),
 // Enter or Space opens and folds it; Enter on its link follows the link.
 //
-// No box is made a tab stop, on any device (user, 2026-10-08): a table of
-// them would be dozens of stops, and dozens of buttons to a screen reader.
-// Where a browser would make a scrollable box focusable on its own (Chrome),
-// it is given `tabindex="-1"`, so Tab passes it by while a click still
-// focuses it, the arrow keys scroll it, and Enter or Space opens it. Nor is
-// it given a role: its open state is `data-edge-fade-expanded`, not
-// `aria-expanded`, which ARIA allows on no generic element. Opening is for
-// the eye alone: a clipped line is read whole by a screen reader already.
+// Link-bearing or control-enclosed boxes stay out of the tab order (`tabindex="-1"`,
+// no button role): Tab reaches the link or control directly without creating a
+// duplicate tab stop, and `:focus-visible` shows the whole value while focused.
+// Plain-text overflowing expandable boxes have no focusable descendant, so they
+// receive `tabindex="0"`, `role="button"`, synchronized `aria-expanded`, and
+// `data-edge-fade-kbd="true"` so keyboard users can reach and toggle them via
+// Tab + Enter/Space; once overflow disappears, all keyboard-disclosure attributes
+// and the tab stop are removed cleanly.
 //
 // An editable one-line input (`edgeFadeView(control:input:)`) keeps its own native
 // scroll and caret; it is marked as any box is, from its own scroll, and
@@ -97,6 +97,14 @@ public func edgeFadeView(_ selectors: String...) -> [CSSOM.CSSRule] {
   }
   selector(edgeFadeViewSelectors(selectors, "[data-edge-fade-expanded]")) {
     cursor(.pointer)
+  }
+  selector(edgeFadeViewSelectors(selectors, "[data-edge-fade-view='expand'][data-edge-fade-kbd='true']:focus")) {
+    outline(.none)
+  }
+  selector(edgeFadeViewSelectors(selectors, "[data-edge-fade-view='expand'][data-edge-fade-kbd='true']:focus-visible")) {
+    outline(borderWidthThick, .solid, borderColorBlueFocus)
+    outlineOffset(borderWidthBase)
+    borderRadius(borderRadiusBase)
   }
   // Wrapped where it must, anywhere at all: an ID or a URL has no spaces. A
   // box that lays its value out as a row wraps the row as well. Shown whole
@@ -196,6 +204,66 @@ private func edgeFadeViewSelectors(_ selectors: [String], _ suffix: String) -> S
 /// so the marks the scroll sets move the fades under one mask.
 private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
   "linear-gradient(\(toward.rawValue), transparent, black var(--edge-fade-start), black calc(100% - var(--edge-fade-end)), transparent)"
+}
+
+/// Pure state-transition plan for keyboard disclosure attributes on an
+/// edge-fade box (shared between unit tests and Embedded Swift WASM hydration).
+public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
+  public enum TabindexAction: Equatable, Sendable {
+    case keep
+    case setZero
+    case setNegativeOne
+    case remove
+  }
+
+  public enum ExpandedState: Equatable, Sendable {
+    case none
+    case collapsed
+    case expanded
+  }
+
+  public let isPlainExpandable: Bool
+  public let tabindex: TabindexAction
+  public let roleIsButton: Bool
+  public let ariaExpanded: ExpandedState
+  public let kbdMarked: Bool
+
+  public static func resolve(
+    isExpandable: Bool,
+    overflowing: Bool,
+    expanded: Bool,
+    hasInteractiveControl: Bool,
+    wasKbdMarked: Bool,
+    hadTabindex: Bool
+  ) -> EdgeFadeDisclosurePlan {
+    let activeExpandable = isExpandable && (overflowing || expanded)
+    let isPlainExpandable = activeExpandable && !hasInteractiveControl
+    if isPlainExpandable {
+      return EdgeFadeDisclosurePlan(
+        isPlainExpandable: true,
+        tabindex: .setZero,
+        roleIsButton: true,
+        ariaExpanded: expanded ? .expanded : .collapsed,
+        kbdMarked: true
+      )
+    }
+    if wasKbdMarked {
+      return EdgeFadeDisclosurePlan(
+        isPlainExpandable: false,
+        tabindex: overflowing ? .setNegativeOne : .remove,
+        roleIsButton: false,
+        ariaExpanded: .none,
+        kbdMarked: false
+      )
+    }
+    return EdgeFadeDisclosurePlan(
+      isPlainExpandable: false,
+      tabindex: overflowing && !hadTabindex ? .setNegativeOne : .keep,
+      roleIsButton: false,
+      ariaExpanded: .none,
+      kbdMarked: false
+    )
+  }
 }
 
 #if CLIENT
@@ -417,10 +485,54 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
       } else if box.hasAttribute(data("edge-fade-expanded")) {
         box.removeAttribute(data("edge-fade-expanded"))
       }
-      // No tab stop: Chrome would make a scrollable box one. A click still
-      // focuses it, for the arrow keys, and Enter or Space.
-      if overflowing && !box.hasAttribute("tabindex") {
-        _ = box.setAttribute("tabindex", "-1")
+      let expandedNow = isExpanded(box)
+      let hasControl = box.querySelector(controls) != nil || box.closest(controls) != nil
+      let wasKbd = box.hasAttribute(data("edge-fade-kbd"))
+      let hadTabindex = box.hasAttribute("tabindex")
+      let plan = EdgeFadeDisclosurePlan.resolve(
+        isExpandable: isExpandable(box),
+        overflowing: overflowing,
+        expanded: expandedNow,
+        hasInteractiveControl: hasControl,
+        wasKbdMarked: wasKbd,
+        hadTabindex: hadTabindex
+      )
+      if plan.isPlainExpandable {
+        if !stringEquals(box.getAttribute("tabindex") ?? "", "0") {
+          _ = box.setAttribute("tabindex", "0")
+        }
+        if !stringEquals(box.getAttribute("role") ?? "", "button") {
+          _ = box.setAttribute("role", "button")
+        }
+        let expandedValue = expandedNow ? "true" : "false"
+        if !stringEquals(box.getAttribute("aria-expanded") ?? "", expandedValue) {
+          _ = box.setAttribute("aria-expanded", expandedValue)
+        }
+        if !stringEquals(box.getAttribute(data("edge-fade-kbd")) ?? "", "true") {
+          _ = box.setAttribute(data("edge-fade-kbd"), "true")
+        }
+      } else {
+        if wasKbd {
+          box.removeAttribute("role")
+          box.removeAttribute("aria-expanded")
+          box.removeAttribute(data("edge-fade-kbd"))
+        }
+        switch plan.tabindex {
+        case .keep:
+          break
+        case .setZero:
+          if !stringEquals(box.getAttribute("tabindex") ?? "", "0") {
+            _ = box.setAttribute("tabindex", "0")
+          }
+        case .setNegativeOne:
+          if !stringEquals(box.getAttribute("tabindex") ?? "", "-1") {
+            _ = box.setAttribute("tabindex", "-1")
+          }
+        case .remove:
+          if hadTabindex {
+            box.removeAttribute("tabindex")
+          }
+        }
       }
     }
 
@@ -466,6 +578,7 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     /// Enter or Space on a focused box opens or folds it; Enter on a link in
     /// it follows the link.
     static func keydown(_ event: Event) {
+      guard !event.metaKey && !event.ctrlKey && !event.altKey else { return }
       guard let target = event.target else { return }
       guard stringEquals(target.getAttribute(data("edge-fade-view")) ?? "", "expand"),
         target.hasAttribute(data("edge-fade-expanded"))
@@ -478,12 +591,22 @@ private func edgeFadeViewGradient(_ toward: CSS.GradientDirection) -> String {
     }
 
     static func setExpanded(_ box: DOM.Element, _ expanded: Bool) {
+      if expanded, let open = expandedBox, open.id != box.id {
+        if open.isConnected {
+          setExpanded(open, false)
+        } else {
+          expandedBox = nil
+        }
+      }
       _ = box.setAttribute(data("edge-fade-expanded"), expanded ? "true" : "false")
+      if box.hasAttribute(data("edge-fade-kbd")) {
+        _ = box.setAttribute("aria-expanded", expanded ? "true" : "false")
+      }
       if expanded {
         expandedBox = box
       } else {
         if let open = expandedBox, open.id == box.id { expandedBox = nil }
-        mark(box, overflowing: box.scrollWidth > box.clientWidth)
+        mark(box, overflowing: box.scrollWidth > box.clientWidth + 1)
         markEdges(box, hiddenEdges(box))
       }
     }
