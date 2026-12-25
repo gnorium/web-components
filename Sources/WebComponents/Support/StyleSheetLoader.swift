@@ -26,17 +26,12 @@
     private nonisolated(unsafe) static var owners: [String] = []
     private nonisolated(unsafe) static var urls: [String] = []
     private nonisolated(unsafe) static var waiting: [String] = []
-    private nonisolated(unsafe) static var manifestJSON: String?
+    private nonisolated(unsafe) static var manifestLoaded = false
     private nonisolated(unsafe) static var isFetching = false
 
     private static func url(ofOwner owner: String) -> String? {
       for (index, known) in owners.enumerated() where stringEquals(known, owner) {
         return urls[index]
-      }
-      if let json = manifestJSON, let found = extractJSONString(json, key: owner) {
-        owners.append(owner)
-        urls.append(found)
-        return found
       }
       return nil
     }
@@ -48,18 +43,21 @@
     /// has met it anywhere already has it cached, and nobody fetches a second
     /// copy under an unversioned name.
     public static func ensure(_ owner: String) {
+      guard !stringIsEmpty(owner) else { return }
       // Single bundled stylesheet already linked in <head>: every component's CSS is loaded.
       guard document.querySelector("link[href*='/style-sheets/all.css']") == nil else { return }
-      let marker = "gnorium-style-sheet-\(owner)"
-      guard document.querySelector("#\(marker)") == nil else { return }
+      let marker = stringJoin(["gnorium-style-sheet-", owner], separator: "")
+      guard document.querySelector(stringJoin(["#", marker], separator: "")) == nil else { return }
       // Already linked by the server render of this page: nothing to do.
-      guard document.querySelector("link[href*='/\(owner).css']") == nil else { return }
+      guard document.querySelector(stringJoin(["link[href*='/", owner, ".css']"], separator: "")) == nil else {
+        return
+      }
       if let url = url(ofOwner: owner) {
         link(owner: owner, url: url, marker: marker)
         return
       }
       // If manifest is already loaded and does not contain this owner, nothing to fetch.
-      if case .some = manifestJSON { return }
+      if manifestLoaded { return }
       if !waiting.contains(where: { stringEquals($0, owner) }) {
         waiting.append(owner)
       }
@@ -73,17 +71,29 @@
         isFetching = false
         let pending = waiting
         waiting = []
-        guard let json else { return }
-        manifestJSON = json
+        guard let json, !stringIsEmpty(json) else { return }
+        let entries = jsonTopLevelFields(json)
+        guard entries.count > 0 else { return }
+        owners = []
+        urls = []
+        owners.reserveCapacity(entries.count)
+        urls.reserveCapacity(entries.count)
+        for (owner, href) in entries {
+          guard !stringIsEmpty(owner), stringStartsWith(href, "/style-sheets/") else { continue }
+          owners.append(owner)
+          urls.append(href)
+        }
+        guard owners.count > 0 else { return }
+        manifestLoaded = true
         for owner in pending {
           guard let url = url(ofOwner: owner) else { continue }
-          link(owner: owner, url: url, marker: "gnorium-style-sheet-\(owner)")
+          link(owner: owner, url: url, marker: stringJoin(["gnorium-style-sheet-", owner], separator: ""))
         }
       }
     }
 
     private static func link(owner: String, url: String, marker: String) {
-      guard document.querySelector("#\(marker)") == nil else { return }
+      guard document.querySelector(stringJoin(["#", marker], separator: "")) == nil else { return }
       let element = document.createElement("link")
       element.setAttribute("id", marker)
       element.setAttribute("rel", "stylesheet")
