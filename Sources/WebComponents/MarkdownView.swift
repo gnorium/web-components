@@ -58,9 +58,6 @@
           color(colorBase)
           margin(0)
         }
-        selector("& h1:not(:first-child)", "& h2:not(:first-child)", "& h3:not(:first-child)") {
-          marginTop(spacing8)
-        }
         selector("& h1") {
           fontSize(fontSizeXXLarge24)
           lineHeight(lineHeightXXLarge34)
@@ -86,12 +83,15 @@
           fontWeight(fontWeightSemiBold)
         }
         selector("& ul", "& ol") {
+          display(.flex)
+          flexDirection(.column)
+          gap(spacing4)
           margin(0)
           paddingInlineStart(spacing24)
           listStylePosition(.outside)
         }
         selector("& li") {
-          margin(spacing4, 0)
+          margin(0)
           maxWidth(perc(100))
           overflowWrap(.breakWord)
         }
@@ -109,7 +109,7 @@
         selector("& hr") {
           border(.none)
           borderTop(borderWidthBase, .solid, borderColorSubtle)
-          margin(spacing8, 0)
+          margin(0)
           width(perc(100))
         }
         selector("& code") {

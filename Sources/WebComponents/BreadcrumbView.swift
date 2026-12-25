@@ -15,11 +15,13 @@
       public let text: String?
       public let label: DOM.Node?
       public let url: String?
+      public let lang: String?
 
-      public init(text: String? = nil, label: DOM.Node? = nil, url: String? = nil) {
+      public init(text: String? = nil, label: DOM.Node? = nil, url: String? = nil, lang: String? = nil) {
         self.text = text
         self.label = label
         self.url = url
+        self.lang = lang
       }
     }
 
@@ -31,6 +33,14 @@
       self.`class` = `class`
     }
 
+    private func textNode(for item: BreadcrumbItem) -> DOM.Node {
+      let isolated = bdi { DOM.Text(item.text ?? "") }.dir("auto")
+      if let lang = item.lang?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+        return isolated.lang(lang).build()
+      }
+      return isolated.build()
+    }
+
     public func build() -> DOM.Node {
       return nav {
         ol {
@@ -39,7 +49,7 @@
             li {
               // Keep every ancestor visible; long labels expand within the trail.
               if isLast {
-                span { item.label ?? DOM.Text(item.text ?? "") }
+                span { item.label ?? textNode(for: item) }
                   .title(item.text ?? "")
                   .class("breadcrumb-current")
                   .ariaCurrent(.page)
@@ -49,13 +59,13 @@
                     span { label }
                       .class("breadcrumb-graphic")
                   } else {
-                    span { DOM.Text(item.text ?? "") }
+                    span { textNode(for: item) }
                       .class("breadcrumb-label")
                       .data("edge-fade-view", "expand")
                   }
                 }
               } else {
-                span { item.label ?? DOM.Text(item.text ?? "") }
+                span { item.label ?? textNode(for: item) }
                   .title(item.text ?? "")
                   .class("breadcrumb-current")
               }

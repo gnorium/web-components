@@ -345,7 +345,7 @@ public struct ComboboxView: HTMLContent {
         display(.flex)
         flexDirection(.column)
         justifyContent(.center)
-        gap(spacing2)
+        gap(spacing4)
         // A row: 8 on every side, at least the large control's 48 (user,
         // 2026-10-21), as the field it hangs from.
         minHeight(ButtonView.ButtonSize.large.minSize)

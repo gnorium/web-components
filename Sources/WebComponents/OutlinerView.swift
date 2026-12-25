@@ -333,7 +333,7 @@ public enum OutlineNumberAdvance {
     /// folds), `aria-pressed` false, described by `describedBy`. A press
     /// with no movement folds the item; a drag, or a long press on a touch
     /// screen, moves it; Space picks it up for the keyboard's moves, Enter
-    /// folds it. Its name says both: "Testament 1.1., fold or move".
+    /// folds it. Its name says both: "Testament 1.1, fold or move".
     ///
     /// An item an open object holds (`OutlinerStepperView.hold` among its
     /// data, user 2026-11-03) is never moved, and its marker says why: a
@@ -1704,14 +1704,14 @@ public enum OutlineNumberAdvance {
       let noun = fold.dataset["outliner-fold-noun"] ?? ""
       let verb = collapsed ? "Expand" : "Collapse"
       if fold.classList.contains("outliner-handle") {
-        // A marker that is its handle too (`Grip`): "Testament 1.1., fold
+        // A marker that is its handle too (`Grip`): "Testament 1.1, fold
         // or move", its state in `aria-expanded`.
         let title = fold.dataset["outliner-fold-title"] ?? noun
         fold.setAttribute(
           "aria-label",
           stringIsEmpty(number)
             ? stringJoin([title, ", fold or move"], separator: "")
-            : stringJoin([title, " ", number, "., fold or move"], separator: ""))
+            : stringJoin([title, " ", number, ", fold or move"], separator: ""))
       } else {
         fold.setAttribute(
           "aria-label",

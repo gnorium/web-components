@@ -83,7 +83,7 @@ final class AccessibilityAndLayoutTests: XCTestCase {
     XCTAssertEqual(attribute("aria-haspopup", in: trigger), "listbox")
     XCTAssertEqual(attribute("aria-expanded", in: trigger), "false")
     XCTAssertEqual(attribute("aria-controls", in: trigger), "lang-options")
-    XCTAssertEqual(attribute("aria-labelledby", in: trigger), "lang-label")
+    XCTAssertEqual(attribute("aria-labelledby", in: trigger), "lang-label lang-value")
 
     let searchInput = try XCTUnwrap(all.first { hasClass("search-input", in: $0) })
     XCTAssertEqual(attribute("role", in: searchInput), "combobox")

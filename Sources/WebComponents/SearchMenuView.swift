@@ -212,6 +212,11 @@ struct SearchMenuQuery {
                 searchIcon: true,
                 class: "search-menu-typeahead"
               )
+              CloseButtonView(
+                ariaLabel: "Close search",
+                size: .large,
+                class: "search-menu-close"
+              )
             }
             .class("search-menu-input-row")
 
@@ -321,10 +326,16 @@ struct SearchMenuQuery {
         descendant(".search-menu-input-row") {
           display(.flex)
           flexDirection(.row)
-          alignItems(.center)
+          alignItems(.flexStart)
+          gap(spacing8)
         }
         descendant(".search-menu-typeahead") {
+          flex(1)
+          minWidth(0)
           width(perc(100))
+        }
+        descendant(".search-menu-close") {
+          flexShrink(0)
         }
         descendant(".search-menu-content") {
           display(.flex)
@@ -347,7 +358,7 @@ struct SearchMenuQuery {
         descendant(".keyboard-hint-group") {
           display(.flex)
           alignItems(.center)
-          gap(spacing6)
+          gap(spacing8)
         }
         descendant(".keyboard-hint-key") {
           display(.inlineFlex)
@@ -601,7 +612,20 @@ struct SearchMenuQuery {
     public init() {}
 
     private func setResultsMenuOpen(_ menu: DOM.Element, _ open: Bool) {
+      if open {
+        menu.removeAttribute("hidden")
+      } else {
+        menu.setAttribute(.hidden, "")
+      }
       _ = menu.dataset["open"] = open ? "true" : "false"
+      if let typeahead = menu.closest(".search-menu-typeahead"),
+        let input = typeahead.querySelector("input")
+      {
+        input.setAttribute("aria-expanded", open ? "true" : "false")
+        if !open {
+          input.removeAttribute("aria-activedescendant")
+        }
+      }
     }
 
     private func setBodySearchMenuOpen(_ open: Bool) {
@@ -609,12 +633,19 @@ struct SearchMenuQuery {
     }
 
     public func hydrate() {
-      // Listen for search trigger clicks (navbar button)
+      // Listen for search trigger clicks (navbar button and home trigger)
       let searchTriggers = document.querySelectorAll("[data-search-trigger=\"true\"]")
       for searchTrigger in searchTriggers {
         _ = searchTrigger.addEventListener(.click) { [self] event in
           event.preventDefault()
           self.toggleMenu()
+        }
+      }
+
+      if let closeButton = document.querySelector("[data-search-menu=\"true\"] .search-menu-close") {
+        _ = closeButton.addEventListener(.click) { [self] event in
+          event.preventDefault()
+          self.closeMenu()
         }
       }
 
@@ -953,10 +984,16 @@ struct SearchMenuQuery {
       let menu: DOM.Element
       if let existing = typeahead.querySelector(".typeahead-search-menu") {
         menu = existing
+        _ = menu.classList.add("search-menu-results")
       } else {
         menu = document.createElement(.div)
+        let formID = typeahead.querySelector(".typeahead-search-form")?.getAttribute("id") ?? ""
+        if !stringIsEmpty(formID) {
+          menu.setAttribute("id", stringJoin([formID, "-listbox"], separator: ""))
+        }
         menu.className = "typeahead-search-menu search-menu-results"
         menu.setAttribute(.role, .listbox)
+        menu.setAttribute("aria-label", "Search results")
         _ = menu.dataset["open"] = "false"
         typeahead.appendChild(menu)
       }
@@ -1112,14 +1149,6 @@ struct SearchMenuQuery {
         for sibling in parent.querySelectorAll(":scope > *") {
           if sibling.id == node.id { continue }
           if sibling.hasAttribute("inert") { continue }
-          // Keep the top navbar toggle clickable so pressing Search/Ellipsis
-          // above the 96px offset still dismisses the overlay; Tab/Shift+Tab
-          // remains trapped inside the dialog panel.
-          if sibling.hasAttribute("data-search-trigger")
-            || sibling.querySelector("[data-search-trigger=\"true\"]") != nil
-          {
-            continue
-          }
           sibling.setAttribute("inert", "")
           sibling.setAttribute(data("search-menu-inert"), "true")
         }

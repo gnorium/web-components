@@ -167,151 +167,70 @@ struct SearchBarState {
       // BreadcrumbLabelView: built here so the page links its style sheet.
       if suggestions { _ = BreadcrumbLabelView(context: "", text: "").build() }
       return div {
-        // Input - if openDialog is true, make it read-only and use it as a trigger
-        input()
-          .type(.search)
-          .name(searchField)
-          .value(value)
-          .class("search-bar-input")
-          .placeholder(placeholder)
+        if openDialog {
+          button {
+            span { placeholder }
+              .class("search-bar-trigger-text")
+            span {
+              SearchIconView(size: lineHeightSmall22)
+            }
+            .class("search-bar-trigger-icon")
+            .ariaHidden(true)
+          }
+          .type(.button)
+          .class("search-bar-trigger")
+          .data("search-trigger", "true")
+          .ariaHaspopup("dialog")
           .ariaLabel(ariaLabel)
-          .autocomplete(.off)
-          .data("search-input", true)
-          .data("search-trigger", openDialog ? "true" : "false")
-          .data("search-field", searchField)
-          .data("search-endpoint", searchEndpoint)
-          .data("result-url-base", resultUrlBase)
-          .readonly(openDialog)
-          // A long query fades at rest (`edgeFadeView(control:input:)`).
-          .data("edge-fade-view", true)
-          .style {
-            selector("&") {
-              border(borderWidthBase, .solid, borderColorBase)
-              color(colorBase)
-              fontFamily(typographyFontSans)
-              borderRadius(borderRadiusBase)
-              // A field's inset, 12 inside the border on every side, and at
-              // the end the search button's room, as a text input's end icon.
-              padding(spacing12)
-              paddingInlineEnd(calc(spacing12 + lineHeightSmall22 + spacing8))
-              width(perc(100))
-              maxWidth(perc(100))
-              lineHeight(lineHeightSmall22)
-              fontWeight(fontWeightNormal)
-              transition(.all, s(0.2), .easeInOut)
-              // A field's text is 16px (user, 2026-10-08): smaller, iOS
-              // Safari zooms the page as it is focused.
-              fontSize(fontSizeMedium16)
-              boxSizing(.borderBox)
-              backgroundColor(backgroundColorBase)
-            }
+        } else {
+          input()
+            .type(.search)
+            .name(searchField)
+            .value(value)
+            .class("search-bar-input")
+            .placeholder(placeholder)
+            .ariaLabel(ariaLabel)
+            .autocomplete(.off)
+            .data("search-input", true)
+            .data("search-trigger", "false")
+            .data("search-field", searchField)
+            .data("search-endpoint", searchEndpoint)
+            .data("result-url-base", resultUrlBase)
+            // A long query fades at rest (`edgeFadeView(control:input:)`).
+            .data("edge-fade-view", true)
 
-            // The trigger bar (HomeView's) opens the search dialog: a pointer.
-            selector("&[data-search-trigger='true']") {
-              cursor(.pointer)
-            }
-
-            pseudoClass(.active) {
-              outline(.none).important()
-            }
-
-            pseudoClass(.focus) {
-              backgroundColor(backgroundColorBase)
-              color(colorBase)
-              borderColor(borderColorBlueFocus)
-              outline(borderWidthBase, .solid, borderColorBlueFocus)
-              outlineOffset(px(0))
-            }
-
-            pseudoElement(.placeholder) {
-              color(colorBase).important()
-            }
+          button {
+            SearchIconView(size: lineHeightSmall22)
           }
+          .type(suggestions ? .button : .submit)
+          .class("search-bar-button")
+          .ariaLabel("Search")
+          .data("search-button", true)
+          .data("search-trigger", "false")
 
-        // Button
-        button {
-          SearchIconView(size: lineHeightSmall22)
-        }
-        .type(suggestions ? .button : .submit)
-        .class("search-bar-button")
-        .ariaLabel("Search")
-        .data("search-button", true)
-        .style {
-          selector("&") {
-            position(.absolute)
-            insetInlineEnd(0)
-            top(perc(50))
-            transform(translateY(perc(-50)))
-            background(.transparent)
-            border(.none)
-            color(colorBase)
-            // Its icon 12 inside the field's border, as tall as the field's
-            // 22px line; the box is the icon's.
-            marginInlineEnd(calc(borderWidthBase + spacing12))
-            padding(0)
-            display(.flex)
-            alignItems(.center)
-            justifyContent(.center)
-            width(lineHeightSmall22)
-            height(lineHeightSmall22)
-            cursor(.pointer)
-            transition(.all, s(0.2), .easeInOut)
-          }
-
-          pseudoClass(.hover) {
-            transform(translateY(perc(-50)), scale(1.02))
-            backgroundColor(.transparent).important()
-          }
-
-          pseudoClass(.active) {
-            transform(translateY(perc(-50)), scale(0.95))
-            outline(.none)
-          }
-
-          pseudoClass(.focus) {
-            outline(.none)
-          }
-
-          pseudoClass(.focusVisible) {
-            outline(borderWidthBase, .solid, borderColorBlueFocus)
-            outlineOffset(px(2))
-            borderRadius(borderRadiusBase)
-          }
-
-          media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
-            paddingInlineStart(rem(0.5))
-          }
-        }
-
-        // Dropdown
-        if suggestions {
-          div {
-            ul {
-              // Results dynamically inserted by client (WASM hydration)
-              // li.search-bar-suggestion-item
-              //   a.search-bar-suggestion-link
-              //     span.search-bar-suggestion-text (language › title)
-              //     span.search-bar-suggestion-detail (class › voice names › homograph, by the clash rule)
-              // Styles applied directly via WebAPIs DSL in render() below
-            }
-            .class("search-bar-suggestions")
-            .role(.listbox)
-            .style {
-              selector("&") {
-                listStyle(.none)
-                margin(0)
-                padding(spacing8, 0)
+          // Dropdown
+          if suggestions {
+            div {
+              ul {
+                // Results dynamically inserted by client (WASM hydration)
+                // li.search-bar-suggestion-item
+                //   a.search-bar-suggestion-link
+                //     span.search-bar-suggestion-text (language › title)
+                //     span.search-bar-suggestion-detail (class › voice names › homograph, by the clash rule)
+                // Styles applied directly via WebAPIs DSL in render() below
               }
+              .class("search-bar-suggestions")
+              .role(.listbox)
             }
+            .class("search-bar-dropdown")
+            .data("search-dropdown", true)
+            .data("open", false)
           }
-          .class("search-bar-dropdown")
-          .data("search-dropdown", true)
-          .data("open", false)
         }
       }
       .class(buildClass())
       .data("search-container", true)
-      .data("suggestions", suggestions)
+      .data("suggestions", openDialog ? false : suggestions)
       .style {
         selector("&") {
           display(.flex)
@@ -346,6 +265,139 @@ struct SearchBarState {
         selector("&.in-sidebar .search-bar-input") {
           borderRadius(borderRadiusBase)
         }
+        // Dialog-trigger button (HomeView's): styled identically to the inline
+        // search input so the home bar matches the modal input it opens.
+        descendant(".search-bar-trigger") {
+          display(.flex)
+          alignItems(.center)
+          justifyContent(.spaceBetween)
+          gap(spacing8)
+          width(perc(100))
+          maxWidth(perc(100))
+          padding(spacing12)
+          border(borderWidthBase, .solid, borderColorBase)
+          borderRadius(borderRadiusBase)
+          backgroundColor(backgroundColorBase)
+          color(colorBase)
+          fontFamily(typographyFontSans)
+          fontSize(fontSizeMedium16)
+          fontWeight(fontWeightNormal)
+          lineHeight(lineHeightSmall22)
+          textAlign(.start)
+          boxSizing(.borderBox)
+          cursor(.pointer)
+          transition(.all, s(0.2), .easeInOut)
+
+          pseudoClass(.active) {
+            outline(.none)
+          }
+
+          pseudoClass(.focus) {
+            outline(.none)
+          }
+
+          pseudoClass(.focusVisible) {
+            backgroundColor(backgroundColorBase)
+            color(colorBase)
+            borderColor(borderColorBlueFocus)
+            outline(borderWidthBase, .solid, borderColorBlueFocus)
+            outlineOffset(px(0))
+          }
+        }
+        descendant(".search-bar-trigger-text") {
+          minWidth(0)
+        }
+        descendant(".search-bar-trigger-icon") {
+          display(.inlineFlex)
+          alignItems(.center)
+          justifyContent(.center)
+          flexShrink(0)
+          width(lineHeightSmall22)
+          height(lineHeightSmall22)
+        }
+        // Hoisted to the root stylesheet so StyleSheetEmitter emits rules for
+        // both openDialog: true and openDialog: false from a single build.
+        descendant(".search-bar-input") {
+          border(borderWidthBase, .solid, borderColorBase)
+          color(colorBase)
+          fontFamily(typographyFontSans)
+          borderRadius(borderRadiusBase)
+          // A field's inset, 12 inside the border on every side, and at
+          // the end the search button's room, as a text input's end icon.
+          padding(spacing12)
+          paddingInlineEnd(calc(spacing12 + lineHeightSmall22 + spacing8))
+          width(perc(100))
+          maxWidth(perc(100))
+          lineHeight(lineHeightSmall22)
+          fontWeight(fontWeightNormal)
+          transition(.all, s(0.2), .easeInOut)
+          // A field's text is 16px (user, 2026-10-08): smaller, iOS
+          // Safari zooms the page as it is focused.
+          fontSize(fontSizeMedium16)
+          boxSizing(.borderBox)
+          backgroundColor(backgroundColorBase)
+
+          pseudoClass(.active) {
+            outline(.none).important()
+          }
+
+          pseudoClass(.focus) {
+            backgroundColor(backgroundColorBase)
+            color(colorBase)
+            borderColor(borderColorBlueFocus)
+            outline(borderWidthBase, .solid, borderColorBlueFocus)
+            outlineOffset(px(0))
+          }
+
+          pseudoElement(.placeholder) {
+            color(colorBase).important()
+          }
+        }
+        descendant(".search-bar-button") {
+          position(.absolute)
+          insetInlineEnd(0)
+          top(perc(50))
+          transform(translateY(perc(-50)))
+          background(.transparent)
+          border(.none)
+          color(colorBase)
+          // Its icon 12 inside the field's border, as tall as the field's
+          // 22px line; the box is the icon's.
+          marginInlineEnd(calc(borderWidthBase + spacing12))
+          padding(0)
+          display(.flex)
+          alignItems(.center)
+          justifyContent(.center)
+          width(lineHeightSmall22)
+          height(lineHeightSmall22)
+          cursor(.pointer)
+          transition(.all, s(0.2), .easeInOut)
+
+          pseudoClass(.hover) {
+            transform(translateY(perc(-50)), scale(1.02))
+            backgroundColor(.transparent).important()
+          }
+
+          pseudoClass(.active) {
+            transform(translateY(perc(-50)), scale(0.95))
+            outline(.none)
+          }
+
+          pseudoClass(.focus) {
+            outline(.none)
+          }
+
+          pseudoClass(.focusVisible) {
+            outline(borderWidthBase, .solid, borderColorBlueFocus)
+            outlineOffset(px(2))
+            borderRadius(borderRadiusBase)
+          }
+        }
+        media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
+          descendant(".search-bar-button") {
+            paddingInlineStart(spacing8)
+          }
+        }
         // Under the input, over what follows, as DropdownView's menu is: in
         // the row beside the input it squeezed the input to a sliver.
         descendant(".search-bar-dropdown") {
@@ -365,13 +417,18 @@ struct SearchBarState {
         descendant(".search-bar-dropdown[data-open='true']") {
           display(.block)
         }
+        descendant(".search-bar-suggestions") {
+          listStyle(.none)
+          margin(0)
+          padding(spacing8, 0)
+        }
         // Two rows, as every record is offered: its language › its title,
         // then its class, its voice names and homograph number by the clash rule.
         descendant(".search-bar-suggestion-link") {
           display(.flex)
           flexDirection(.column)
           alignItems(.flexStart)
-          gap(spacing2)
+          gap(spacing4)
           textDecoration(.none)
           color(.inherit)
           width(perc(100))
@@ -442,6 +499,9 @@ struct SearchBarState {
       let containers = document.querySelectorAll("[data-search-container=\"true\"]")
       for container in containers {
         if stringEquals(container.getAttribute(data("search-bar-hydrated")) ?? "", "true") { continue }
+        // Dialog-trigger bars delegate activation directly to SearchMenuHydration's
+        // [data-search-trigger="true"] listener and contain no inline input.
+        if container.querySelector("[data-search-input=\"true\"]") == nil { continue }
         // A bar without suggestions is its form's field alone.
         if stringEquals(container.getAttribute(data("suggestions")) ?? "", "false") { continue }
         // Local filter bars (e.g. Sessions list) skip remote typeahead.
@@ -507,38 +567,24 @@ struct SearchBarState {
     private func bindEvents() {
       guard let input, let button else { return }
 
-      // Check if this is a search trigger (opens dialog) or regular search bar (inline search)
-      let isTrigger = stringEquals(input.dataset.searchTrigger.value ?? "", "true")
-
-      if isTrigger {
-        // openDialog mode: clicking opens the search dialog
-        _ = input.addEventListener(.click) { [self] (event: Event) in
-          self.openSearchDialog()
-        }
-
-        _ = button.addEventListener(.click) { [self] (event: Event) in
-          self.openSearchDialog()
-        }
-      } else {
-        // Inline search mode: normal search bar functionality
-        _ = input.addEventListener(.input) { [self] (event: Event) in
-          self.onInput()
-        }
-
-        _ = input.addEventListener(.focus) { [self] (event: Event) in
-          self.onFocus()
-        }
-
-        _ = input.addEventListener(.keydown) { [self] (event: Event) in
-          self.onKeyDown(event: event)
-        }
-
-        _ = button.addEventListener(.click) { [self] (event: Event) in
-          self.onSearch()
-        }
-
-        Self.registerOutsideClick(self)
+      // Inline search mode: normal search bar functionality
+      _ = input.addEventListener(.input) { [self] (event: Event) in
+        self.onInput()
       }
+
+      _ = input.addEventListener(.focus) { [self] (event: Event) in
+        self.onFocus()
+      }
+
+      _ = input.addEventListener(.keydown) { [self] (event: Event) in
+        self.onKeyDown(event: event)
+      }
+
+      _ = button.addEventListener(.click) { [self] (event: Event) in
+        self.onSearch()
+      }
+
+      Self.registerOutsideClick(self)
     }
 
     private nonisolated(unsafe) static var inlineInstances: [SearchBarHydration] = []
@@ -559,12 +605,6 @@ struct SearchBarState {
           }
         }
       }
-    }
-
-    private func openSearchDialog() {
-      // Open the search dialog by dispatching a custom event
-      let event = document.createCustomEvent("open-search-dialog", detail: "{}")
-      document.dispatchEvent(event)
     }
 
     private func dismiss() {

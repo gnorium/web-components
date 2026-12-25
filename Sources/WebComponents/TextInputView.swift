@@ -675,7 +675,7 @@ public struct TextInputView: HTMLContent {
         alignItems(.center)
         gap(spacing8)
         fontSize(fontSizeMedium16)
-        fontWeight(600)
+        fontWeight(fontWeightSemiBold)
         color(colorBase)
         fontFamily(typographyFontSans)
       }

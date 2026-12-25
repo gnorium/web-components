@@ -33,7 +33,7 @@ public struct LinkView: HTMLContent {
   let redLink: Bool
   let redHover: Bool
   let external: Bool
-  /// Opens in a new tab (`target=_blank rel=noopener`), without the external mark.
+  /// Opens in a new tab (`target=_blank rel="noopener noreferrer"`), without the external mark.
   let newTab: Bool
   let weight: LinkWeight
   let linkHeight: CSS.Length?
@@ -154,7 +154,7 @@ public struct LinkView: HTMLContent {
           .target(.blank)
           .rel(.noopener, .noreferrer)
       } else if newTab {
-        link = link.target(.blank).rel(.noopener)
+        link = link.target(.blank).rel(.noopener, .noreferrer)
       }
     }
 

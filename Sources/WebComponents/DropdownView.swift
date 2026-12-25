@@ -404,6 +404,7 @@ public struct DropdownView: HTMLContent {
                 displayText
               }
             }
+              .id(stringJoin([id, "-value"], separator: ""))
               .class("dropdown-selected-text")
               .data("dropdown-selected-text", true)
             // One line, faded at an edge that hides some of it and
@@ -436,7 +437,7 @@ public struct DropdownView: HTMLContent {
         if !disabled { triggerButton = triggerButton.ariaControls("\(id)-options") }
         div {
           if !stringIsEmpty(labelText) {
-            triggerButton.ariaLabelledby("\(id)-label")
+            triggerButton.ariaLabelledby(stringJoin([id, "-label ", id, "-value"], separator: ""))
           } else {
             triggerButton
           }
@@ -1265,10 +1266,9 @@ public struct DropdownView: HTMLContent {
       searchInput?.setAttribute("aria-controls", listboxID)
     }
 
-    /// Keeps `aria-activedescendant` on the focused search input and trigger
+    /// Keeps `aria-activedescendant` on the focused combobox search input
     /// synchronized with the keyboard/pointer highlighted option.
     private func syncActiveDescendant() {
-      let triggerButton = trigger?.querySelector("button")
       if isOpen, highlightIndex >= 0, highlightIndex < allOptions.count {
         let option = allOptions[highlightIndex]
         var optionID = option.getAttribute("id") ?? ""
@@ -1278,10 +1278,8 @@ public struct DropdownView: HTMLContent {
           option.setAttribute("id", optionID)
         }
         searchInput?.setAttribute("aria-activedescendant", optionID)
-        triggerButton?.setAttribute("aria-activedescendant", optionID)
       } else {
         searchInput?.removeAttribute("aria-activedescendant")
-        triggerButton?.removeAttribute("aria-activedescendant")
       }
     }
 
@@ -1492,8 +1490,7 @@ public struct DropdownView: HTMLContent {
         // field; a dialog it stands in stays open.
         event.preventDefault()
         event.stopPropagation()
-        self.closeDropdown()
-        (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
+        self.closeDropdown(restoreFocus: true)
       }
     }
 
@@ -1536,7 +1533,7 @@ public struct DropdownView: HTMLContent {
 
     private func toggleDropdown() {
       if isOpen {
-        closeDropdown()
+        closeDropdown(restoreFocus: true)
       } else {
         openDropdown()
       }
@@ -1561,8 +1558,12 @@ public struct DropdownView: HTMLContent {
 
     /// What a dropdown's root hears as its open menu closes
     /// (`DropdownView.closedEvent`).
-    private func closeDropdown() {
+    private func closeDropdown(restoreFocus: Bool = false) {
       let wasOpen = isOpen
+      let focusInMenu: Bool = {
+        guard let menu, let active = document.activeElement else { return false }
+        return menu.contains(active)
+      }()
       defer {
         // Said once a menu that was open closes: a dropdown of several
         // choices is settled then, its choices made one at a time before.
@@ -1581,6 +1582,9 @@ public struct DropdownView: HTMLContent {
       syncActiveDescendant()
       (searchInput as? HTML.HTMLInputElement)?.value = ""
       filterOptions()  // Reset filter
+      if restoreFocus && (wasOpen || focusInMenu) {
+        (trigger?.querySelector("button") ?? trigger)?.focus(DOM.FocusOptions(preventScroll: true))
+      }
     }
 
     private func morphChevron() {
@@ -1966,8 +1970,7 @@ public struct DropdownView: HTMLContent {
       
       if stringEquals(currentVal, value) {
         if navigation {
-          closeDropdown()
-          (trigger?.querySelector("button") ?? trigger)?.focus(DOM.FocusOptions(preventScroll: true))
+          closeDropdown(restoreFocus: true)
           return
         }
         // Chosen again: toggled off, required or not (user, 2026-11-18:
@@ -1977,7 +1980,7 @@ public struct DropdownView: HTMLContent {
         let submits = stringEquals(
           container?.closest(".dropdown-view")?.getAttribute(data("submit-form-on-change")) ?? "", "true")
         if submits, (hiddenInput as? HTML.HTMLInputElement)?.hasAttribute("required") ?? false {
-          closeDropdown()
+          closeDropdown(restoreFocus: true)
           return
         }
         clearSelection()
@@ -1999,8 +2002,7 @@ public struct DropdownView: HTMLContent {
         hiddenInput.dispatchEvent(.change)
       }
 
-      closeDropdown()
-      if navigation { (trigger?.querySelector("button") ?? trigger)?.focus(DOM.FocusOptions(preventScroll: true)) }
+      closeDropdown(restoreFocus: true)
 
       // Submit the closest form if the dropdown was configured to do so. The
       // flag is on the view's root, above the container this instance holds.
@@ -2092,7 +2094,7 @@ public struct DropdownView: HTMLContent {
         hiddenInput.dispatchEvent(.change)
       }
 
-      closeDropdown()
+      closeDropdown(restoreFocus: true)
 
       // The flag is on the view's root, above the container this instance holds.
       if let container,

@@ -135,6 +135,10 @@ public enum TEISentenceSelection {
     /// (`TEIPageTypeArea.measure`; 0 where it has none): how far a line placed
     /// by its zone runs reflowed (`reflowStyle`).
     private var typeAreaMeasure: Double = 0
+    /// The baseline BCP 47 language tag of the layer being set (from the TEI
+    /// document or translation layer): inline runs whose effective language is
+    /// non-empty and differs from this baseline are wrapped in `<bdi>` isolation.
+    private var documentLanguage: String = ""
 
     /// A translation of the markup, page by page, in its own language:
     /// the translation's own TEI, read by the same reader as the markup,
@@ -646,6 +650,13 @@ public enum TEISentenceSelection {
       return view
     }
 
+    /// This view setting a layer whose baseline language is `language`.
+    private func inLanguage(_ language: String) -> TEIView {
+      var view = self
+      view.documentLanguage = language.trimmingCharacters(in: .whitespacesAndNewlines)
+      return view
+    }
+
     /// Runs, each stretch of a block the translator noted one control that
     /// opens the note (`GlossHydration`), as a word opens its gloss.
     private func markedContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
@@ -687,12 +698,57 @@ public enum TEISentenceSelection {
       }
       return marked.flatMap { group -> [DOM.Node] in
         guard let highlight = group.highlight else {
+          return languageIsolated(group.runs, facsimileURL: facsimileURL, tabStop: tabStop)
+        }
+        return [
+          mark { languageIsolated(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
+            .class("tei-highlight")
+            .data("highlight", highlight.rawValue)
+            .build()
+        ]
+      }
+    }
+
+    /// Returns `run`'s language tag when it is non-empty and differs from the
+    /// layer's baseline `documentLanguage` (BCP 47 tags compare ASCII
+    /// case-insensitively); nil when the run inherits the baseline language or
+    /// carries none.
+    private func isolatedLanguage(of run: TEILine.Run) -> String? {
+      let lang = run.language.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !lang.isEmpty else { return nil }
+      if !documentLanguage.isEmpty, lang.lowercased() == documentLanguage.lowercased() {
+        return nil
+      }
+      return lang
+    }
+
+    /// Runs, each contiguous stretch whose effective language differs from the
+    /// layer's baseline grouped inside one `<bdi class="tei-lang-span" lang="…"
+    /// dir="auto">` boundary so inline foreign words and their adjacent
+    /// punctuation share one bidi isolation scope without breaking word-level
+    /// gloss controls.
+    private func languageIsolated(
+      _ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?
+    ) -> [DOM.Node] {
+      var groups: [(key: String?, lang: String?, runs: [TEILine.Run])] = []
+      for run in runs {
+        let lang = isolatedLanguage(of: run)
+        let key = lang?.lowercased()
+        if let last = groups.last, last.key == key {
+          groups[groups.count - 1].runs.append(run)
+        } else {
+          groups.append((key, lang, [run]))
+        }
+      }
+      return groups.flatMap { group -> [DOM.Node] in
+        guard let lang = group.lang else {
           return wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop)
         }
         return [
-          mark { wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
-            .class("tei-highlight")
-            .data("highlight", highlight.rawValue)
+          bdi { wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
+            .class("tei-lang-span")
+            .lang(lang)
+            .dir("auto")
             .build()
         ]
       }
@@ -816,7 +872,9 @@ public enum TEISentenceSelection {
         let drawn = span { text }.class("tei-run").data("rend", run.rend).addingAttribute("style", TEIRendition.css(from: run.rend))
         return (run.preserved ? drawn.data("space", "preserve") : drawn).build()
       case .math(let formula):
-        return mathContent(formula, facsimileURL: facsimileURL, tabStop: tabStop)
+        let mathBaseLanguage = run.language.trimmingCharacters(in: .whitespacesAndNewlines)
+        return inLanguage(mathBaseLanguage.isEmpty ? documentLanguage : mathBaseLanguage)
+          .mathContent(formula, facsimileURL: facsimileURL, tabStop: tabStop)
       case .space(let quantity, let unit):
         // Space the source leaves in the line, as wide as it says (user,
         // 2026-10-13): a gap in the line, its one space what a reader
@@ -860,7 +918,9 @@ public enum TEISentenceSelection {
     /// Ensures `page.lines` carries word and element places when rendering with
     /// `wordsMarked`, even if `parsedPages` supplied a `TEIPage` originally
     /// parsed with `marksWords: false` (e.g. `diff.pagesBefore`).
-    private static func wordMarkedLines(of page: TEIPage, hasWords: Bool, hasElements: Bool) -> [TEILine] {
+    private static func wordMarkedLines(
+      of page: TEIPage, hasWords: Bool, hasElements: Bool, documentLanguage: String = ""
+    ) -> [TEILine] {
       guard hasWords || hasElements else { return page.lines }
       func lineHasMarks(_ line: TEILine) -> Bool {
         if line.element != nil { return true }
@@ -882,11 +942,12 @@ public enum TEISentenceSelection {
       if page.facsimileURL.isEmpty {
         return TEIRenderer.lines(
           in: page.markup, marksWords: true, zones: page.zones, renditions: page.renditions,
-          textBlock: page.textBlock)
+          textBlock: page.textBlock, documentLanguage: documentLanguage.isEmpty ? nil : documentLanguage)
       }
       let rend = page.ink.map { " rend=\"color(\(XMLFormatter.escapingAttribute($0)))\"" } ?? ""
+      let textLang = documentLanguage.isEmpty ? "" : " xml:lang=\"\(XMLFormatter.escapingAttribute(documentLanguage))\""
       let single =
-        "<TEI>\(TEIRendition.header(page.renditions))\(TEIFacsimile.block(for: page))<text><body>"
+        "<TEI>\(TEIRendition.header(page.renditions))\(TEIFacsimile.block(for: page))<text\(textLang)><body>"
         + "<pb n=\"\(XMLFormatter.escapingAttribute(page.label))\" facs=\"\(XMLFormatter.escapingAttribute(page.facsimileURL))\"\(rend)/>"
         + "\(page.markup)</body></text></TEI>"
       return TEIRenderer.pages(in: single, marksWords: true).first?.lines ?? page.lines
@@ -1551,7 +1612,7 @@ public enum TEISentenceSelection {
         func part(_ text: String) -> TEILine.Run {
           .init(
             text: text, rend: run.rend, kind: run.kind, alternative: run.alternative, highlight: run.highlight,
-            word: run.word, zone: run.zone, element: run.element, preserved: run.preserved)
+            word: run.word, zone: run.zone, element: run.element, preserved: run.preserved, language: run.language)
         }
         title.append(part(String(run.text[..<cut])))
         dots.insert(part(String(run.text[cut...])), at: 0)
@@ -1598,6 +1659,7 @@ public enum TEISentenceSelection {
       // Record pages register an empty reader before fetching its contents:
       // formula styles are registered then, even with no formula yet.
       _ = TEIMathView(TEIMath(display: false, content: [])).build()
+      let xmlLanguage = (TEIRenderer.language(in: teiXml) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       let root = div {
         if pages.isEmpty && !renderingOnly {
           p { "This document has no page breaks to read by. The raw XML is below." }
@@ -1605,16 +1667,20 @@ public enum TEISentenceSelection {
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
           let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
+          let pageLanguage = xmlLanguage.isEmpty ? page.documentLanguage : xmlLanguage
           let pageWords = (wordsMarked || !defersZones) ? TEIRenderer.words(of: page) : []
           let elementZones = (wordsMarked || !defersZones) ? TEIRenderer.elementZones(of: page) : []
           let pageLines = wordsMarked
-            ? Self.wordMarkedLines(of: page, hasWords: !pageWords.isEmpty, hasElements: !elementZones.isEmpty)
+            ? Self.wordMarkedLines(
+              of: page, hasWords: !pageWords.isEmpty, hasElements: !elementZones.isEmpty,
+              documentLanguage: pageLanguage)
             : page.lines
           let tabStop = (renderingOnly || glossURL == nil) ? nil : Self.firstWord(of: pageLines)
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
-          let reader = (!renderingOnly && wordsMarked ? marking(page, words: pageWords) : self).measuring(typeArea)
+          let reader = (!renderingOnly && wordsMarked ? marking(page, words: pageWords) : self)
+            .measuring(typeArea).inLanguage(pageLanguage)
           let pageNode = div {
             div {
               if typeArea != nil {
@@ -1730,9 +1796,12 @@ public enum TEISentenceSelection {
                   if let translated {
                     // In the translation's own direction, the layer's; its
                     // noted blocks opening their notes.
-                    noting(translated.notes).measuring(translated.page.typeArea).rendered(
-                      translated.page.lines, heading: nil, direction: nil,
-                      facsimileURL: translated.page.facsimileURL, label: translated.page.label)
+                    let translatedLanguage = translated.page.documentLanguage.isEmpty
+                      ? translation.language : translated.page.documentLanguage
+                    noting(translated.notes).measuring(translated.page.typeArea)
+                      .inLanguage(translatedLanguage).rendered(
+                        translated.page.lines, heading: nil, direction: nil,
+                        facsimileURL: translated.page.facsimileURL, label: translated.page.label)
                   }
                 }
                 .class("tei-page-text")
@@ -1855,15 +1924,24 @@ public enum TEISentenceSelection {
           minWidth(0)
           CSS.Property("font-variant-ligatures", "none")
         }
-        selector("&[data-writing-mode='vertical-lr']") {
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-page-text:not([data-type-area='true'])",
+          "&[data-writing-mode='vertical-lr'] .tei-page-text[data-type-area='true'] > .tei-text-block",
+          "&[data-writing-mode='vertical-lr'] .tei-page-text[data-type-area='true'] > .tei-margin"
+        ) {
           CSS.Property("writing-mode", "vertical-lr")
         }
-        selector("&[data-writing-mode='vertical-rl']") {
+        selector(
+          "&[data-writing-mode='vertical-rl'] .tei-page-text:not([data-type-area='true'])",
+          "&[data-writing-mode='vertical-rl'] .tei-page-text[data-type-area='true'] > .tei-text-block",
+          "&[data-writing-mode='vertical-rl'] .tei-page-text[data-type-area='true'] > .tei-margin"
+        ) {
           CSS.Property("writing-mode", "vertical-rl")
         }
         selector(
           "&[data-writing-mode] .tei-page-raw",
           "&[data-writing-mode] .tei-page-translation",
+          "&[data-writing-mode] .tei-page-translation .tei-page-text",
           "&[data-writing-mode] .tei-empty"
         ) {
           CSS.Property("writing-mode", "horizontal-tb")
@@ -2456,17 +2534,17 @@ public enum TEISentenceSelection {
             "calc(var(--tei-type-area-head) * 1em) calc(var(--tei-type-area-right) * 1em) calc(var(--tei-type-area-foot) * 1em) calc(var(--tei-type-area-left) * 1em)"
           )
           fontSize(fontSizeMedium16)
-          CSS.Property("inline-size", "max-content")
-          CSS.Property("min-inline-size", "calc(var(--tei-page-width) * 1em)")
-          CSS.Property("min-block-size", "calc(var(--tei-page-height) * 1em)")
+          CSS.Property("width", "max-content")
+          CSS.Property("min-width", "calc(var(--tei-page-width) * 1em)")
+          CSS.Property("min-height", "calc(var(--tei-page-height) * 1em)")
         }
         selector("& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-text-block") {
           CSS.Property("grid-area", "type-area")
           display(.flex)
           flexDirection(.column)
           boxSizing(.contentBox)
-          CSS.Property("inline-size", "calc(var(--tei-type-area-measure) * 1em)")
-          CSS.Property("min-block-size", "calc(var(--tei-type-area-height) * 1em)")
+          CSS.Property("width", "calc(var(--tei-type-area-measure) * 1em)")
+          CSS.Property("min-height", "calc(var(--tei-type-area-height) * 1em)")
         }
         selector("& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-margin") {
           display(.flex)

@@ -224,6 +224,12 @@ public struct TooltipView: HTMLContent {
   }
 
   public func build() -> DOM.Node {
+    let isPopover: Bool
+    switch appearance {
+    case .popover: isPopover = true
+    case .tooltip: isPopover = false
+    }
+    let isInteractiveBubble = isPopover || Self.hasInteractiveDescendant(bubble)
     let needsKeyboardTrigger = !off && !Self.hasInteractiveDescendant(children)
     var root = span {
       span {
@@ -238,14 +244,16 @@ public struct TooltipView: HTMLContent {
         bubble
       }
       .class("tooltip-content")
-      .role(.tooltip)
+      .role(isInteractiveBubble ? .group : .tooltip)
       .data("font", font.rawValue)
       .data("width", bubbleWidth.rawValue)
       .data("appearance", appearance.rawValue)
+      .data("interactive", isInteractiveBubble)
     }
     .class(stringIsEmpty(`class`) ? "tooltip-view tooltip-trigger" : "tooltip-view tooltip-trigger \(`class`)")
     .data("tooltip", "true")
     .data("appearance", appearance.rawValue)
+    .data("interactive", isInteractiveBubble)
     .data("placement", placement.rawValue)
     .data("pins", pins)
     .data("tooltip-off", off)
@@ -725,7 +733,11 @@ public struct TooltipView: HTMLContent {
     private var content: DOM.Element?
     private var host: DOM.Element?
     private let placement: TooltipView.Placement
+    private let interactiveBubble: Bool
     private var isVisible: Bool = false
+    /// Suppresses one synchronous `focusin` re-open when closing the bubble
+    /// returns focus back to its trigger (Escape or forward Tab out).
+    private var suppressNextFocusOpen: Bool = false
     /// Trigger viewport origin captured right after `place()`, so unrelated
     /// inner scroll containers (e.g. a streaming thinking block) never dismiss
     /// a tooltip whose trigger has not moved.
@@ -756,6 +768,13 @@ public struct TooltipView: HTMLContent {
     /// CSS).
     private static let gap = 8.0
 
+    private static let triggerControlSelector =
+      ".tooltip-trigger-content button, .tooltip-trigger-content a[href], .tooltip-trigger-content input, .tooltip-trigger-content select, .tooltip-trigger-content textarea, .tooltip-trigger-content [tabindex]:not([tabindex='-1'])"
+    private static let interactiveContentSelector =
+      "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])"
+    private static let focusableContentSelector =
+      "a[href]:not([tabindex='-1']), button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([type='hidden']):not([tabindex='-1']), select:not([disabled]):not([tabindex='-1']), textarea:not([disabled]):not([tabindex='-1']), [tabindex]:not([tabindex='-1'])"
+
     init(tooltip: DOM.Element) {
       self.trigger = tooltip
       self.everConnected = tooltip.isConnected
@@ -768,17 +787,55 @@ public struct TooltipView: HTMLContent {
       let raw = tooltip.dataset["placement"] ?? ""
       self.placement =
         TooltipView.Placement.allCases.first { stringEquals($0.rawValue, raw) } ?? .bottom
-      if let content {
-        let existingID = content.getAttribute("id") ?? ""
-        if stringIsEmpty(existingID) {
-          content.setAttribute("id", stringJoin(["tooltip-", intToString(number)], separator: ""))
+      let isInteractive =
+        stringEquals(tooltip.dataset["interactive"] ?? "", "true")
+        || stringEquals(tooltip.dataset["appearance"] ?? "", "popover")
+        || self.content?.querySelector(Self.interactiveContentSelector) != nil
+      self.interactiveBubble = isInteractive
+      if let content = self.content {
+        var bubbleID = content.getAttribute("id") ?? ""
+        if stringIsEmpty(bubbleID) {
+          bubbleID = stringJoin(["tooltip-", intToString(number)], separator: "")
+          content.setAttribute("id", bubbleID)
         }
-        if stringIsEmpty(content.getAttribute("role") ?? "") {
+        if isInteractive {
+          let existingRole = content.getAttribute("role") ?? ""
+          if stringIsEmpty(existingRole) || stringEquals(existingRole, "tooltip") {
+            content.setAttribute("role", "group")
+          }
+          let control = triggerControl()
+          control.setAttribute("aria-controls", bubbleID)
+          control.setAttribute("aria-expanded", "false")
+        } else if stringIsEmpty(content.getAttribute("role") ?? "") {
           content.setAttribute("role", "tooltip")
         }
       }
       portal()
       bindEvents()
+    }
+
+    private func triggerControl() -> DOM.Element {
+      trigger.querySelector(Self.triggerControlSelector) ?? trigger
+    }
+
+    private func focusableInContent() -> [DOM.Element] {
+      guard let content else { return [] }
+      return content.querySelectorAll(Self.focusableContentSelector).filter { el in
+        if el.closest("[hidden], [inert]") != nil { return false }
+        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
+        return true
+      }
+    }
+
+    private func hasFocusInside() -> Bool {
+      guard let active = document.activeElement else { return false }
+      return trigger.contains(active) || (content?.contains(active) ?? false)
+    }
+
+    private func focusTriggerWithoutReopen() {
+      suppressNextFocusOpen = true
+      triggerControl().focus()
+      suppressNextFocusOpen = false
     }
 
     /// Move the bubble into a fixed host in the nearest open modal `<dialog>`
@@ -1017,17 +1074,57 @@ public struct TooltipView: HTMLContent {
       }))
       contentListeners.append(("pointerleave", content.addEventListener("pointerleave") { [self] (event: Event) in
         guard !stringEquals(event.pointerType, "touch") else { return }
-        if !self.pinned { self.hideTooltip() }
+        if !self.pinned && !(self.interactiveBubble && self.hasFocusInside()) { self.hideTooltip() }
+      }))
+      contentListeners.append(("focusin", content.addEventListener(.focusin) { [self] _ in
+        guard self.interactiveBubble else { return }
+        self.openedByFocus = true
+      }))
+      contentListeners.append(("focusout", content.addEventListener(.focusout) { [self] (event: Event) in
+        guard self.interactiveBubble, self.isVisible else { return }
+        if let next = event.payload.relatedTarget {
+          if self.content?.contains(next) == true || self.trigger.contains(next) { return }
+          self.openedByFocus = false
+          self.dismiss()
+        } else if !self.pinned {
+          self.openedByFocus = false
+          self.hideTooltip()
+        }
+      }))
+      contentListeners.append(("keydown", content.addEventListener(.keydown) { [self] (event: Event) in
+        guard self.interactiveBubble, self.isVisible else { return }
+        guard stringEquals(event.key, "Tab"), !event.altKey, !event.ctrlKey, !event.metaKey else { return }
+        let focusable = self.focusableInContent()
+        guard let first = focusable.first, let last = focusable.last, let active = document.activeElement else { return }
+        if event.shiftKey {
+          if active.id == first.id {
+            event.preventDefault()
+            self.triggerControl().focus()
+          }
+        } else if active.id == last.id {
+          event.preventDefault()
+          self.openedByFocus = false
+          self.dismiss()
+          self.focusTriggerWithoutReopen()
+        }
       }))
 
       // Focus for keyboard navigation: focusin and focusout bubble up from
       // the control inside the trigger, which is what takes the focus.
       triggerListeners.append(("focusin", trigger.addEventListener(.focusin) { [self] _ in
+        if self.suppressNextFocusOpen {
+          self.suppressNextFocusOpen = false
+          return
+        }
         self.openedByFocus = true
         self.showTooltip()
       }))
 
-      triggerListeners.append(("focusout", trigger.addEventListener(.focusout) { [self] _ in
+      triggerListeners.append(("focusout", trigger.addEventListener(.focusout) { [self] (event: Event) in
+        if let next = event.payload.relatedTarget {
+          if self.trigger.contains(next) { return }
+          if self.interactiveBubble, self.content?.contains(next) == true { return }
+        }
         self.openedByFocus = false
         if !self.pinned { self.hideTooltip() }
       }))
@@ -1060,6 +1157,16 @@ public struct TooltipView: HTMLContent {
         self.togglePinned()
       }))
       triggerListeners.append(("keydown", trigger.addEventListener(.keydown) { [self] (event: Event) in
+        if self.interactiveBubble, self.isVisible, !event.altKey, !event.ctrlKey, !event.metaKey {
+          let enterBubble =
+            stringEquals(event.key, "ArrowDown")
+            || (stringEquals(event.key, "Tab") && !event.shiftKey)
+          if enterBubble, let first = self.focusableInContent().first {
+            event.preventDefault()
+            first.focus()
+            return
+          }
+        }
         guard self.pins, stringEquals(event.key, "Enter") || stringEquals(event.key, " ") else { return }
         guard let target = event.target, target.id == self.trigger.id else { return }
         event.preventDefault()
@@ -1096,7 +1203,18 @@ public struct TooltipView: HTMLContent {
       }
       _ = document.addEventListener(.keydown) { (event: Event) in
         guard stringEquals(event.key, "Escape") else { return }
-        for tooltip in shown where tooltip.isVisible { tooltip.dismiss() }
+        for tooltip in shown where tooltip.isVisible {
+          let hadFocusInBubble: Bool
+          if let content = tooltip.content, let active = document.activeElement {
+            hadFocusInBubble = content.contains(active)
+          } else {
+            hadFocusInBubble = false
+          }
+          tooltip.dismiss()
+          if hadFocusInBubble {
+            tooltip.focusTriggerWithoutReopen()
+          }
+        }
       }
       // Capturing on `document` catches both window scroll and inner scroll
       // containers (`scroll` does not bubble). Only dismiss when the trigger
@@ -1165,7 +1283,8 @@ public struct TooltipView: HTMLContent {
 
     private func addDescribedBy(_ bubbleID: String) {
       guard !stringIsEmpty(bubbleID) else { return }
-      let existing = trigger.getAttribute("aria-describedby") ?? ""
+      let control = triggerControl()
+      let existing = control.getAttribute("aria-describedby") ?? ""
       var tokens: [String] = []
       var present = false
       for token in stringSplit(existing, separator: " ") where !stringIsEmpty(token) {
@@ -1174,20 +1293,21 @@ public struct TooltipView: HTMLContent {
       }
       if !present {
         tokens.append(bubbleID)
-        trigger.setAttribute("aria-describedby", stringJoin(tokens, separator: " "))
+        control.setAttribute("aria-describedby", stringJoin(tokens, separator: " "))
       }
     }
 
     private func removeDescribedBy(_ bubbleID: String) {
-      guard !stringIsEmpty(bubbleID), let existing = trigger.getAttribute("aria-describedby") else { return }
+      let control = triggerControl()
+      guard !stringIsEmpty(bubbleID), let existing = control.getAttribute("aria-describedby") else { return }
       var kept: [String] = []
       for token in stringSplit(existing, separator: " ") where !stringIsEmpty(token) && !stringEquals(token, bubbleID) {
         kept.append(token)
       }
       if kept.isEmpty {
-        trigger.removeAttribute("aria-describedby")
+        control.removeAttribute("aria-describedby")
       } else {
-        trigger.setAttribute("aria-describedby", stringJoin(kept, separator: " "))
+        control.setAttribute("aria-describedby", stringJoin(kept, separator: " "))
       }
     }
 
@@ -1206,7 +1326,11 @@ public struct TooltipView: HTMLContent {
         }
       }
       contentListeners = []
-      if let bubbleID = content?.getAttribute("id") {
+      if interactiveBubble {
+        let control = triggerControl()
+        control.setAttribute("aria-expanded", "false")
+        control.removeAttribute("aria-controls")
+      } else if let bubbleID = content?.getAttribute("id") {
         removeDescribedBy(bubbleID)
       }
       Self.shown.removeAll { $0.number == number }
@@ -1383,10 +1507,12 @@ public struct TooltipView: HTMLContent {
       }
       host?.setAttribute(data("visible"), true)
       trigger.setAttribute(data("visible"), true)
-      if let bubbleID = content.getAttribute("id"), !stringIsEmpty(bubbleID) {
+      isVisible = true
+      if interactiveBubble {
+        triggerControl().setAttribute("aria-expanded", isVisible ? "true" : "false")
+      } else if let bubbleID = content.getAttribute("id"), !stringIsEmpty(bubbleID) {
         addDescribedBy(bubbleID)
       }
-      isVisible = true
       if !Self.shown.contains(where: { $0.number == number }) { Self.shown.append(self) }
       scheduleWatchTrigger()
 
@@ -1400,14 +1526,16 @@ public struct TooltipView: HTMLContent {
       stopAiming()
       host?.setAttribute(data("visible"), false)
       trigger.setAttribute(data("visible"), false)
-      if let bubbleID = content?.getAttribute("id") {
+      isVisible = false
+      if interactiveBubble {
+        triggerControl().setAttribute("aria-expanded", isVisible ? "true" : "false")
+      } else if let bubbleID = content?.getAttribute("id") {
         removeDescribedBy(bubbleID)
       }
       if let host, host.hasAttribute("popover") {
         host.hidePopover()
         host.removeAttribute("popover")
       }
-      isVisible = false
       shownAnchor = nil
       Self.shown.removeAll { $0.number == number }
 

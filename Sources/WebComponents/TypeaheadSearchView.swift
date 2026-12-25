@@ -209,6 +209,7 @@ struct TypeaheadSearchState {
         } else {
           searchResults
         }
+      let listboxID = "\(id)-listbox"
 
       return div {
         form {
@@ -219,13 +220,19 @@ struct TypeaheadSearchState {
               clearable: true,
               buttonLabel: buttonLabel,
               searchIcon: searchIcon,
-              placeholder: placeholder
+              placeholder: placeholder,
+              inputAttributes: [
+                ("role", "combobox"),
+                ("aria-autocomplete", "list"),
+                ("aria-controls", listboxID),
+                ("aria-expanded", "false"),
+              ]
             )
           }
           .class("typeahead-search-input-wrapper")
 
-          if showMenu {
-            div {
+          div {
+            if showMenu {
               MenuView(
                 menuItems: visibleResults.map { result in
                   MenuItemView.MenuItemData(
@@ -247,9 +254,13 @@ struct TypeaheadSearchState {
                 showThumbnail: showThumbnail
               )
             }
-            .class("typeahead-search-menu")
-            .data("open", false)
           }
+          .id(listboxID)
+          .class("typeahead-search-menu")
+          .role(.listbox)
+          .ariaLabel("Search results")
+          .data("open", false)
+          .hidden(!showMenu)
         }
         .id(id)
         .action(formAction)
@@ -306,6 +317,9 @@ struct TypeaheadSearchState {
           display(.flex)
         }
         descendant(".typeahead-search-menu[data-open='false']") {
+          display(.none)
+        }
+        descendant(".typeahead-search-menu[hidden]") {
           display(.none)
         }
         descendant(".typeahead-search-pending") {
@@ -384,6 +398,9 @@ struct TypeaheadSearchState {
           item.setAttribute(data("results-generation"), genStr)
         }
       }
+
+      let initialOpen = stringEquals(self.menuElement?.getAttribute(data("open")) ?? "", "true")
+      syncExpanded(initialOpen)
 
       bindEvents()
     }
@@ -465,6 +482,7 @@ struct TypeaheadSearchState {
       guard let menu = menuElement else {
         menuItems = []
         state.clearSelection()
+        syncExpanded(false)
         updateMenuItemStates()
         return
       }
@@ -517,14 +535,15 @@ struct TypeaheadSearchState {
         menu.removeAttribute(data("results-query"))
         menu.removeAttribute(data("results-generation"))
       }
-      updateMenuItemStates()
-
       // Show menu if we have items
       if !menuItems.isEmpty {
         showMenu()
       } else {
         hideMenu()
       }
+      let isOpen = stringEquals(menu.getAttribute(data("open")) ?? "", "true")
+      syncExpanded(isOpen)
+      updateMenuItemStates()
     }
 
     private func handleInput() {
@@ -654,16 +673,25 @@ struct TypeaheadSearchState {
       }
     }
 
+    private func syncExpanded(_ expanded: Bool) {
+      inputElement?.setAttribute("aria-expanded", expanded ? "true" : "false")
+      if !expanded {
+        inputElement?.removeAttribute("aria-activedescendant")
+      }
+    }
+
     private func showMenu() {
       guard let menu = menuElement else { return }
       menu.removeAttribute("hidden")
       menu.setAttribute(data("open"), true)
+      syncExpanded(true)
     }
 
     private func hideMenu() {
       guard let menu = menuElement else { return }
       menu.setAttribute(.hidden, "")
       menu.setAttribute(data("open"), false)
+      syncExpanded(false)
     }
 
     private func updateMenuItemStates() {

@@ -19,9 +19,32 @@ public enum TableResizerKeyboardAction: Equatable, Sendable {
 /// resizers (shared between SSR tests and Embedded Swift WASM hydration).
 public enum TableResizerLogic {
   public static let defaultMinimumWidth: Double = 50.0
+  public static let selectionMinimumWidth: Double = 44.0
   public static let maximumWidth: Double = 2000.0
   public static let step: Double = 16.0
   public static let largeStep: Double = 48.0
+
+  /// Computes consistent initial ARIA bounds (`aria-valuemin`, optional
+  /// `aria-valuenow`, and `aria-valuemax`) for a column resizer handle so that
+  /// `min <= now <= max` always holds at SSR time.
+  public static func initialBounds(
+    declaredWidth: Int?,
+    isSelection: Bool
+  ) -> (min: Int, now: Int?, max: Int) {
+    let maxBound = Int(maximumWidth)
+    if isSelection {
+      let minBound = Int(selectionMinimumWidth)
+      let nowBound = min(max(declaredWidth ?? minBound, minBound), maxBound)
+      return (min: minBound, now: nowBound, max: maxBound)
+    }
+    let defaultMin = Int(defaultMinimumWidth)
+    guard let declared = declaredWidth else {
+      return (min: defaultMin, now: nil, max: maxBound)
+    }
+    let minBound = declared > 0 ? min(defaultMin, declared) : defaultMin
+    let nowBound = min(max(declared, minBound), maxBound)
+    return (min: minBound, now: nowBound, max: maxBound)
+  }
 
   /// Maps a `keydown` event on `.table-resizer` to a column resize action.
   /// RTL mirrors `ArrowLeft` / `ArrowRight` so moving toward the inline-end
@@ -46,10 +69,15 @@ public enum TableResizerLogic {
     return nil
   }
 
-  /// Clamps a proposed column width between the column's minimum floor (never
-  /// below `defaultMinimumWidth`) and `maximumWidth`.
-  public static func clampedWidth(_ proposed: Double, minWidth: Double) -> Double {
-    let floor = max(defaultMinimumWidth, minWidth)
+  /// Clamps a proposed column width between the column's minimum floor and
+  /// `maximumWidth`. `floor` defaults to `defaultMinimumWidth` (50px); narrow
+  /// columns such as the 44px selection column pass their resolved floor.
+  public static func clampedWidth(
+    _ proposed: Double,
+    minWidth: Double,
+    floor minimumFloor: Double = defaultMinimumWidth
+  ) -> Double {
+    let floor = max(minimumFloor, minWidth)
     return min(max(proposed, floor), maximumWidth)
   }
 }
@@ -230,6 +258,7 @@ public struct TableView: HTMLContent {
     public let url: String?  // When set, row becomes a navigable link
     public let customClass: String
     public let dataAttributes: [AttributePair]
+    public let groupToggleLabel: String?
 
     public init(
       id: String? = nil,
@@ -238,7 +267,8 @@ public struct TableView: HTMLContent {
       isGroupHeader: Bool = false,
       url: String? = nil,
       customClass: String = "",
-      dataAttributes: [AttributePair] = []
+      dataAttributes: [AttributePair] = [],
+      groupToggleLabel: String? = nil
     ) {
       self.id = id
       self.cells = cells
@@ -247,6 +277,7 @@ public struct TableView: HTMLContent {
       self.url = url
       self.customClass = customClass
       self.dataAttributes = dataAttributes
+      self.groupToggleLabel = groupToggleLabel
     }
 
     #if SERVER
@@ -257,7 +288,8 @@ public struct TableView: HTMLContent {
         isGroupHeader: Bool = false,
         url: String? = nil,
         customClass: String = "",
-        dataAttributes: [AttributePair] = []
+        dataAttributes: [AttributePair] = [],
+        groupToggleLabel: String? = nil
       ) {
         var nodePairs: [NodePair] = []
         for (key, value) in cells {
@@ -270,7 +302,8 @@ public struct TableView: HTMLContent {
           isGroupHeader: isGroupHeader,
           url: url,
           customClass: customClass,
-          dataAttributes: dataAttributes
+          dataAttributes: dataAttributes,
+          groupToggleLabel: groupToggleLabel
         )
       }
 
@@ -281,7 +314,8 @@ public struct TableView: HTMLContent {
         isGroupHeader: Bool = false,
         url: String? = nil,
         customClass: String = "",
-        dataAttributes: [AttributePair] = []
+        dataAttributes: [AttributePair] = [],
+        groupToggleLabel: String? = nil
       ) {
         var nodePairs: [NodePair] = []
         for (key, value) in cells {
@@ -294,11 +328,12 @@ public struct TableView: HTMLContent {
           isGroupHeader: isGroupHeader,
           url: url,
           customClass: customClass,
-          dataAttributes: dataAttributes
+          dataAttributes: dataAttributes,
+          groupToggleLabel: groupToggleLabel
         )
       }
 
-      public init(_ view: TableRowView) {
+      public init(_ view: TableRowView, groupToggleLabel: String? = nil) {
         var nodePairs: [NodePair] = []
         for cell in view.cells {
           nodePairs.append(NodePair(cell.columnID ?? "unknown", cell.build()))
@@ -310,7 +345,8 @@ public struct TableView: HTMLContent {
           isGroupHeader: view.isGroupHeader,
           url: nil,
           customClass: view.class,
-          dataAttributes: view.data
+          dataAttributes: view.data,
+          groupToggleLabel: groupToggleLabel
         )
       }
     #endif
@@ -615,14 +651,19 @@ public struct TableView: HTMLContent {
                       }
 
                       // Column resizer separator handle
-                      div { "" }
+                      let selectionBounds = TableResizerLogic.initialBounds(declaredWidth: 44, isSelection: true)
+                      var selectionResizer = div { "" }
                         .class("table-resizer")
                         .role(.separator)
                         .addingAttribute("aria-orientation", "vertical")
                         .tabindex(0)
                         .ariaLabel("Resize selection column")
-                        .ariaValueMin(50)
-                        .ariaValueNow(44)
+                        .ariaValueMin(selectionBounds.min)
+                        .ariaValueMax(selectionBounds.max)
+                      if let selectionNow = selectionBounds.now {
+                        selectionResizer = selectionResizer.ariaValueNow(selectionNow)
+                      }
+                      selectionResizer
                     }
                 .scope(.col)
                     .data("table-column-id", "selection")
@@ -642,14 +683,19 @@ public struct TableView: HTMLContent {
                     let resizerLabel = stringIsEmpty(column.label)
                       ? (stringIsEmpty(column.id) ? "Resize column" : "Resize \(column.id) column")
                       : "Resize \(column.label) column"
+                    let resizerBounds = TableResizerLogic.initialBounds(
+                      declaredWidth: column.fittedHeaderWidth,
+                      isSelection: false
+                    )
                     var resizerNode = div { "" }
                       .class("table-resizer")
                       .role(.separator)
                       .addingAttribute("aria-orientation", "vertical")
                       .tabindex(0)
                       .ariaLabel(resizerLabel)
-                      .ariaValueMin(50)
-                    if let initialWidth = column.fittedHeaderWidth {
+                      .ariaValueMin(resizerBounds.min)
+                      .ariaValueMax(resizerBounds.max)
+                    if let initialWidth = resizerBounds.now {
                       resizerNode = resizerNode.ariaValueNow(initialWidth)
                     }
                     var thNode = th {
@@ -820,14 +866,26 @@ public struct TableView: HTMLContent {
                         } else {
                           if useRowGroups && isFirstCell {
                             th {
-                              // Group header gets animated triangle toggle
+                              // Group header gets keyboard-accessible disclosure button wrapping the chevron
                               if row.isGroupHeader, let gid = row.groupID {
-                                AnimatedRightDownChevronView(
-                                  id: "table-group-\(gid)",
-                                  expanded: false,
-                                  // Beside the header: its 22px line.
-                                  size: lineHeightSmall22
-                                )
+                                let toggleLabel: String
+                                if let custom = row.groupToggleLabel, !stringIsEmpty(custom) {
+                                  toggleLabel = custom
+                                } else {
+                                  toggleLabel = stringJoin(["Toggle group ", gid], separator: "")
+                                }
+                                button {
+                                  AnimatedRightDownChevronView(
+                                    id: stringJoin(["table-group-", gid], separator: ""),
+                                    expanded: false,
+                                    // Beside the header: its 22px line.
+                                    size: lineHeightSmall22
+                                  )
+                                }
+                                .type(.button)
+                                .class("table-group-toggle")
+                                .ariaExpanded(false)
+                                .ariaLabel(toggleLabel)
                               }
                               // Child rows get indentation
                               if isGroupChild {
@@ -1011,6 +1069,20 @@ public struct TableView: HTMLContent {
         color(.currentColor)
       }
       selector("& .table-group-header .animated-right-down-chevron-view", "& .lemma-history-toggle", "& .table-subrow-toggle") { cursor(.pointer) }
+      descendant(".table-group-toggle") {
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+        backgroundColor(backgroundColorTransparent)
+        border(.none)
+        padding(0)
+        color(.inherit)
+        cursor(cursorBaseHover)
+        pseudoClass(.focusVisible) {
+          outline(borderWidthThick, .solid, borderColorBlueFocus)
+          outlineOffset(px(2))
+        }
+      }
       selector("&.table-measure-root") {
         position(.absolute).important()
         visibility(.hidden).important()
@@ -1199,15 +1271,15 @@ public struct TableView: HTMLContent {
       // so shaded zebra-striped rows keep `--background-color-stripe` instead of
       // flashing `--background-color-base`.
       selector(
-        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
-        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .table-group-toggle:hover, .table-group-toggle:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:hover:not(:has(.table-selection-container:hover, .table-selection-container:active, .table-group-toggle:hover, .table-group-toggle:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
       ) { backgroundColor(backgroundColorStripeHover).important() }
       selector(
-        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):active:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
-        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:active:not(:has(.table-selection-container:hover, .table-selection-container:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr[data-url]:not([data-url='']):active:not(:has(.table-selection-container:hover, .table-selection-container:active, .table-group-toggle:hover, .table-group-toggle:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))",
+        "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:active:not(:has(.table-selection-container:hover, .table-selection-container:active, .table-group-toggle:hover, .table-group-toggle:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
       ) { backgroundColor(backgroundColorStripeActive).important() }
       selector("& .table-table-borders-vertical td:last-child", "& .table-table-borders-vertical th:last-child") { borderInlineEnd(.none) }
-      selector("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button", "& .table-table td > span", "& .table-table th > span") {
+      selector("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button:not(.table-group-toggle)", "& .table-table td > span", "& .table-table th > span") {
         whiteSpace(.nowrap).important()
         textOverflow(.clip).important()
         display(.block)
@@ -1236,7 +1308,7 @@ public struct TableView: HTMLContent {
       // A column width is a starting size for its values. Its heading is the
       // only name a reader has for those values, so the heading may enlarge the
       // column but must never be abbreviated.
-      selector("& .table-table th > div:not(.table-resizer)", "& .table-table th > button", "& .table-table th > span") {
+      selector("& .table-table th > div:not(.table-resizer)", "& .table-table th > button:not(.table-group-toggle)", "& .table-table th > span") {
         width(.maxContent).important()
         whiteSpace(.nowrap).important()
         textOverflow(.clip).important()
@@ -1669,8 +1741,16 @@ public struct TableView: HTMLContent {
     }
 
     private func setColumnWidth(for header: DOM.Element, width: Double) {
-      let rounded = intToString(Int(ceil(width)))
+      let maxBound = Int(TableResizerLogic.maximumWidth)
+      let roundedInt = min(max(1, Int(ceil(width))), maxBound)
+      let rounded = intToString(roundedInt)
       if let resizer = header.querySelector(".table-resizer") {
+        _ = resizer.setAttribute("aria-valuemax", intToString(maxBound))
+        if let existingMin = resizer.getAttribute("aria-valuemin").flatMap({ parseInt($0) }),
+          existingMin > roundedInt
+        {
+          _ = resizer.setAttribute("aria-valuemin", rounded)
+        }
         _ = resizer.setAttribute("aria-valuenow", rounded)
       }
       guard let columnID = header.getAttribute(data("table-column-id")) else { return }
@@ -1709,8 +1789,32 @@ public struct TableView: HTMLContent {
       return nil
     }
 
+    private func initialDeclaredMinimumWidth(for th: DOM.Element) -> Double {
+      if stringEquals(columnKey(th), "selection") {
+        return TableResizerLogic.selectionMinimumWidth
+      }
+      var base = TableResizerLogic.defaultMinimumWidth
+      let declaredWidthAttr = th.getAttribute(data("width")) ?? ""
+      if stringEndsWith(declaredWidthAttr, "px"),
+        let parsed = parseDouble(stringRemoveSuffix(declaredWidthAttr, "px")),
+        parsed > 0,
+        parsed < base
+      {
+        base = ceil(parsed)
+      }
+      if let resizer = th.querySelector(".table-resizer"),
+        let minAttr = resizer.getAttribute("aria-valuemin"),
+        let parsedMin = parseDouble(minAttr),
+        parsedMin > 0,
+        parsedMin < base
+      {
+        base = ceil(parsedMin)
+      }
+      return base
+    }
+
     private func columnMinimumWidth(for th: DOM.Element) -> Double {
-      var floor = TableResizerLogic.defaultMinimumWidth
+      var floor = initialDeclaredMinimumWidth(for: th)
       let headerWidth = ceil(measureCellContent(th))
       if headerWidth > floor { floor = headerWidth }
       let cssMinWidth = window.getComputedStyle(th).getPropertyValue("min-width")
@@ -1723,23 +1827,43 @@ public struct TableView: HTMLContent {
       return floor
     }
 
-    private func syncMissingResizerAria() {
+    private func syncResizerAria() {
       let headers = Array(self.table.querySelectorAll("thead th"))
         .filter { !$0.classList.contains("table-th-spacer") }
-      var missing: [(resizer: DOM.Element, header: DOM.Element)] = []
+      var entries: [(resizer: DOM.Element, header: DOM.Element)] = []
       for header in headers {
-        if let resizer = header.querySelector(".table-resizer"), !resizer.hasAttribute("aria-valuenow") {
-          missing.append((resizer: resizer, header: header))
+        if let resizer = header.querySelector(".table-resizer") {
+          entries.append((resizer: resizer, header: header))
         }
       }
-      guard !missing.isEmpty else { return }
+      guard !entries.isEmpty else { return }
       var widths: [Double] = []
-      widths.reserveCapacity(missing.count)
-      for entry in missing {
+      widths.reserveCapacity(entries.count)
+      for entry in entries {
         widths.append(Double(entry.header.getBoundingClientRect()?.width ?? 0))
       }
-      for (index, entry) in missing.enumerated() where widths[index] > 0 {
-        _ = entry.resizer.setAttribute("aria-valuenow", intToString(Int(ceil(widths[index]))))
+      let maxBound = Int(TableResizerLogic.maximumWidth)
+      let maxStr = intToString(maxBound)
+      for (index, entry) in entries.enumerated() {
+        let resizer = entry.resizer
+        _ = resizer.setAttribute("aria-valuemax", maxStr)
+        let measured = widths[index] > 0 ? Int(ceil(widths[index])) : nil
+        let existingMin = resizer.getAttribute("aria-valuemin").flatMap { parseInt($0) }
+        let defaultMin = Int(ceil(initialDeclaredMinimumWidth(for: entry.header)))
+        var minVal = existingMin ?? defaultMin
+        if minVal < 1 { minVal = defaultMin }
+        if let w = measured, w < minVal {
+          minVal = w
+        }
+        if minVal > maxBound { minVal = maxBound }
+        _ = resizer.setAttribute("aria-valuemin", intToString(minVal))
+        if let w = measured {
+          let clampedNow = min(max(w, minVal), maxBound)
+          _ = resizer.setAttribute("aria-valuenow", intToString(clampedNow))
+        } else if let existingNow = resizer.getAttribute("aria-valuenow").flatMap({ parseInt($0) }) {
+          let clampedNow = min(max(existingNow, minVal), maxBound)
+          _ = resizer.setAttribute("aria-valuenow", intToString(clampedNow))
+        }
       }
     }
 
@@ -1780,8 +1904,20 @@ public struct TableView: HTMLContent {
         setColumnWidth(for: header, width: w)
         total += ceil(w)
       }
-      if let minWidth, let resizer = activeHeader.querySelector(".table-resizer") {
-        _ = resizer.setAttribute("aria-valuemin", intToString(Int(ceil(minWidth))))
+      if let resizer = activeHeader.querySelector(".table-resizer") {
+        let maxBound = Int(TableResizerLogic.maximumWidth)
+        let nowVal = min(max(1, Int(ceil(newWidth))), maxBound)
+        let resolvedMin: Int
+        if let minWidth {
+          resolvedMin = min(max(1, Int(ceil(minWidth))), nowVal)
+        } else if let existingMin = resizer.getAttribute("aria-valuemin").flatMap({ parseInt($0) }) {
+          resolvedMin = min(max(1, existingMin), nowVal)
+        } else {
+          resolvedMin = min(Int(TableResizerLogic.defaultMinimumWidth), nowVal)
+        }
+        _ = resizer.setAttribute("aria-valuemin", intToString(resolvedMin))
+        _ = resizer.setAttribute("aria-valuenow", intToString(nowVal))
+        _ = resizer.setAttribute("aria-valuemax", intToString(maxBound))
       }
       setTableWidth(total + ceil(spacerWidth))
     }
@@ -1957,11 +2093,22 @@ public struct TableView: HTMLContent {
         fittedWidths.append(fittedWidth)
         total += ceil(fittedWidth)
       }
-      // Populate initial `aria-valuenow` on flex columns whose width was not
+      // Populate initial resizer ARIA bounds on headers whose width was not
       // known at SSR time without triggering an extra layout pass.
+      let maxBound = Int(TableResizerLogic.maximumWidth)
+      let maxStr = intToString(maxBound)
       for (index, header) in headers.enumerated() where currentWidths[index] > 0 {
-        if let resizer = header.querySelector(".table-resizer"), !resizer.hasAttribute("aria-valuenow") {
-          _ = resizer.setAttribute("aria-valuenow", intToString(Int(ceil(currentWidths[index]))))
+        if let resizer = header.querySelector(".table-resizer") {
+          _ = resizer.setAttribute("aria-valuemax", maxStr)
+          let measured = min(max(1, Int(ceil(currentWidths[index]))), maxBound)
+          if let existingMin = resizer.getAttribute("aria-valuemin").flatMap({ parseInt($0) }),
+            existingMin > measured
+          {
+            _ = resizer.setAttribute("aria-valuemin", intToString(measured))
+          }
+          if !resizer.hasAttribute("aria-valuenow") {
+            _ = resizer.setAttribute("aria-valuenow", intToString(measured))
+          }
         }
       }
       // Leave fluid tables untouched when every header already fits; freezing
@@ -1994,10 +2141,16 @@ public struct TableView: HTMLContent {
       sortButtons = Array(table.querySelectorAll(".table-sort-button"))
       groupHeaders = Array(table.querySelectorAll(".table-group-header"))
 
-      // Pre-populate collapsedGroups with any groups that start collapsed (pointing right or data-expanded="false")
+      // Pre-populate collapsedGroups with any groups that start collapsed
       for header in groupHeaders {
         if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
-          if let rightDownChevron = header.querySelector("[data-expanded]") {
+          if let toggle = header.querySelector(".table-group-toggle"),
+            let ariaExpanded = toggle.getAttribute("aria-expanded")
+          {
+            if !stringEquals(ariaExpanded, "true") {
+              collapsedGroups.append(groupID)
+            }
+          } else if let rightDownChevron = header.querySelector("[data-expanded]") {
             let isExpanded = stringEquals(rightDownChevron.getAttribute(data("expanded")) ?? "true", "true")
             if !isExpanded {
               collapsedGroups.append(groupID)
@@ -2158,7 +2311,7 @@ public struct TableView: HTMLContent {
       if let currentTable = table.querySelector(".table-table") {
         self.tableTable = currentTable
       }
-      syncMissingResizerAria()
+      syncResizerAria()
       rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
       for input in rowInputs {
         guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
@@ -2170,18 +2323,27 @@ public struct TableView: HTMLContent {
 
       groupHeaders = Array(table.querySelectorAll(".table-group-header"))
       for header in groupHeaders {
-        if let chevron = header.querySelector(".animated-right-down-chevron-view"),
-          !stringEquals(chevron.getAttribute(data("table-row-bound")) ?? "", "true")
+        if let toggle = header.querySelector(".table-group-toggle"),
+          !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
         {
-          chevron.setAttribute(data("table-row-bound"), "true")
+          toggle.setAttribute(data("table-row-bound"), "true")
           if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
-            let expandedAttr = header.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
-            let isCollapsed = expandedAttr.map { !stringEquals($0, "true") } ?? true
+            let ariaExpanded = toggle.getAttribute("aria-expanded")
+            let chevronExpanded = toggle.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
+              ?? header.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
+            let isCollapsed: Bool
+            if let ariaExpanded {
+              isCollapsed = !stringEquals(ariaExpanded, "true")
+            } else if let chevronExpanded {
+              isCollapsed = !stringEquals(chevronExpanded, "true")
+            } else {
+              isCollapsed = true
+            }
             if isCollapsed && !collapsedGroups.contains(where: { stringEquals($0, groupID) }) {
               collapsedGroups.append(groupID)
             }
           }
-          _ = chevron.addEventListener(.click) { [self] _ in
+          _ = toggle.addEventListener(.click) { [self] _ in
             self.toggleGroup(header)
           }
         }
@@ -2262,10 +2424,14 @@ public struct TableView: HTMLContent {
       }
 
       dragFloor = columnMinimumWidth(for: th)
-      _ = resizer.setAttribute("aria-valuemin", intToString(Int(ceil(dragFloor))))
-      if startWidth > 0 {
-        _ = resizer.setAttribute("aria-valuenow", intToString(Int(ceil(startWidth))))
+      let maxBound = Int(TableResizerLogic.maximumWidth)
+      let startInt = startWidth > 0 ? min(max(1, Int(ceil(startWidth))), maxBound) : nil
+      let initialMin = startInt.map { min(max(1, Int(ceil(dragFloor))), $0) } ?? max(1, Int(ceil(dragFloor)))
+      _ = resizer.setAttribute("aria-valuemin", intToString(initialMin))
+      if let startInt {
+        _ = resizer.setAttribute("aria-valuenow", intToString(startInt))
       }
+      _ = resizer.setAttribute("aria-valuemax", intToString(maxBound))
 
       resizer.classList.add("resizing")
       _ = resizer.setAttribute(data("resizing"), "true")
@@ -2316,7 +2482,7 @@ public struct TableView: HTMLContent {
       let isRTL = stringEquals(window.getComputedStyle(th).getPropertyValue("direction"), "rtl")
       let delta = isRTL ? (startX - event.clientX) : (event.clientX - startX)
       hasDragged = true
-      let newWidth = TableResizerLogic.clampedWidth(startWidth + delta, minWidth: dragFloor)
+      let newWidth = TableResizerLogic.clampedWidth(startWidth + delta, minWidth: dragFloor, floor: dragFloor)
       applyResizedWidths(activeHeader: th, newWidth: newWidth, minWidth: dragFloor, useStartWidths: true)
     }
 
@@ -2345,7 +2511,7 @@ public struct TableView: HTMLContent {
         } else {
           baseWidth = minWidth
         }
-        let newWidth = TableResizerLogic.clampedWidth(baseWidth + delta, minWidth: minWidth)
+        let newWidth = TableResizerLogic.clampedWidth(baseWidth + delta, minWidth: minWidth, floor: minWidth)
         applyResizedWidths(activeHeader: th, newWidth: newWidth, minWidth: minWidth, useStartWidths: false)
       case .autoFit:
         snapResize(event, resizer: resizer)
@@ -2383,7 +2549,7 @@ public struct TableView: HTMLContent {
       // Snap to the measured content width, rounded up to avoid fractional
       // subpixel truncation. The colgroup owns the resulting width.
       let minWidth = columnMinimumWidth(for: th)
-      let clampedWidth = TableResizerLogic.clampedWidth(ceil(maxWidth), minWidth: minWidth)
+      let clampedWidth = TableResizerLogic.clampedWidth(ceil(maxWidth), minWidth: minWidth, floor: minWidth)
       applyResizedWidths(activeHeader: th, newWidth: clampedWidth, minWidth: minWidth, useStartWidths: false)
     }
 
@@ -2495,10 +2661,14 @@ public struct TableView: HTMLContent {
               }
             }
             
-            // Reset any rotated chevrons inside the child row
+            // Reset any rotated chevrons and disclosure toggles inside the child row
             let childChevrons = child.querySelectorAll("[data-expanded='true']")
             for chevron in childChevrons {
               chevron.setAttribute(data("expanded"), "false")
+            }
+            let childToggles = child.querySelectorAll(".table-group-toggle[aria-expanded='true'], .lemma-history-toggle[aria-expanded='true'], .table-subrow-toggle[aria-expanded='true']")
+            for childToggle in childToggles {
+              childToggle.setAttribute("aria-expanded", "false")
             }
           }
         }
@@ -2517,6 +2687,9 @@ public struct TableView: HTMLContent {
         setTimer(timer, for: groupID, in: &groupTimers)
       }
 
+      if let toggle = header.querySelector(".table-group-toggle") {
+        toggle.setAttribute("aria-expanded", isCollapsed ? "true" : "false")
+      }
       // Morph / rotate chevrons on header generically (supports both SMIL morph up/down and CSS rotate right/down chevrons)
       if let upDownChevron = AnimatedUpDownChevronFactory.from(element: header) {
         upDownChevron.morph(toExpanded: isCollapsed)

@@ -312,9 +312,8 @@ public struct PaginationView: HTMLContent {
         alignItems(.center)
         maxWidth(px(600))
         margin(0, .auto)
-        // Its parts (chevron, indicator, chevron) apart: 4 round a large
-        // control (48, user, 2026-11-07) and a medium one (40), 2 round a
-        // small one (32), on a phone too.
+        // Its parts (chevron, indicator, chevron) apart: 4 across sizes,
+        // including on a phone (4px grid).
         gap(spacing4)
       }
       // Every pager medium (user, 2026-10-10): its text a medium
@@ -456,7 +455,7 @@ public struct PaginationView: HTMLContent {
           gap(spacing4).important()
         }
         selector("\(ButtonView.phoneStep) &.pagination-size-medium", "\(ButtonView.phoneStep) &.pagination-size-normal") {
-          gap(spacing2).important()
+          gap(spacing4).important()
         }
         selector("\(ButtonView.phoneStep) &.pagination-size-normal .page-box") {
           padding(ButtonView.ButtonSize.small.padding).important()

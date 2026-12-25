@@ -23,7 +23,9 @@ public struct DiffLabelView: HTMLContent {
     IconLabelView(
       text,
       mark: IconView(icon: { s in DiffIconView(size: s) }, size: fontSizeMedium16).build(),
-      class: stringIsEmpty(`class`) ? "diff-label" : "diff-label \(`class`)"
+      class: stringIsEmpty(`class`)
+        ? "diff-label-view diff-label"
+        : stringJoin(["diff-label-view diff-label ", `class`], separator: "")
     ).build()
   }
 }

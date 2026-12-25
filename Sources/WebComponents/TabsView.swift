@@ -57,6 +57,12 @@
 
     public func build() -> DOM.Node {
       let active = activeTab ?? tabs.first?.name ?? ""
+      let isNavigationMode =
+        !tabs.isEmpty
+        && tabs.allSatisfy {
+          if let url = $0.url { return LinkView.isSafeURL(url) }
+          return false
+        }
 
       return div {
         div {
@@ -70,38 +76,69 @@
               .data("visible", false)
           }
 
-          div {
-            // Solid tabs: the active tab's pill glides to the tab chosen.
-            if variant == .solid { SlidingPillView() }
-            for tab in tabs {
-              let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
-
-              if let url = tab.url, LinkView.isSafeURL(url) {
-                // URL tabs render as anchor links (navigation)
-                a { tab.label.isEmpty ? tab.name : tab.label }
-                  .href(url)
-                  .class(tabClass)
-                  .role("tab")
-                  .ariaSelected(tab.name == active)
-                  .id("\(idPrefix)tab-\(tab.name)")
-                  .data("tab-name", tab.name)
-              } else {
-                // Panel-switching tabs render as buttons
-                button { tab.label.isEmpty ? tab.name : tab.label }
-                  .type(.button)
-                  .class(tabClass)
-                  .role("tab")
-                  .ariaSelected(tab.name == active)
-                  .ariaControls("\(idPrefix)panel-\(tab.name)")
-                  .id("\(idPrefix)tab-\(tab.name)")
-                  .data("tab-name", tab.name)
-                  .disabled(tab.disabled)
-                  .tabindex(tab.name == active ? 0 : -1)
+          if isNavigationMode {
+            nav {
+              // Solid tabs: the active tab's pill glides to the tab chosen.
+              if variant == .solid { SlidingPillView() }
+              for tab in tabs {
+                let isActive = tab.name == active
+                let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
+                if let url = tab.url, LinkView.isSafeURL(url) {
+                  var link = a { tab.label.isEmpty ? tab.name : tab.label }
+                    .href(url)
+                    .class(tabClass)
+                    .id("\(idPrefix)tab-\(tab.name)")
+                    .data("tab-name", tab.name)
+                    .data("active", isActive ? "true" : "false")
+                  if isActive {
+                    link = link.ariaCurrent("page")
+                  }
+                  link
+                }
               }
             }
+            .class("tabs-list")
+            .ariaLabel("Tabs")
+          } else {
+            div {
+              // Solid tabs: the active tab's pill glides to the tab chosen.
+              if variant == .solid { SlidingPillView() }
+              for tab in tabs {
+                let isActive = tab.name == active
+                let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
+
+                if let url = tab.url, LinkView.isSafeURL(url) {
+                  var link = a { tab.label.isEmpty ? tab.name : tab.label }
+                    .href(url)
+                    .class(tabClass)
+                    .id("\(idPrefix)tab-\(tab.name)")
+                    .data("tab-name", tab.name)
+                    .data("active", isActive ? "true" : "false")
+                  if isActive {
+                    link = link.ariaCurrent("page")
+                  }
+                  link
+                } else {
+                  var tabButton = button { tab.label.isEmpty ? tab.name : tab.label }
+                    .type(.button)
+                    .class(tabClass)
+                    .role("tab")
+                    .ariaSelected(isActive)
+                    .id("\(idPrefix)tab-\(tab.name)")
+                    .data("tab-name", tab.name)
+                    .data("active", isActive ? "true" : "false")
+                    .disabled(tab.disabled)
+                    .tabindex(isActive ? 0 : -1)
+                  if !tab.content.isEmpty {
+                    tabButton = tabButton.ariaControls("\(idPrefix)panel-\(tab.name)")
+                  }
+                  tabButton
+                }
+              }
+            }
+            .class("tabs-list")
+            .role("tablist")
           }
-          .class("tabs-list")
-          .role("tablist")
 
           if variant == .quiet {
             button { ChevronRightIconView(size: lineHeightSmall22) }
@@ -114,18 +151,20 @@
         }
         .class("tabs-header")
 
-        for tab in tabs {
-          let isActive = tab.name == active
-          section {
-            tab.content
+        if !isNavigationMode {
+          for tab in tabs where !tab.content.isEmpty {
+            let isActive = tab.name == active
+            section {
+              tab.content
+            }
+            .class("tab-panel")
+            .role("tabpanel")
+            .id("\(idPrefix)panel-\(tab.name)")
+            .data("tab-panel", tab.name)
+            .ariaLabelledby("\(idPrefix)tab-\(tab.name)")
+            .tabindex(0)
+            .hidden(!isActive)
           }
-          .class("tab-panel")
-          .role("tabpanel")
-          .id("\(idPrefix)panel-\(tab.name)")
-          .data("tab-panel", tab.name)
-          .ariaLabelledby("\(idPrefix)tab-\(tab.name)")
-          .tabindex(0)
-          .hidden(!isActive)
         }
       }
       .class(
@@ -191,8 +230,8 @@
           CSS.Property("isolation", "isolate")
         }
 
-        // Tab buttons—ONE rule chain covers both <a> and <button> tags
-        selector("& [role='tab']") {
+        // Tab items—ONE rule chain covers both navigation <a> links and <button role="tab"> controls
+        selector("& .tab-view") {
           display(.flex)
           alignItems(.center)
           justifyContent(.center)
@@ -212,8 +251,8 @@
           borderRadius(borderRadiusPill)
           textDecoration(.none)
         }
-        selector("&.tabs-full-width [role='tab']") { flex(1) }
-        selector("&.tabs-quiet [role='tab']") {
+        selector("&.tabs-full-width .tab-view") { flex(1) }
+        selector("&.tabs-quiet .tab-view") {
           // 12 on every side of 16px type's 22px line, inside the 1px border: 48.
           padding(spacing12)
           boxSizing(.borderBox)
@@ -221,13 +260,13 @@
           fontWeight(fontWeightNormal)
           lineHeight(lineHeightSmall22)
         }
-        selector("&.tabs-solid [role='tab']") {
+        selector("&.tabs-solid .tab-view") {
           // 12 on every side of 16px type's 22px line, inside the 1px border: 48.
           padding(spacing12)
           fontSize(fontSizeMedium16)
           lineHeight(lineHeightSmall22)
         }
-        selector("&.tabs-quiet [role='tab'][aria-selected='true']") {
+        selector("&.tabs-quiet .tab-view[data-active='true']") {
           cursor(.default)
           color(colorBase)
           fontWeight(fontWeightSemiBold)
@@ -235,7 +274,7 @@
         // A tab's hover and press fills paint on a layer under the sliding
         // pill, its label over it: a tab hovered while the pill slides past
         // never covers the pill and clips its label (user, 2026-10-12).
-        selector("&.tabs-solid [role='tab']::before") {
+        selector("&.tabs-solid .tab-view::before") {
           content("\"\"")
           position(.absolute)
           CSS.Property("inset", "calc(-1 * \(borderWidthBase.value))")
@@ -246,32 +285,32 @@
           transition("background-color \(transitionDurationBase.value) \(transitionTimingFunctionSystem.value)")
           media(prefersReducedMotion(.reduce)) { transition(.none).important() }
         }
-        selector("&.tabs-solid [role='tab'][aria-selected='true']") {
+        selector("&.tabs-solid .tab-view[data-active='true']") {
           cursor(.default)
           color(colorOnSolid)
           backgroundColor(backgroundColorBlue)
           fontWeight(fontWeightSemiBold)
         }
         // Once the pill is placed it is the active tab's fill.
-        selector("&.tabs-solid .tabs-list[data-sliding-pill='ready'] [role='tab'][aria-selected='true']") {
+        selector("&.tabs-solid .tabs-list[data-sliding-pill='ready'] .tab-view[data-active='true']") {
           backgroundColor(backgroundColorTransparent)
         }
-        selector("&.tabs-quiet [role='tab'][aria-selected='false']") { color(colorSubtle) }
-        selector("&.tabs-solid [role='tab'][aria-selected='false']") { color(colorBlue) }
-        selector("&.tabs-solid [role='tab']:hover[aria-selected='false']") { color(colorBase) }
-        selector("&.tabs-solid [role='tab']:hover[aria-selected='false']::before") {
+        selector("&.tabs-quiet .tab-view[data-active='false']") { color(colorSubtle) }
+        selector("&.tabs-solid .tab-view[data-active='false']") { color(colorBlue) }
+        selector("&.tabs-solid .tab-view:hover[data-active='false']") { color(colorBase) }
+        selector("&.tabs-solid .tab-view:hover[data-active='false']::before") {
           backgroundColor(backgroundColorInteractiveSubtleHover)
         }
-        selector("& [role='tab']:focus-visible") {
+        selector("& .tab-view:focus-visible") {
           outline(borderWidthThick, .solid, borderColorBlue)
           outlineOffset(px(-2))
         }
-        selector("&.tabs-solid [role='tab']:active") {
+        selector("&.tabs-solid .tab-view:active") {
           color(colorOnSolid)
           outline(.none)
         }
-        selector("&.tabs-solid [role='tab']:active::before") { backgroundColor(backgroundColorBlue) }
-        selector("& [role='tab'].disabled", "& [role='tab'][disabled]", "& [role='tab'][aria-disabled='true']") {
+        selector("&.tabs-solid .tab-view:active::before") { backgroundColor(backgroundColorBlue) }
+        selector("& .tab-view.disabled", "& .tab-view[disabled]", "& .tab-view[aria-disabled='true']") {
           color(colorDisabled)
           cursor(cursorNotAllowed)
           pointerEvents(.none)
@@ -339,7 +378,7 @@
       // other's tabs, panels, or scroll buttons.
       self.tabsList = tabs.querySelectorAll(".tabs-list").first { $0.closest(".tabs-view")?.id == tabs.id }
       self.tabButtons =
-        self.tabsList?.querySelectorAll("[role='tab']").filter { $0.closest(".tabs-view")?.id == tabs.id } ?? []
+        self.tabsList?.querySelectorAll(".tab-view").filter { $0.closest(".tabs-view")?.id == tabs.id } ?? []
       self.tabPanels = tabs.querySelectorAll(".tab-panel").filter { $0.closest(".tabs-view")?.id == tabs.id }
       self.scrollPrevButton = tabs.querySelectorAll("[\(data("scroll"))='prev']").first {
         $0.closest(".tabs-view")?.id == tabs.id
@@ -357,7 +396,7 @@
           self.updateScrollButtons()
         }
         if let pill = list.querySelector(":scope > .sliding-pill-view") {
-          SlidingPill.attach(pill, in: list) { list.querySelector("[role='tab'][aria-selected='true']") }
+          SlidingPill.attach(pill, in: list) { list.querySelector(".tab-view[data-active='true']") }
         }
       }
       restoreOrSaveTabPreference()
@@ -477,8 +516,18 @@
 
       for button in tabButtons {
         let isActive = stringEquals(button.getAttribute(data("tab-name")) ?? "", tabName)
-        button.setAttribute(.ariaSelected, isActive ? true : false)
-        button.setAttribute(.tabindex, isActive ? 0 : -1)
+        button.setAttribute(data("active"), isActive ? "true" : "false")
+
+        if button.hasAttribute("href") {
+          if isActive {
+            button.setAttribute("aria-current", "page")
+          } else {
+            button.removeAttribute("aria-current")
+          }
+        } else {
+          button.setAttribute(.ariaSelected, isActive ? true : false)
+          button.setAttribute(.tabindex, isActive ? 0 : -1)
+        }
 
         if isActive {
           _ = button.classList.add("tab-active")
@@ -505,7 +554,7 @@
       // navigates as it always did.
       if let list = tabsList, let pill = list.querySelector(":scope > .sliding-pill-view") {
         SlidingPill.place(
-          pill, in: list, under: list.querySelector("[role='tab'][aria-selected='true']"), animate: true)
+          pill, in: list, under: list.querySelector(".tab-view[data-active='true']"), animate: true)
       }
 
       let event = CustomEvent(type: "update:active", detail: tabName)

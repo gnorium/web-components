@@ -33,7 +33,11 @@ public struct PaginationFooterView: HTMLContent {
         pagination
       }
     }
-    .class(stringIsEmpty(`class`) ? "table-pagination" : "table-pagination \(`class`)")
+    .class(
+      stringIsEmpty(`class`)
+        ? "pagination-footer-view table-pagination"
+        : stringJoin(["pagination-footer-view table-pagination ", `class`], separator: "")
+    )
     .style {
       selector("&") {
         display(.flex)

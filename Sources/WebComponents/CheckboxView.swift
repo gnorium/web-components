@@ -344,17 +344,9 @@ public struct CheckboxView: HTMLContent {
         position(.relative)
       }
       selector("&[data-inline='true']") { display(.inlineFlex) }
-      selector("&[data-inline='false']") {
-        minHeight(minSizeInputBinary)
-        marginBlockEnd(spacing8)
-      }
+      selector("&[data-inline='false']") { minHeight(minSizeInputBinary) }
       selector("&[data-hide-label='true'][data-has-after-label='false']") { justifyContent(.center) }
       selector("&:not([data-hide-label='true']), &[data-has-after-label='true']") { gap(spacing8) }
-      selector("&[data-inline='true']:not([data-hide-label='true']), &[data-inline='true'][data-has-after-label='true']") {
-        marginInlineEnd(spacing16)
-      }
-      selector("&[data-inline='true']:last-child") { marginInlineEnd(0).important() }
-      selector("&[data-inline='false']:last-child") { marginBlockEnd(0).important() }
       selector(
         "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-text",
         "&:has(> .checkbox-icon-wrapper > .checkbox-input:disabled) > .checkbox-label-wrapper > .label-view > .label-text .label-icon",

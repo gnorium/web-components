@@ -277,7 +277,7 @@
         }
 
         if urlNewTab {
-          link = link.target(.blank).rel(.noopener)
+          link = link.target(.blank).rel(.noopener, .noreferrer)
         }
 
         return

@@ -57,6 +57,7 @@ public struct AnimatedRightDownChevronView: HTMLContent {
     .strokeWidth(117.61)
     .strokeLinecap(.butt)
     .strokeLinejoin(.miter)
+    .ariaHidden(true)
     .data("expanded", expanded ? "true" : "false")
     .style {
       selector("&") {

@@ -29,12 +29,22 @@
     /// The seconds before another link may be sent: the button counts them
     /// down from the start (`EmailVerification.resendCooldown`).
     let cooldown: Int
+    /// Whether the most recent verification email for a pending new address
+    /// failed to send, prompting the user to retry with Resend Email.
+    let deliveryFailed: Bool
     let `class`: String
 
-    public init(email: String, purpose: Purpose = .newAddress, cooldown: Int = 0, class: String = "") {
+    public init(
+      email: String,
+      purpose: Purpose = .newAddress,
+      cooldown: Int = 0,
+      deliveryFailed: Bool = false,
+      class: String = ""
+    ) {
       self.email = email
       self.purpose = purpose
       self.cooldown = cooldown
+      self.deliveryFailed = deliveryFailed
       self.`class` = `class`
     }
 
@@ -48,9 +58,15 @@
           span {
             switch purpose {
             case .newAddress:
-              "Verify your new address "
-              strong { email }
-              ": open the link we sent to it."
+              if deliveryFailed {
+                "We couldn't send the verification email to "
+                strong { email }
+                ": use Resend Email to try again."
+              } else {
+                "Verify your new address "
+                strong { email }
+                ": open the link we sent to it."
+              }
             case .registration:
               "Check your email: we sent a link to "
               strong { email }
@@ -65,7 +81,7 @@
         }
         .class("email-verification-banner-content")
         .data("resend-url", purpose == .registration ? "/auth/register/resend" : "/auth/resend-verification")
-        .data("cooldown", "\(cooldown)")
+        .data("cooldown", "\(max(0, cooldown))")
         .style {
           // The message and its action on one line where they fit; on a
           // phone the action wraps under the message.

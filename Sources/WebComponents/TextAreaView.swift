@@ -447,40 +447,45 @@ public struct TextAreaView: HTMLContent {
 
     if stringIsEmpty(labelText) { return styledContainer }
 
-    return div {
-      label {
-        span { labelText }
-          .class("text-area-label")
-        if optional {
-          span { optionalFlag }
-            .class("text-area-optional-flag")
-            .data("optional-flag", true)
+    var labelRow = label {
+      span { labelText }
+        .class("text-area-label")
+      if optional {
+        span { optionalFlag }
+          .class("text-area-optional-flag")
+          .data("optional-flag", true)
+      }
+      labelMarks
+      if let tooltip = tooltip {
+        TooltipView(tooltip: tooltip, placement: .bottom) {
+          IconView(icon: { size in InfoIconView(size: size) }, size: lineHeightSmall22)
         }
-        labelMarks
-        if let tooltip = tooltip {
-          TooltipView(tooltip: tooltip, placement: .bottom) {
-            IconView(icon: { size in InfoIconView(size: size) }, size: lineHeightSmall22)
+      }
+    }
+    .class("text-area-label-row")
+    if !stringIsEmpty(id) {
+      labelRow = labelRow.for(id)
+    }
+
+    return div {
+      labelRow
+        .style {
+          selector("&") {
+            display(.flex)
+            alignItems(.center)
+            gap(spacing8)
+            fontSize(fontSizeMedium16)
+            fontWeight(fontWeightSemiBold)
+            color(colorBase)
+            fontFamily(typographyFontSans)
+          }
+          // An aside affixed to the label, not label text: LabelView's
+          // `.label-optional-flag`.
+          descendant(".text-area-optional-flag") {
+            fontWeight(fontWeightNormal)
+            color(colorSubtle)
           }
         }
-      }
-      .class("text-area-label-row")
-      .style {
-        selector("&") {
-          display(.flex)
-          alignItems(.center)
-          gap(spacing8)
-          fontSize(fontSizeMedium16)
-          fontWeight(600)
-          color(colorBase)
-          fontFamily(typographyFontSans)
-        }
-        // An aside affixed to the label, not label text: LabelView's
-        // `.label-optional-flag`.
-        descendant(".text-area-optional-flag") {
-          fontWeight(fontWeightNormal)
-          color(colorSubtle)
-        }
-      }
       styledContainer
     }
     .class("text-area-field")

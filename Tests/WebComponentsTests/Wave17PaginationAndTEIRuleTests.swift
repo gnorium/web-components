@@ -213,11 +213,24 @@ final class Wave17PaginationAndTEIRuleTests: XCTestCase {
     let css = compactCSS(rawCSS)
     let rules = css.components(separatedBy: "}")
 
-    // Preserve WP-11J writing-mode attribute and CSS intact.
+    // Preserve WP-11J & WP-23C scoped vertical writing-mode attribute and CSS intact.
     XCTAssertEqual(attribute("data-writing-mode", of: root), "vertical-lr")
-    XCTAssertTrue(css.contains("[data-writing-mode='vertical-lr']{writing-mode:vertical-lr"), css)
-    XCTAssertTrue(css.contains("[data-writing-mode='vertical-rl']{writing-mode:vertical-rl"), css)
-    XCTAssertTrue(css.contains(".tei-page-raw") && css.contains("writing-mode:horizontal-tb"), css)
+    XCTAssertTrue(
+      css.contains(
+        "[data-writing-mode='vertical-lr'] .tei-page-text:not([data-type-area='true'])")
+        && css.contains("writing-mode:vertical-lr"),
+      css)
+    XCTAssertTrue(
+      css.contains(
+        "[data-writing-mode='vertical-rl'] .tei-page-text:not([data-type-area='true'])")
+        && css.contains("writing-mode:vertical-rl"),
+      css)
+    let horizontalResetBlock = try XCTUnwrap(
+      rules.first { $0.contains("[data-writing-mode] .tei-page-raw") },
+      "Missing [data-writing-mode] .tei-page-raw rule in CSS: \(css)")
+    XCTAssertTrue(horizontalResetBlock.contains("writing-mode:horizontal-tb"), horizontalResetBlock)
+    XCTAssertTrue(horizontalResetBlock.contains("[data-writing-mode] .tei-page-translation"), horizontalResetBlock)
+    XCTAssertTrue(horizontalResetBlock.contains("[data-writing-mode] .tei-empty"), horizontalResetBlock)
 
     // .tei-rule uses logical block-size/inline-size/border-block-start-*.
     let ruleBlock = try XCTUnwrap(rules.first { $0.contains(".tei-rule{") })

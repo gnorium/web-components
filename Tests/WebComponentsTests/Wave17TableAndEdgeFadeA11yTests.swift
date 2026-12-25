@@ -74,8 +74,9 @@ final class Wave17TableAndEdgeFadeA11yTests: XCTestCase {
     XCTAssertEqual(attribute("aria-orientation", in: selectionResizer), "vertical")
     XCTAssertEqual(attribute("tabindex", in: selectionResizer), "0")
     XCTAssertEqual(attribute("aria-label", in: selectionResizer), "Resize selection column")
-    XCTAssertEqual(attribute("aria-valuemin", in: selectionResizer), "50")
+    XCTAssertEqual(attribute("aria-valuemin", in: selectionResizer), "44")
     XCTAssertEqual(attribute("aria-valuenow", in: selectionResizer), "44")
+    XCTAssertEqual(attribute("aria-valuemax", in: selectionResizer), "2000")
 
     // Site 2: Data column header resizers.
     let columnHeaders = all.filter { hasClass("table-column-header", in: $0) }
