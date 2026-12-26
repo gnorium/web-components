@@ -26,8 +26,8 @@ public struct InfoIconView: HTMLContent {
   @SVGBuilder
   private static func makeShapes() -> [DOM.Node] {
     circle().cx(512).cy(512).r(465.45)
-    path().d(M(512, 698.18), L(512, 512))
-    path().d(M(465.69, 325.82), H(558.78))
+    path().d(M(512, 721.45), L(512, 535.27))
+    path().d(M(465.45, 349.09), H(558.55))
   }
 
   #if SERVER

@@ -23,9 +23,10 @@ public struct AnchorIconView: HTMLContent {
 
   @SVGBuilder
   private static func makeShapes() -> [DOM.Node] {
-    path().d(M(512, 977.45), L(512, 325.82))
-    path().d(M(186.18, 512), H(46.55), A(465.45, 465.45, 0, 0, 0, 977.45, 512), H(837.82))
-    circle().cx(512).cy(186.18).r(139.64)
+    circle().cx(512).cy(512).r(465.45)
+    circle().cx(512).cy(325).r(82)
+    path().d(M(512, 407), L(512, 781))
+    path().d(M(340, 523), H(254), A(258, 258, 0, 0, 0, 770, 523), H(684))
   }
 
   #if SERVER

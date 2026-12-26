@@ -316,11 +316,16 @@ public struct TooltipView: HTMLContent {
         // both sides.
         CSS.Property("--tooltip-room", "calc(var(--tooltip-viewport-width, 100vw) - 2 * \(pageGutter.value))")
       }
+      selector("& > .tooltip-trigger-content") {
+        display(.inlineFlex)
+        alignItems(.center)
+        justifyContent(.center)
+      }
       // Around a button: keep the button's natural width unless its parent
       // stretches it (e.g. a stacked ButtonGroupView or OutlinerStepperView);
       // a disabled button lets the pointer through to the trigger, which opens
       // the tooltip on it.
-      selector("&.button-tooltip", "&.button-tooltip > .tooltip-trigger-content") {
+      selector("&.button-tooltip") {
         display(.inlineFlex)
       }
       selector("&.button-tooltip .button-view:disabled") {
