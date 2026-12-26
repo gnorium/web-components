@@ -400,6 +400,7 @@ public enum OutlineDragOffset {
     let heading: Heading
     let stepper: String?
     let `class`: String
+    let initialShapeJSON: String?
 
     /// How tall a flat item's heading is (`accordion`), which its rail starts
     /// under: one large control, a value's box; or one line of text, an
@@ -457,7 +458,8 @@ public enum OutlineDragOffset {
       touched: [String] = [],
       heading: Heading = .control,
       stepper: String? = nil,
-      class: String = ""
+      class: String = "",
+      initialShapeJSON: String? = nil
     ) {
       self.id = id
       self.label = label
@@ -478,6 +480,20 @@ public enum OutlineDragOffset {
       self.heading = heading
       self.stepper = stepper
       self.`class` = `class`
+      self.initialShapeJSON = initialShapeJSON
+    }
+
+    /// Distinguishes an omitted or untouched shape submission from an
+    /// intentional rearrangement or reset against the rendered starting shape (`F71`).
+    public static func effectiveShapeSubmission(
+      submitted: String?,
+      initial: String?
+    ) -> String? {
+      guard let submitted, !submitted.isEmpty else { return nil }
+      if let initial, !initial.isEmpty, submitted.utf8.elementsEqual(initial.utf8) {
+        return nil
+      }
+      return submitted
     }
 
     /// Whether its reader may rearrange it.
@@ -826,19 +842,35 @@ public enum OutlineDragOffset {
         }
 
         if let name {
+          let renderedShape = initialShapeJSON ?? shapeJSON
           if let form {
             input()
               .type(.hidden)
               .name(name)
               .form(form)
-              .value(shapeJSON)
+              .value(renderedShape)
               .class("outliner-shape")
+            if !name.isEmpty {
+              input()
+                .type(.hidden)
+                .name("\(name)_initial")
+                .form(form)
+                .value(renderedShape)
+                .class("outliner-shape-initial")
+            }
           } else {
             input()
               .type(.hidden)
               .name(name)
-              .value(shapeJSON)
+              .value(renderedShape)
               .class("outliner-shape")
+            if !name.isEmpty {
+              input()
+                .type(.hidden)
+                .name("\(name)_initial")
+                .value(renderedShape)
+                .class("outliner-shape-initial")
+            }
           }
 
           // The moves for the item held, at the foot of the screen where a
