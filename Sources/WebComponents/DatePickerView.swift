@@ -148,6 +148,7 @@ public struct DatePickerView: HTMLContent {
       .type(.hidden)
       .name(name)
       .value(range ? rangeParam : selected?.iso ?? "")
+      .disabled(disabled)
       .class("date-picker-value")
     if let form {
       valueInput = valueInput.form(form)
@@ -547,7 +548,6 @@ public struct DatePickerView: HTMLContent {
     private let presets: [DOM.Element]
     /// Whether it holds a range of days (`DateRangeValue`) rather than one.
     private let isRange: Bool
-    private let disabled: Bool
     private let weekStart: Int
     private let minDate: CalendarDate?
     private let maxDate: CalendarDate?
@@ -577,7 +577,6 @@ public struct DatePickerView: HTMLContent {
       doneButton = root.querySelector(".date-picker-done")
       presets = root.querySelectorAll(".date-picker-preset")
       isRange = stringEquals(root.getAttribute(data("range")) ?? "", "true")
-      disabled = stringEquals(root.getAttribute(data("disabled")) ?? "", "true")
       weekStart = parseInt(root.getAttribute(data("week-start")) ?? "0") ?? 0
       minDate = CalendarDate.parse(root.getAttribute(data("min")) ?? "")
       maxDate = CalendarDate.parse(root.getAttribute(data("max")) ?? "")
@@ -585,6 +584,7 @@ public struct DatePickerView: HTMLContent {
       let start = CalendarDate.today()
       shown = start
       focused = start
+      syncDisabled()
 
       root.setAttribute(data("hydrated"), true)
       if let field {
@@ -614,9 +614,11 @@ public struct DatePickerView: HTMLContent {
     private func bindEvents() {
       if let field {
         _ = field.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           if self.isOpen { self.close(returnFocus: false) } else { self.open(fromKeyboard: false) }
         }
         _ = field.addEventListener(.keydown) { [self] event in
+          if self.isControlDisabled() { return }
           let key = event.key
           if stringEquals(key, "Enter") || stringEquals(key, " ") || stringEquals(key, "ArrowDown") {
             event.preventDefault()
@@ -630,6 +632,7 @@ public struct DatePickerView: HTMLContent {
       }
       if let toggle {
         _ = toggle.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           if self.isOpen { self.close(returnFocus: true) } else { self.open(fromKeyboard: false) }
         }
       }
@@ -655,6 +658,7 @@ public struct DatePickerView: HTMLContent {
       // Reset empties the field and brings the calendar back to today.
       if let resetButton {
         _ = resetButton.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           self.setValue(nil)
           self.setRange(nil)
           self.focused = self.today().clamped(min: self.minDate, max: self.maxDate)
@@ -675,7 +679,9 @@ public struct DatePickerView: HTMLContent {
             return
           }
           let now = ViewerZone.nowMinutes()
-          guard !self.disabled, range.isWithin(min: self.minDate, max: self.maxDate, now: now) else { return }
+          guard !self.isControlDisabled(), range.isWithin(min: self.minDate, max: self.maxDate, now: now) else {
+            return
+          }
           self.setRange(range)
           let days = range.days(now: now)
           if let day = days.end ?? days.start {
@@ -758,6 +764,34 @@ public struct DatePickerView: HTMLContent {
 
     private var lifecycle: FilterControlLifecycle
     fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func isControlDisabled() -> Bool {
+      stringEquals(root.getAttribute(data("disabled")) ?? "", "true") || (field?.hasAttribute("disabled") ?? false)
+    }
+
+    fileprivate func syncDisabled() {
+      let disabled = isControlDisabled()
+      if disabled {
+        valueInput?.setAttribute("disabled", "")
+      } else {
+        valueInput?.removeAttribute("disabled")
+      }
+    }
+
+    fileprivate func setDisabled(_ disabled: Bool) {
+      root.setAttribute(data("disabled"), disabled)
+      if disabled {
+        field?.setAttribute("disabled", "")
+        toggle?.setAttribute("disabled", "")
+        valueInput?.setAttribute("disabled", "")
+        close(returnFocus: false)
+      } else {
+        field?.removeAttribute("disabled")
+        toggle?.removeAttribute("disabled")
+        valueInput?.removeAttribute("disabled")
+      }
+      markPresets()
+    }
 
     fileprivate func shouldPrune() -> Bool {
       lifecycle.shouldPrune(isConnected: isConnected)
@@ -991,7 +1025,8 @@ public struct DatePickerView: HTMLContent {
 
     private func open(fromKeyboard: Bool) {
       guard let popover else { return }
-      if let _ = field?.getAttribute("disabled") { return }
+      syncDisabled()
+      if isControlDisabled() { return }
       lifecycle.noteConnected(isConnected)
       let days = currentRange().map { $0.days() }
       let start = (currentValue() ?? days?.end ?? days?.start ?? today()).clamped(min: minDate, max: maxDate)
@@ -1072,7 +1107,7 @@ public struct DatePickerView: HTMLContent {
         let value = preset.getAttribute(data("value")) ?? ""
         let pressed = stringEquals(value, param)
         preset.setAttribute("aria-pressed", pressed ? "true" : "false")
-        let allowed = !disabled && (DateRangeValue.parse(value).map {
+        let allowed = !isControlDisabled() && (DateRangeValue.parse(value).map {
           $0.isWithin(min: minDate, max: maxDate, now: now)
         } ?? false)
         if allowed { preset.removeAttribute("disabled") } else { preset.setAttribute("disabled", "") }
@@ -1289,6 +1324,29 @@ public struct DatePickerView: HTMLContent {
       if let _ = element.getAttribute(data("hydrated")) { return }
       pruneDisconnectedInstances()
       instances.append(DatePickerInstance(root: element))
+    }
+
+    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
+      if let hydration = instance,
+        let match = hydration.instances.first(where: { $0.isInside(root) })
+      {
+        match.setDisabled(disabled)
+        return
+      }
+      root.setAttribute(data("disabled"), disabled)
+      let hidden = root.querySelector(".date-picker-value")
+      let field = root.querySelector(".date-picker-field .text-input-input")
+      let toggle = root.querySelector(".date-picker-toggle")
+      if disabled {
+        hidden?.setAttribute("disabled", "")
+        field?.setAttribute("disabled", "")
+        toggle?.setAttribute("disabled", "")
+      } else {
+        hidden?.removeAttribute("disabled")
+        field?.removeAttribute("disabled")
+        toggle?.removeAttribute("disabled")
+      }
     }
 
     /// Disposes any date picker instances at or inside `root` (and prunes

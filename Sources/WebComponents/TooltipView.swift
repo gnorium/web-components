@@ -1386,21 +1386,19 @@ public struct TooltipView: HTMLContent {
       _ = document.addEventListener(.touchstart) { event in
         for tooltip in shown { tooltip.dismissUnlessInside(event) }
       }
-      _ = document.addEventListener(.keydown) { (event: Event) in
-        guard stringEquals(event.key, "Escape") else { return }
-        for tooltip in shown where tooltip.isVisible {
-          let hadFocusInBubble: Bool
-          if let content = tooltip.content, let active = document.activeElement {
-            hadFocusInBubble = content.contains(active)
-          } else {
-            hadFocusInBubble = false
-          }
-          tooltip.dismiss()
-          if hadFocusInBubble {
-            tooltip.focusTriggerWithoutReopen()
-          }
-        }
-      }
+      // Intercept Escape in capture phase so the innermost visible tooltip
+      // consumes it before an enclosing `<dialog>` or overlay cancels (`F58`).
+      _ = document.addEventListener(
+        .keydown,
+        { (event: Event) in
+          guard stringEquals(event.key, "Escape") else { return }
+          guard Self.dismissInnermost(in: nil) else { return }
+          event.preventDefault()
+          event.stopPropagation()
+        },
+        capture: true,
+        passive: false
+      )
       // Capturing on `document` catches both window scroll and inner scroll
       // containers (`scroll` does not bubble). Only dismiss when the trigger
       // itself moved on screen (leaving bubbles open while unrelated inner
@@ -1679,6 +1677,34 @@ public struct TooltipView: HTMLContent {
       for tooltip in open {
         tooltip.dismiss()
       }
+    }
+
+    fileprivate static func hasVisibleTooltip(in container: DOM.Element) -> Bool {
+      for tooltip in shown.reversed() where tooltip.isVisible && tooltip.trigger.isConnected {
+        if container.contains(tooltip.trigger) {
+          return true
+        }
+      }
+      return false
+    }
+
+    @discardableResult
+    fileprivate static func dismissInnermost(in container: DOM.Element?) -> Bool {
+      for tooltip in shown.reversed() where tooltip.isVisible && tooltip.trigger.isConnected {
+        if let container, !container.contains(tooltip.trigger) { continue }
+        let hadFocusInBubble: Bool
+        if let content = tooltip.content, let active = document.activeElement {
+          hadFocusInBubble = content.contains(active)
+        } else {
+          hadFocusInBubble = false
+        }
+        tooltip.dismiss()
+        if hadFocusInBubble {
+          tooltip.focusTriggerWithoutReopen()
+        }
+        return true
+      }
+      return false
     }
 
     /// Closes a pinned one when `event` happened outside its trigger.
@@ -1990,6 +2016,19 @@ public struct TooltipView: HTMLContent {
     /// popovers so two tooltips never overlap on fast pointer glides).
     public static func dismissAll() {
       TooltipInstance.dismissAll()
+    }
+
+    /// Whether a visible tooltip is currently anchored inside `container`.
+    public static func hasVisibleTooltip(in container: DOM.Element) -> Bool {
+      TooltipInstance.hasVisibleTooltip(in: container)
+    }
+
+    /// Dismisses the innermost visible tooltip (optionally scoped to
+    /// `container`), restoring focus to its trigger without reopening when
+    /// focus resided inside the bubble. Returns `true` if a tooltip closed.
+    @discardableResult
+    public static func dismissInnermost(in container: DOM.Element? = nil) -> Bool {
+      TooltipInstance.dismissInnermost(in: container)
     }
 
     /// Drops portaled bubbles whose triggers have been removed from the

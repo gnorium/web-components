@@ -1,3 +1,36 @@
+import EmbeddedSwiftUtilities
+
+/// Standardized machine-readable `data-sort-value` keys for `<time class="local-time-view">`
+/// elements (`F55`, Contract 9):
+/// - `date`: local calendar `YYYYMMDD` (e.g. `"20260415"`)
+/// - `time`: local seconds since midnight `0...86399` (e.g. `"36000"` for 10:00 AM)
+/// - `date-time` / `instant`: UTC epoch milliseconds (signed `Int64` decimal string)
+public enum LocalTimeSortKey {
+  public static func dateSortValue(year: Int, month: Int, day: Int) -> String {
+    let isNegative = year < 0
+    let absYear = isNegative ? -year : year
+    var yearDigits: [UInt8] = []
+    var rest = absYear
+    repeat {
+      yearDigits.append(UInt8(48 + rest % 10))
+      rest /= 10
+    } while rest > 0
+    while yearDigits.count < 4 { yearDigits.append(48) }
+    if isNegative { yearDigits.append(45) }  // '-'
+    let yearStr = String(decoding: yearDigits.reversed(), as: UTF8.self)
+    return stringJoin([yearStr, TimeOfDay.twoDigits(month), TimeOfDay.twoDigits(day)], separator: "")
+  }
+
+  public static func timeSortValue(hour: Int, minute: Int, second: Int = 0) -> String {
+    let total = max(0, min(86_399, hour * 3_600 + minute * 60 + second))
+    return intToString(total)
+  }
+
+  public static func epochMillisSortValue(_ epochMs: Int64) -> String {
+    int64ToString(epochMs)
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import DesignTokens
@@ -81,6 +114,7 @@
       return time { Self.text(date, format: format, fallbackSuffix: fallbackSuffix) }
         .datetime(Self.iso(date))
         .data("format", format.rawValue)
+        .data("sort-value", Self.sortValue(date, format: format))
         .class("local-time-view local-time-\(size.rawValue) local-time-\(tone.rawValue)")
         .style {
           // Every variant, every time. The set is small and closed, so the
@@ -130,6 +164,28 @@
       }
     }
 
+    /// Machine-readable `data-sort-value` matching `LocalTimeSortKey` (`F55`):
+    /// `YYYYMMDD` for `.date`, seconds since midnight `0...86399` for `.time`,
+    /// and UTC epoch milliseconds for `.dateTime` / `.instant`.
+    public static func sortValue(_ date: Date, format: Format) -> String {
+      let rawMillis = (date.timeIntervalSince1970 * 1_000.0).rounded(.down)
+      let epochMs: Int64 = rawMillis.isFinite && rawMillis >= Double(Int64.min) && rawMillis < Double(Int64.max)
+        ? Int64(rawMillis) : 0
+      let seconds = Int64(date.timeIntervalSince1970.rounded(.down))
+      let utcMinutes = seconds / 60 - (seconds % 60 < 0 ? 1 : 0)
+      let second = Int(((seconds % 60) + 60) % 60)
+      switch format {
+      case .date:
+        let day = ViewerZone.localDay(epochMinutes: utcMinutes)
+        return LocalTimeSortKey.dateSortValue(year: day.year, month: day.month, day: day.day)
+      case .time:
+        let wallMinutes = ViewerZone.wallMinutes(epochMinutes: utcMinutes, zone: ViewerZone.identifier)
+        return LocalTimeSortKey.timeSortValue(hour: wallMinutes / 60, minute: wallMinutes % 60, second: second)
+      case .dateTime, .instant:
+        return LocalTimeSortKey.epochMillisSortValue(epochMs)
+      }
+    }
+
     /// The `datetime` attribute: ISO 8601 in UTC to the second
     /// ("2026-06-15T09:10:05Z"), as `ISO8601DateFormatter` wrote it.
     static func iso(_ date: Date) -> String {
@@ -171,6 +227,7 @@
     public func hydrate() {
       let elements = document.querySelectorAll("time.local-time-view")
       for element in elements {
+        Self.refreshSortValue(on: element)
         if stringEquals(element.getAttribute(data("localised")) ?? "", "true") { continue }
         guard let iso = element.getAttribute("datetime") else { continue }
         let format = element.getAttribute(data("format")) ?? ""
@@ -241,6 +298,50 @@
       let day = CalendarDate(year: moment.fullYear, month: moment.month + 1, day: moment.date).display
       let clock = TimeOfDay(hour: moment.hours, minute: moment.minutes).text12
       return stringJoin([day, " · ", clock], separator: "")
+    }
+
+    /// Computes the standardized `data-sort-value` for an ISO-8601 timestamp and
+    /// `LocalTimeView.Format` string in the browser's local timezone (`F55`).
+    public static func sortValue(iso: String, format: String) -> String? {
+      guard let epochMs = parseISOEpochMillis(iso) else { return nil }
+      if stringEquals(format, "date") {
+        let moment = JSDate(time: epochMs)
+        return LocalTimeSortKey.dateSortValue(
+          year: moment.fullYear, month: moment.month + 1, day: moment.date)
+      }
+      if stringEquals(format, "time") {
+        let moment = JSDate(time: epochMs)
+        let seconds = Int64((epochMs / 1_000.0).rounded(.down))
+        let second = Int(((seconds % 60) + 60) % 60)
+        return LocalTimeSortKey.timeSortValue(
+          hour: moment.hours, minute: moment.minutes, second: second)
+      }
+      guard epochMs.isFinite, epochMs >= Double(Int64.min), epochMs < Double(Int64.max) else {
+        return nil
+      }
+      return LocalTimeSortKey.epochMillisSortValue(Int64(epochMs.rounded(.down)))
+    }
+
+    /// Writes `data-sort-value` on a `<time datetime="...">` element from its
+    /// ISO attribute and `data-format` (`"date-time"` when omitted).
+    public static func refreshSortValue(on element: DOM.Element) {
+      guard let iso = element.getAttribute("datetime") else { return }
+      let formatAttr = element.getAttribute(data("format")) ?? ""
+      let format = stringIsEmpty(formatAttr) ? "date-time" : formatAttr
+      guard let key = sortValue(iso: iso, format: format) else { return }
+      element.setAttribute(data("sort-value"), key)
+    }
+
+    /// Refreshes `data-sort-value` on `<time datetime="...">` cells in `column`
+    /// inside `tbody` immediately prior to client-side sorting (`F55`).
+    public static func refreshSortValues(in tbody: DOM.Element, column: Int) {
+      for row in tbody.querySelectorAll("tr") {
+        let cells = Array(row.querySelectorAll(":scope > td, :scope > th"))
+        guard column >= 0 && column < cells.count else { continue }
+        for stamp in cells[column].querySelectorAll("time[datetime]") {
+          refreshSortValue(on: stamp)
+        }
+      }
     }
 
     /// Parses an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM[:SS[.fff]](Z|[+-]HH:?MM)`)

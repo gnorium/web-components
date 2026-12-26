@@ -136,7 +136,7 @@ public struct SearchInputView: HTMLContent {
           .type(.button)
           .class("search-input-clear-button")
           .ariaLabel("Clear search")
-          .disabled(stringIsEmpty(modelValue))
+          .disabled(disabled || stringIsEmpty(modelValue))
 
           // View details icon (positioned to the left of clear button)
           span {
@@ -156,6 +156,7 @@ public struct SearchInputView: HTMLContent {
           .type(.submit)
           .class("search-input-search-icon")
           .ariaLabel("Search")
+          .disabled(disabled)
         }
 
         if !endControl.isEmpty {
@@ -429,15 +430,48 @@ public struct SearchInputView: HTMLContent {
     private var searchInputElement: DOM.Element
     private var inputElement: DOM.Element?
     private var clearButton: DOM.Element?
+    private var searchIconButton: DOM.Element?
     private var submitButton: DOM.Element?
+    private var disabledObserverHandle: Int32 = -1
+
+    fileprivate var isConnected: Bool {
+      let connected = searchInputElement.isConnected
+      if !connected {
+        dispose()
+      }
+      return connected
+    }
 
     init(searchInput: DOM.Element) {
       self.searchInputElement = searchInput
       self.inputElement = searchInput.querySelector(".search-input")
       self.clearButton = searchInput.querySelector(".search-input-clear-button")
+      self.searchIconButton = searchInput.querySelector(".search-input-search-icon")
       self.submitButton = searchInput.querySelector(".search-input-button")
 
       bindEvents()
+      syncDisabledState()
+    }
+
+    private func dispose() {
+      if disabledObserverHandle >= 0, let input = inputElement {
+        input.unobserveMutations(disabledObserverHandle)
+        disabledObserverHandle = -1
+      }
+    }
+
+    private func isInputDisabled() -> Bool {
+      guard let input = inputElement else { return true }
+      return input.hasAttribute("disabled")
+    }
+
+    private func syncDisabledState() {
+      guard let input = inputElement else { return }
+      let inputDisabled = isInputDisabled()
+      let value = (input as? HTML.HTMLInputElement)?.value ?? ""
+      clearButton?.setDisabled(inputDisabled || stringIsEmpty(value))
+      searchIconButton?.setDisabled(inputDisabled)
+      submitButton?.setDisabled(inputDisabled)
     }
 
     private func bindEvents() {
@@ -450,16 +484,37 @@ public struct SearchInputView: HTMLContent {
           let key = event.key
           self.handleKeydown(key: key, event: event)
         }
+
+        disabledObserverHandle = input.observeMutations(
+          attributes: true,
+          attributeFilter: ["disabled"]
+        ) { [self] in
+          self.syncDisabledState()
+        }
       }
 
       if let clear = clearButton {
-        _ = clear.addEventListener(.click) { [self] _ in
+        _ = clear.addEventListener(.click) { [self] (event: Event) in
+          event.preventDefault()
+          guard !self.isInputDisabled() else { return }
           self.clearInput()
         }
       }
 
+      if let searchIcon = searchIconButton {
+        _ = searchIcon.addEventListener(.click) { [self] (event: Event) in
+          event.preventDefault()
+          event.stopPropagation()
+          guard !self.isInputDisabled() else { return }
+          self.handleSubmit()
+        }
+      }
+
       if let submit = submitButton {
-        _ = submit.addEventListener(.click) { [self] _ in
+        _ = submit.addEventListener(.click) { [self] (event: Event) in
+          event.preventDefault()
+          event.stopPropagation()
+          guard !self.isInputDisabled() else { return }
           self.handleSubmit()
         }
       }
@@ -472,20 +527,13 @@ public struct SearchInputView: HTMLContent {
 
     private func handleInput() {
       guard let input = inputElement else { return }
+      syncDisabledState()
+      guard !isInputDisabled() else { return }
       let value: String
       if let inputElement = input as? HTML.HTMLInputElement {
         value = inputElement.value
       } else {
         value = ""
-      }
-
-      // Update clear button disabled state and styling
-      if let clear = clearButton {
-        if stringIsEmpty(value) {
-          (clear as? HTML.HTMLButtonElement)?.disabled = true
-        } else {
-          (clear as? HTML.HTMLButtonElement)?.disabled = false
-        }
       }
 
       // Emit input event
@@ -494,6 +542,7 @@ public struct SearchInputView: HTMLContent {
     }
 
     private func handleKeydown(key: String, event: Event) {
+      guard !isInputDisabled() else { return }
       if stringEquals(key, "Escape") || stringEquals(key, "Esc") {
         clearInput()
         searchInputElement.dispatchEvent(CustomEvent(type: "escape-key", detail: ""))
@@ -517,19 +566,18 @@ public struct SearchInputView: HTMLContent {
     }
 
     private func clearInput() {
-      guard let input = inputElement else { return }
+      guard let input = inputElement, !isInputDisabled() else { return }
       (input as? HTML.HTMLInputElement)?.value = ""
       input.focus()
-      handleInput()
-      input.dispatchEvent(CustomEvent(type: "input", detail: ""))
+      // Dispatch a single bubbling input event so the registered listener emits
+      // `update:modelValue` once alongside sibling input listeners.
+      input.dispatchEvent(CustomEvent(type: "input", detail: "", bubbles: true))
     }
 
     private func resetInput(blur: Bool) {
       guard let input = inputElement else { return }
       (input as? HTML.HTMLInputElement)?.value = ""
-      if let clear = clearButton {
-        (clear as? HTML.HTMLButtonElement)?.disabled = true
-      }
+      syncDisabledState()
       if blur {
         input.blur()
       }
@@ -538,7 +586,7 @@ public struct SearchInputView: HTMLContent {
     }
 
     private func handleSubmit() {
-      guard let input = inputElement else { return }
+      guard let input = inputElement, !isInputDisabled() else { return }
       let value: String
       if let inputElement = input as? HTML.HTMLInputElement {
         value = inputElement.value
@@ -561,13 +609,20 @@ public struct SearchInputView: HTMLContent {
 
     public static func hydrateIfPresent() {
       guard document.querySelector(".search-input-view[data-standalone='true']") != nil else { return }
-      instance = SearchInputHydration()
+      if let instance {
+        instance.hydrateAllSearchInputs()
+      } else {
+        instance = SearchInputHydration()
+      }
     }
 
     private func hydrateAllSearchInputs() {
+      instances.removeAll { !$0.isConnected }
       let allSearchInputs = document.querySelectorAll(".search-input-view[data-standalone='true']")
 
       for searchInput in allSearchInputs {
+        guard !searchInput.hasAttribute("data-search-input-hydrated") else { continue }
+        searchInput.setAttribute(data("search-input-hydrated"), "true")
         let instance = SearchInputInstance(searchInput: searchInput)
         instances.append(instance)
       }

@@ -1,6 +1,50 @@
+import EmbeddedSwiftUtilities
+
+/// Shared WASI-safe error and retry markup contract for `FragmentHostView` (`F47`, Contract 8).
+public enum FragmentHostErrorMarkup {
+  public static let containerClass = "fragment-host-error"
+  public static let messageClass = "fragment-host-error-message"
+  public static let retryClass = "fragment-host-retry"
+  public static let retryAttribute = "data-fragment-retry-url"
+  public static let defaultMessage = "Couldn’t load this content."
+  public static let retryLabel = "Retry"
+
+  /// Escapes HTML text and attribute delimiters using pure ASCII byte scanning.
+  public static func escapeHTML(_ raw: String) -> String {
+    var out: [UInt8] = []
+    out.reserveCapacity(raw.utf8.count)
+    for byte in raw.utf8 {
+      switch byte {
+      case 38: out.append(contentsOf: [38, 97, 109, 112, 59])        // &amp;
+      case 60: out.append(contentsOf: [38, 108, 116, 59])             // &lt;
+      case 62: out.append(contentsOf: [38, 103, 116, 59])             // &gt;
+      case 34: out.append(contentsOf: [38, 113, 117, 111, 116, 59])   // &quot;
+      case 39: out.append(contentsOf: [38, 35, 51, 57, 59])           // &#39;
+      default: out.append(byte)
+      }
+    }
+    return String(decoding: out, as: UTF8.self)
+  }
+
+  /// Renders the accessible `role="alert"` retry banner carrying `retryURL`.
+  public static func html(
+    message: String = defaultMessage,
+    retryURL: String
+  ) -> String {
+    stringJoin([
+      "<div class=\"", containerClass, "\" role=\"alert\">",
+      "<span class=\"", messageClass, "\">", escapeHTML(message), "</span>",
+      "<button type=\"button\" class=\"", retryClass, "\" ",
+      retryAttribute, "=\"", escapeHTML(retryURL), "\">",
+      escapeHTML(retryLabel),
+      "</button>",
+      "</div>",
+    ], separator: "")
+  }
+}
+
 #if CLIENT
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import WebAPIs
   import WebTypes
 
@@ -24,13 +68,24 @@
     /// Loads `url` into `host` and binds what it brought. The first load
     /// leaves the focus where it is; a later one, asked from inside the
     /// list, puts it on the host so the keyboard stays in the list.
+    /// On failure (`F47`), an unpopulated host replaces its spinner with an
+    /// accessible `role="alert"` Retry banner; a host with valid content
+    /// (or `data-fragment-preserve-on-error="true"`) preserves it and shows
+    /// the inline Retry alert above it.
     public static func load(_ host: DOM.Element, url: String) {
       bind(host)
       let first = stringIsEmpty(Self.url(of: host))
+      let preserveOnError =
+        stringEquals(host.dataset["fragmentLoaded"] ?? "", "true")
+        || !first
+        || stringEquals(host.dataset["fragmentPreserveOnError"] ?? "", "true")
       requestSeq += 1
       let seq = intToString(requestSeq)
       host.dataset["fragmentSeq"] = seq
       host.setAttribute("aria-busy", "true")
+      if let pendingRetry = host.querySelector(":scope > .fragment-host-error [data-fragment-retry-url]") {
+        pendingRetry.setAttribute("disabled", "")
+      }
       host.loadFragment(url) { ok in
         // A superseded request was aborted when a newer load began: ignore its
         // callback so `aria-busy` and `fragmentFailed` reflect only the latest.
@@ -38,12 +93,67 @@
         host.setAttribute("aria-busy", "false")
         guard ok else {
           host.dataset["fragmentFailed"] = "true"
+          Self.showError(in: host, retryURL: url, preserveContent: preserveOnError)
           return
         }
+        Self.clearError(in: host)
         host.dataset["fragmentFailed"] = "false"
+        host.dataset["fragmentLoaded"] = "true"
         host.dataset["fragmentUrl"] = url
         Self.hydrate(host)
         if !first { host.focus() }
+      }
+    }
+
+    private static func clearError(in host: DOM.Element) {
+      for banner in host.querySelectorAll(":scope > .fragment-host-error") {
+        banner.remove()
+        banner.forgetIfDetached()
+      }
+    }
+
+    private static func showError(in host: DOM.Element, retryURL: String, preserveContent: Bool) {
+      let banner = document.createElement("div")
+      banner.className = FragmentHostErrorMarkup.containerClass
+      banner.setAttribute("role", "alert")
+      banner.style.setProperty("display", "flex")
+      banner.style.setProperty("align-items", "center")
+      banner.style.setProperty("flex-wrap", "wrap")
+      banner.style.setProperty("gap", "var(--spacing-8)")
+      banner.style.setProperty("padding", "var(--spacing-12)")
+      banner.style.setProperty("border", "var(--border-width-base) solid var(--border-color-red)")
+      banner.style.setProperty("border-radius", "var(--border-radius-base)")
+      banner.style.setProperty("background-color", "var(--background-color-red-subtle)")
+      banner.style.setProperty("color", "var(--color-base)")
+
+      let text = document.createElement("span")
+      text.className = FragmentHostErrorMarkup.messageClass
+      text.textContent = FragmentHostErrorMarkup.defaultMessage
+      banner.appendChild(text)
+
+      let button = document.createElement("button")
+      button.className = FragmentHostErrorMarkup.retryClass
+      button.setAttribute("type", "button")
+      button.setAttribute(FragmentHostErrorMarkup.retryAttribute, retryURL)
+      button.textContent = FragmentHostErrorMarkup.retryLabel
+      button.style.setProperty("padding", "var(--spacing-4) var(--spacing-12)")
+      button.style.setProperty("border", "var(--border-width-base) solid var(--border-color-base)")
+      button.style.setProperty("border-radius", "var(--border-radius-base)")
+      button.style.setProperty("background-color", "var(--background-color-base)")
+      button.style.setProperty("color", "var(--color-base)")
+      button.style.setProperty("font", "inherit")
+      button.style.setProperty("cursor", "pointer")
+      banner.appendChild(button)
+
+      if preserveContent {
+        clearError(in: host)
+        if let firstChild = host.querySelector(":scope > *") {
+          host.insertBefore(banner, firstChild)
+        } else {
+          host.appendChild(banner)
+        }
+      } else {
+        host.replaceChildren([banner])
       }
     }
 
@@ -90,6 +200,20 @@
       }
       _ = host.addEventListener(.click) { (event: Event) in
         if event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 {
+          return
+        }
+        if let retryBtn = event.target?.closest("[data-fragment-retry-url]"),
+          retryBtn.closest("[data-fragment-host-view]")?.id == host.id
+            || retryBtn.parentElement?.parentElement?.id == host.id
+        {
+          if retryBtn.hasAttribute("disabled") { return }
+          guard let retryURL = retryBtn.getAttribute(FragmentHostErrorMarkup.retryAttribute),
+            !stringIsEmpty(retryURL)
+          else { return }
+          event.preventDefault()
+          event.stopPropagation()
+          guard LinkView.isSafeURL(retryURL) else { return }
+          Self.load(host, url: retryURL)
           return
         }
         guard let link = event.target?.closest("a"), let href = link.getAttribute("href") else { return }

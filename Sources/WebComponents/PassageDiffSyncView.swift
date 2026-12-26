@@ -18,11 +18,15 @@ public enum PassageDiffSyncViewHydration {
         // its diff keeps the field's own inset, its words under the
         // field's words (user, 2026-11-05).
         bind(field, source: source, box: field.querySelector(".diff-box"), plain: field.querySelector(".code-code") == nil)
+      } else {
+        unbind(scope: field)
       }
     }
     for comparison in root.querySelectorAll(".prompt-text-comparison") {
       if let source = comparison.querySelector("pre.prompt-text-source") {
         bind(comparison, source: source, box: comparison.querySelector(".diff-box"), plain: true)
+      } else {
+        unbind(scope: comparison)
       }
     }
     for reader in root.querySelectorAll(".testament-view") {
@@ -34,13 +38,18 @@ public enum PassageDiffSyncViewHydration {
         let slot = reader.querySelector(".testament-diff[data-active='true']") {
         let box = translated ? slot.querySelector(".testament-translation-diff .diff-box") : slot.querySelector(".frame-diff-view .diff-box")
         bind(reader, source: source, box: box)
+      } else {
+        unbind(scope: reader)
       }
       // The document's header and its diff in the right compare pane,
       // paired on the viewer, as the page's are on the reader.
-      if let viewer = reader.querySelector(".artifact-view"),
-        let source = viewer.querySelector(".artifact-document-header .code-code"),
-        let box = viewer.querySelector(".artifact-compare-header .diff-box") {
-        bind(viewer, source: source, box: box)
+      if let viewer = reader.querySelector(".artifact-view") {
+        if let source = viewer.querySelector(".artifact-document-header .code-code"),
+          let box = viewer.querySelector(".artifact-compare-header .diff-box") {
+          bind(viewer, source: source, box: box)
+        } else {
+          unbind(scope: viewer)
+        }
       }
     }
   }
@@ -91,10 +100,28 @@ public enum PassageDiffSyncViewHydration {
   /// and scroll listeners rather than accumulating duplicates.
   private static nonisolated(unsafe) var bindings: [Int32: Pair] = [:]
 
+  /// Tears down observers, scroll listeners, queued frames, and the binding
+  /// marker for `scope`, and prunes disconnected bindings (`F72`).
+  public static func unbind(scope: DOM.Element) {
+    pruneDisconnected()
+    if let existing = bindings[scope.id] {
+      existing.teardown()
+      bindings[scope.id] = nil
+    }
+    scope.removeAttribute("data-passage-pair")
+  }
+
   private static func pruneDisconnected() {
     var stale: [Int32] = []
-    for (id, pair) in bindings where !pair.scope.isConnected {
+    for (id, pair) in bindings where !pair.scope.isConnected
+      || !pair.source.isConnected
+      || !pair.box.isConnected
+      || !pair.port.isConnected
+    {
       pair.teardown()
+      if stringEquals(pair.scope.getAttribute("data-passage-pair") ?? "", pair.key) {
+        pair.scope.removeAttribute("data-passage-pair")
+      }
       stale.append(id)
     }
     for id in stale { bindings[id] = nil }
@@ -105,7 +132,10 @@ public enum PassageDiffSyncViewHydration {
   /// inset; a code pane's diff lines up with the code's own lines instead.
   private static func bind(_ scope: DOM.Element, source: DOM.Element, box: DOM.Element?, plain: Bool = false) {
     pruneDisconnected()
-    guard let box else { return }
+    guard let box else {
+      unbind(scope: scope)
+      return
+    }
     box.setAttribute("data-passage-source", plain ? "field" : "code")
     let port = scrollport(source, within: scope)
     let key = stringJoin([intToString(Int(source.id)), intToString(Int(box.id))], separator: ":")
@@ -142,6 +172,8 @@ public enum PassageDiffSyncViewHydration {
     var mutationHandle: Int32 = -1
     var portScrollListener: Int32 = -1
     var boxScrollListener: Int32 = -1
+    var scrollFrame: Int32 = 0
+    var presentationFrame: Int32 = 0
     var queued = false
     var presentationQueued = false
     var fromSource = true
@@ -162,10 +194,15 @@ public enum PassageDiffSyncViewHydration {
 
     func teardown() {
       active = false
+      if presentationFrame != 0 { window.cancelAnimationFrame(presentationFrame); presentationFrame = 0 }
+      if scrollFrame != 0 { window.cancelAnimationFrame(scrollFrame); scrollFrame = 0 }
+      presentationQueued = false
+      queued = false
       if resizeHandle >= 0 { source.unobserveResize(resizeHandle); resizeHandle = -1 }
       if mutationHandle >= 0 { scope.unobserveMutations(mutationHandle); mutationHandle = -1 }
       if portScrollListener >= 0 { port.removeEventListener(.scroll, portScrollListener); portScrollListener = -1 }
       if boxScrollListener >= 0 { box.removeEventListener(.scroll, boxScrollListener); boxScrollListener = -1 }
+      box.removeAttribute("data-passage-linked")
     }
 
     /// The diff follows the source's wrapping mode and effective code size.
@@ -261,7 +298,8 @@ public enum PassageDiffSyncViewHydration {
     func schedulePresentation() {
       guard active, !presentationQueued else { return }
       presentationQueued = true
-      _ = window.requestAnimationFrame { [self] in
+      presentationFrame = window.requestAnimationFrame { [self] in
+        presentationFrame = 0
         presentationQueued = false
         guard active else { return }
         presentation()
@@ -286,7 +324,8 @@ public enum PassageDiffSyncViewHydration {
       self.fromSource = fromSource
       if queued { return }
       queued = true
-      _ = window.requestAnimationFrame { [self] in
+      scrollFrame = window.requestAnimationFrame { [self] in
+        scrollFrame = 0
         queued = false
         guard active, stringEquals(scope.getAttribute("data-passage-pair") ?? "", key) else { return }
         synchronize()

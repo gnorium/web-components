@@ -167,11 +167,20 @@
     /// Native CSS Anchor Positioning feature detection (runs once per page).
     private static let supportsCSSAnchor: Bool = {
       let probe = document.createElement("div")
+      defer { probe.forgetIfDetached() }
       probe.style.setProperty("position-area", "block-end")
       probe.style.setProperty("anchor-name", "--dialog-sheet-probe")
       return !stringIsEmpty(probe.style.getPropertyValue("position-area"))
         && !stringIsEmpty(probe.style.getPropertyValue("anchor-name"))
     }()
+    /// Ref-count of modal pane `DialogSheet` instances holding `inert` per element ID (`F59`).
+    private nonisolated(unsafe) static var inertRefCounts: [Int32: Int] = [:]
+    /// The exact sibling elements this instance acquired `inert` on (`F59`).
+    private var acquiredInert: [DOM.Element] = []
+    /// Observes `host` child removals while a pane-modal sheet is open so
+    /// unexpected detachment restores background inert states immediately (`F59`).
+    private var hostDetachObserver: Int32 = -1
+    private var observedHost: DOM.Element?
     /// Whether the click that opened the popover is still on its way up:
     /// that click is never one outside it.
     private var opening = false
@@ -183,12 +192,102 @@
     private nonisolated(unsafe) static var openStack: [DialogSheet] = []
 
     private static func pushOpen(_ instance: DialogSheet) {
-      openStack.removeAll { !$0.isOpen || !$0.sheet.isConnected || $0.sheet.id == instance.sheet.id }
+      pruneDisconnectedOpenSheets()
+      openStack.removeAll { $0.sheet.id == instance.sheet.id }
       openStack.append(instance)
     }
 
     private static func removeOpen(_ instance: DialogSheet) {
-      openStack.removeAll { !$0.sheet.isConnected || $0.sheet.id == instance.sheet.id }
+      pruneDisconnectedOpenSheets()
+      openStack.removeAll { $0.sheet.id == instance.sheet.id }
+    }
+
+    private static func pruneDisconnectedOpenSheets() {
+      var remaining: [DialogSheet] = []
+      for inst in openStack {
+        if inst.sheet.isConnected && inst.moving.isConnected {
+          remaining.append(inst)
+        } else {
+          inst.releaseBackgroundInert()
+        }
+      }
+      openStack = remaining
+    }
+
+    private static func shouldSkipInert(_ el: DOM.Element) -> Bool {
+      let tag = el.tagName
+      return stringEquals(tag, "SCRIPT")
+        || stringEquals(tag, "STYLE")
+        || stringEquals(tag, "TEMPLATE")
+    }
+
+    private func stopObservingHost() {
+      if hostDetachObserver >= 0, let observed = observedHost {
+        observed.unobserveMutations(hostDetachObserver)
+      }
+      hostDetachObserver = -1
+      observedHost = nil
+    }
+
+    private func acquireBackgroundInert() {
+      releaseBackgroundInert()
+      let isPane = stringEquals(sheet.getAttribute(data("placement")) ?? "", "pane")
+      let isModal = stringEquals(content?.getAttribute("aria-modal") ?? "", "true")
+      guard isPane && isModal else { return }
+
+      var current: DOM.Element? = moving
+      while let node = current, let parent = node.parentElement {
+        if node.id == document.body.id || parent.id == document.documentElement.id { break }
+        for sibling in parent.querySelectorAll(":scope > *") {
+          if sibling.id == node.id || Self.shouldSkipInert(sibling) { continue }
+          if sibling.hasAttribute("inert") {
+            // Only share ref-counting with elements already locked by `DialogSheet`;
+            // never take ownership of externally inert elements (`F59`).
+            if Self.inertRefCounts[sibling.id] != nil {
+              Self.inertRefCounts[sibling.id] = (Self.inertRefCounts[sibling.id] ?? 0) + 1
+              acquiredInert.append(sibling)
+            }
+            continue
+          }
+          sibling.setAttribute("inert", "")
+          sibling.setAttribute(data("dialog-sheet-inert"), "true")
+          Self.inertRefCounts[sibling.id] = (Self.inertRefCounts[sibling.id] ?? 0) + 1
+          acquiredInert.append(sibling)
+        }
+        current = parent
+      }
+
+      if let host {
+        observedHost = host
+        hostDetachObserver = host.observeMutations(childList: true) { [self] in
+          guard !self.acquiredInert.isEmpty else { return }
+          if !self.moving.isConnected || !self.sheet.isConnected
+            || (self.host != nil && !self.host!.contains(self.moving))
+          {
+            self.releaseBackgroundInert()
+            Self.removeOpen(self)
+          }
+        }
+      }
+    }
+
+    private func releaseBackgroundInert() {
+      stopObservingHost()
+      guard !acquiredInert.isEmpty else { return }
+      let released = acquiredInert
+      acquiredInert = []
+      for el in released {
+        let next = (Self.inertRefCounts[el.id] ?? 1) - 1
+        if next <= 0 {
+          Self.inertRefCounts[el.id] = nil
+          if el.hasAttribute(data("dialog-sheet-inert")) {
+            el.removeAttribute("inert")
+            el.removeAttribute(data("dialog-sheet-inert"))
+          }
+        } else {
+          Self.inertRefCounts[el.id] = next
+        }
+      }
     }
 
     /// Whether a sheet opened here opens as a popover: on a wide screen,
@@ -222,6 +321,14 @@
       }
       _ = document.addEventListener(.keydown) { [self] event in
         self.key(event)
+      }
+      // Prevent unrelated single-key global shortcuts from firing while a
+      // modal pane/viewport sheet owns keyboard focus (`F59`).
+      _ = sheet.addEventListener(.keydown) { [self] event in
+        guard self.isOpen, !self.isPopover, !event.metaKey, !event.ctrlKey, !event.altKey else { return }
+        let k = event.key
+        if stringEquals(k, "Escape") || stringEquals(k, "Tab") { return }
+        event.stopPropagation()
       }
       // One thing at a time: a menu over the page closes it.
       _ = document.addEventListener("ellipsis-menu-opened") { [self] _ in
@@ -291,6 +398,7 @@
     /// moves.
     public func open(over host: DOM.Element?, opener: DOM.Element?, fromKeyboard: Bool = false) {
       closeGeneration += 1
+      releaseBackgroundInert()
       if let previous = self.host {
         var same = false
         if let host { same = previous.id == host.id }
@@ -319,6 +427,7 @@
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
+      acquireBackgroundInert()
       Self.pushOpen(self)
       // Without a scroll: the panel slides in from above its host, and the
       // page would jump up to where it starts.
@@ -335,6 +444,7 @@
     /// already, it moves.
     public func pop(at box: DOM.Rect, opener: DOM.Element?, follows: Bool, fromKeyboard: Bool = false) {
       closeGeneration += 1
+      releaseBackgroundInert()
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
       let container = opener?.closest("dialog[open]") ?? document.body
@@ -437,6 +547,7 @@
       closeGeneration += 1
       let generation = closeGeneration
       opening = false
+      releaseBackgroundInert()
       Self.removeOpen(self)
       SheetMotion.close(sheet)
       host?.removeAttribute(data("sheet-covered"))
@@ -491,6 +602,7 @@
     /// `DialogSheet`, non-enclosing native `<dialog open>`, or nested
     /// fill-window `ArtifactView` sits above it.
     private func ownsKeyboard() -> Bool {
+      Self.pruneDisconnectedOpenSheets()
       guard isOpen, sheet.isConnected else { return false }
       Self.openStack.removeAll { !$0.isOpen || !$0.sheet.isConnected }
       if let topmost = Self.openStack.last, topmost.sheet.id != sheet.id {

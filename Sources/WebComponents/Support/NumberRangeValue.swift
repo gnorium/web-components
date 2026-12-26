@@ -7,10 +7,14 @@ import EmbeddedSwiftUtilities
 ///
 /// The grammar is byte work only, so the client reads one as the server
 /// does (the server's `NumberRangeFilter` reads the same grammar).
-public struct NumberRangeValue: Sendable {
+public struct NumberRangeValue: Sendable, Equatable {
   /// Each end as written; nil where it is open.
   public let start: String?
   public let end: String?
+
+  public static func == (lhs: NumberRangeValue, rhs: NumberRangeValue) -> Bool {
+    stringEquals(lhs.start, rhs.start) && stringEquals(lhs.end, rhs.end)
+  }
 
   public init(start: String?, end: String?) {
     if let start { self.start = Self.canonical(start) } else { self.start = nil }
@@ -33,6 +37,35 @@ public struct NumberRangeValue: Sendable {
       bytes.insert(48, at: 1)
     }
     return String(decoding: bytes, as: UTF8.self)
+  }
+
+  /// Validation outcome for two raw endpoint strings so callers distinguish
+  /// a valid empty range from invalid syntax or an inverted range (`F53`).
+  public enum ValidationState: Sendable, Equatable {
+    case empty
+    case valid(NumberRangeValue)
+    case invalidStart
+    case invalidEnd
+    case invalidBoth
+    case inverted
+  }
+
+  /// Classifies two raw endpoint strings (`start`, `end`).
+  public static func validate(start: String, end: String) -> ValidationState {
+    let first = stringTrim(start)
+    let last = stringTrim(end)
+    let hasStart = !stringIsEmpty(first)
+    let hasEnd = !stringIsEmpty(last)
+    if !hasStart && !hasEnd { return .empty }
+    let startBad = hasStart && !isNumber(first)
+    let endBad = hasEnd && !isNumber(last)
+    if startBad && endBad { return .invalidBoth }
+    if startBad { return .invalidStart }
+    if endBad { return .invalidEnd }
+    if let range = from(start: first, end: last) {
+      return .valid(range)
+    }
+    return .inverted
   }
 
   /// Reads `start..end`; nil for anything else, for an end below its start,

@@ -554,19 +554,27 @@ extension TextAreaView {
 
   public class TextAreaHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: TextAreaHydration?
+    private static nonisolated(unsafe) var bound = false
+
     public init() {
+      guard !Self.bound else { return }
+      Self.bound = true
       // A right-click should land the paste that follows it; Safari does not
-      // focus on the click, so focus when the context menu opens.
-      for area in document.querySelectorAll(".text-area-input") {
-        _ = area.addEventListener(.contextmenu) { _ in
-          area.focus()
-        }
+      // focus on the click, so focus when the context menu opens. One
+      // delegated listener avoids duplicates and covers grafted editors (`F65`).
+      _ = document.addEventListener("contextmenu") { (event: Event) in
+        guard let area = event.target?.closest(".text-area-input"),
+          !area.hasAttribute("disabled"),
+          area.closest("[inert]") == nil
+        else { return }
+        area.focus()
       }
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".text-area-view") != nil else { return }
-      instance = TextAreaHydration()
+      if instance == nil {
+        instance = TextAreaHydration()
+      }
     }
 
   }

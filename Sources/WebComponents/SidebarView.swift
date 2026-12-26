@@ -150,6 +150,14 @@
           marginInlineEnd(calc(spacing0 - spacing16))
           maxWidth(.none)
         }
+
+        media(prefersReducedMotion(.reduce)) {
+          selector("&", "&.sidebar-collapsed") {
+            transition(.none).important()
+            CSS.Property("transition-duration", "0.01ms").important()
+            CSS.Property("transition-delay", "0s").important()
+          }
+        }
       }
       .class(collapsed ? "\(baseClass) sidebar-collapsed" : baseClass)
       if !id.isEmpty {

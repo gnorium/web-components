@@ -126,9 +126,14 @@ public struct TimeRangeValue: Sendable {
   /// Whether it was set in the reader's own zone.
   public var isReadersZone: Bool { stringEquals(zone, ViewerZone.name()) }
 
+  /// Wall-clock times in the span's own source `zone` without conversion or
+  /// dropping implicit midnight boundaries (`F50`).
+  public var editingParts: (start: TimeOfDay?, end: TimeOfDay?) { (start, end) }
+
   /// The span on the reader's clock today: its own times when it was set in
   /// the reader's zone; else each end moved through today's moment in its
-  /// zone.
+  /// zone, filling in the implicit `00:00` or `23:59` boundary in `zone` so
+  /// an open-ended recurring foreign-zone filter never loses its midnight wrap (`F50`).
   public var local: (start: TimeOfDay?, end: TimeOfDay?) {
     if isReadersZone { return (start, end) }
     let today = ViewerZone.today()
@@ -136,15 +141,17 @@ public struct TimeRangeValue: Sendable {
       let moment = ViewerZone.epochMinutes(day: today, minutes: time.minutes, zone: zone)
       return TimeOfDay(minutes: ViewerZone.wallMinutes(epochMinutes: moment, zone: ViewerZone.name()))
     }
-    return (start.map(move), end.map(move))
+    let resolvedStart = start ?? (end != nil ? TimeOfDay(hour: 0, minute: 0) : nil)
+    let resolvedEnd = end ?? (start != nil ? TimeOfDay(hour: 23, minute: 59) : nil)
+    return (resolvedStart.map(move), resolvedEnd.map(move))
   }
 
-  /// "9:00 AM–5:30 PM", "Since 9:00 AM", "Until 5:30 PM": the span on the
-  /// reader's clock, a closed en dash as a range of days is written. One set
-  /// in another zone is shown converted; the URL keeps its own zone.
+  /// "9:00 AM–5:30 PM", "Since 9:00 AM", "Until 5:30 PM" in the reader's zone.
+  /// For a foreign-zone recurring span, preserves the source wall-clock bounds
+  /// and appends the explicit source zone (e.g. "Since 9:00 AM (UTC)") so the
+  /// implicit midnight boundary in that zone is never silently lost (`F50`).
   public var label: String {
-    let (first, last) = local
-    return Self.words(first, last)
+    Self.words(start, end, zone: zone)
   }
 
   static func words(_ first: TimeOfDay?, _ last: TimeOfDay?) -> String {
@@ -152,6 +159,16 @@ public struct TimeRangeValue: Sendable {
     if let first { return "Since \(first.text12)" }
     if let last { return "Until \(last.text12)" }
     return ""
+  }
+
+  /// Zone-aware display wording: omits the zone suffix when it matches
+  /// `ViewerZone.name()`, and exposes `(\(zone))` for foreign-zone spans (`F50`).
+  public static func words(_ first: TimeOfDay?, _ last: TimeOfDay?, zone: String) -> String {
+    let base = words(first, last)
+    if stringIsEmpty(base) || stringIsEmpty(zone) || stringEquals(zone, ViewerZone.name()) {
+      return base
+    }
+    return stringJoin([base, " (", zone, ")"], separator: "")
   }
 
   /// Whether a wall-clock minute of the day (in `zone`) falls in the span.

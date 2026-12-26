@@ -439,8 +439,12 @@
         // markup in a block it is handed: it is given the lines' text as
         // the one run it rewrites.
         if block.hasAttribute("data-code-lined") {
+          let oldChildren = block.querySelectorAll(":scope > *")
           let text: String = block.textContent
           block.textContent = text
+          for child in oldChildren {
+            child.forgetIfDetached()
+          }
         }
         HighlightJS.highlightElement(elementID: block.id)
       }

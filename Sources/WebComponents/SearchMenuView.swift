@@ -885,11 +885,22 @@ enum SearchMenuResponse {
       typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
     }
 
+    private func dismissResultsMenu(in typeahead: DOM.Element) {
+      if let menu = typeahead.querySelector(".typeahead-search-menu") {
+        setResultsMenuOpen(menu, false)
+      }
+      typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-dismissed", detail: ""))
+    }
+
     private func setResultsMenuOpen(_ menu: DOM.Element, _ open: Bool) {
       if open {
         menu.removeAttribute("hidden")
       } else {
         menu.setAttribute(.hidden, "")
+        for item in menu.querySelectorAll(".menu-item-view[aria-selected='true'], .menu-item-selected") {
+          _ = item.classList.remove("menu-item-selected")
+          item.setAttribute(.ariaSelected, false)
+        }
       }
       _ = menu.dataset["open"] = open ? "true" : "false"
       if let typeahead = menu.closest(".search-menu-typeahead"),
@@ -1014,7 +1025,7 @@ enum SearchMenuResponse {
       document.addEventListener(.click) { event in
         let target = event.target
         for typeahead in typeaheadElements {
-          guard let menu = typeahead.querySelector(".typeahead-search-menu") else { continue }
+          guard typeahead.querySelector(".typeahead-search-menu") != nil else { continue }
           var el = target
           var inside = false
           while let current = el {
@@ -1022,7 +1033,7 @@ enum SearchMenuResponse {
             el = current.parentElement
           }
           if !inside {
-            self.setResultsMenuOpen(menu, false)
+            self.dismissResultsMenu(in: typeahead)
             if !self.isMenuOpen {
               self.setBodySearchMenuOpen(false)
             }
@@ -1155,6 +1166,7 @@ enum SearchMenuResponse {
             let genMatches = stringIsEmpty(resultsGen) || stringEquals(liveGen, resultsGen)
             if !stringIsEmpty(liveQuery) && stringEquals(liveQuery, resultsQuery) && genMatches {
               self.setResultsMenuOpen(menu, true)
+              typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-reopened", detail: liveQuery))
             }
           }
         }

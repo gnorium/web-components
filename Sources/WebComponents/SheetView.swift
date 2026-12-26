@@ -205,6 +205,7 @@
         }
         selector("&[data-state='opening']", "&[data-state='open']", "&[data-state='closing']") { display(.block) }
         selector("&[data-state='opening']", "&[data-state='open']") { pointerEvents(.auto) }
+        selector("&[data-state='opening'] .sheet-backdrop") { pointerEvents(.auto) }
         selector("&[data-state='open'] .sheet-backdrop") {
           opacity(1)
           pointerEvents(.auto)
@@ -212,6 +213,18 @@
         selector("&[data-state='open'] .sheet-panel") {
           opacity(1)
           transform(translateY(px(0)))
+        }
+        media(prefersReducedMotion(.reduce)) {
+          selector("& .sheet-backdrop", "& .sheet-panel") {
+            transition(.none).important()
+            CSS.Property("transition-duration", "0.01ms").important()
+            CSS.Property("transition-delay", "0s").important()
+          }
+          selector("&[data-state='open'] .sheet-backdrop", "&[data-state='open'] .sheet-panel") {
+            transition(.none).important()
+            CSS.Property("transition-duration", "0.01ms").important()
+            CSS.Property("transition-delay", "0s").important()
+          }
         }
       }
       if !id.isEmpty { sheet = sheet.id(id) }
@@ -239,6 +252,10 @@
       sheet.setAttribute(data("sheet-motion"), token)
       sheet.removeAttribute("inert")
       sheet.setAttribute(.ariaHidden, false)
+      if window.matchMedia("(prefers-reduced-motion: reduce)") {
+        sheet.setAttribute(data("state"), "open")
+        return
+      }
       sheet.setAttribute(data("state"), "opening")
       window.requestAnimationFrame {
         if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
@@ -255,6 +272,14 @@
       sheet.setAttribute(data("sheet-motion"), token)
       sheet.setAttribute("inert", "")
       sheet.setAttribute(.ariaHidden, true)
+      if window.matchMedia("(prefers-reduced-motion: reduce)") {
+        sheet.setAttribute(data("state"), "closed")
+        if sheet.hasAttribute("popover") {
+          sheet.hidePopover()
+          sheet.removeAttribute("popover")
+        }
+        return
+      }
       sheet.setAttribute(data("state"), "closing")
       window.setTimeout(duration) {
         if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),

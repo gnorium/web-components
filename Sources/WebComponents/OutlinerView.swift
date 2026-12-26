@@ -114,6 +114,20 @@ public enum OutlineNumberAdvance {
   }
 }
 
+/// Physical pointer offset `(x, y)` from a drag preview's top-left corner to
+/// the grip's center for `DataTransfer.setDragImage(preview, x, y)` in both
+/// LTR and RTL layouts (`F74`).
+public enum OutlineDragOffset {
+  public static func physical(
+    gripLeft: Double, gripTop: Double, gripWidth: Double, gripHeight: Double,
+    previewLeft: Double, previewTop: Double
+  ) -> (x: Int, y: Int) {
+    let x = (gripLeft + gripWidth / 2.0) - previewLeft
+    let y = (gripTop + gripHeight / 2.0) - previewTop
+    return (x: Int(x.rounded()), y: Int(y.rounded()))
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -1671,7 +1685,21 @@ public enum OutlineNumberAdvance {
       guard document.querySelector(".outliner-view") != nil else { return }
       bindToggles()
       bindAccordions()
-      instance = OutlinerHydration()
+      if let existing = instance {
+        existing.adoptNew()
+      } else {
+        instance = OutlinerHydration()
+      }
+    }
+
+    /// Cancels any held item or active/pending drag inside `root` whose row
+    /// has become frozen or inactive, and recomputes toolbar availability (`F57`).
+    public static func cancelHeldIfFrozen(in root: DOM.Element) {
+      guard let instance else { return }
+      instance.outliners.removeAll { !$0.isConnected }
+      for outliner in instance.outliners where outliner.isIn(root) {
+        outliner.cancelHeldOrDragIfFrozen()
+      }
     }
 
     /// An item that is itself an accordion collapses with it: its items
@@ -1774,6 +1802,11 @@ public enum OutlineNumberAdvance {
     }
 
     public init() {
+      adoptNew()
+    }
+
+    private func adoptNew() {
+      outliners.removeAll { !$0.isConnected }
       for root in document.querySelectorAll(".outliner-view[data-outliner-arranges='true']") {
         guard !stringEquals(root.dataset["outliner-hydrated"] ?? "false", "true") else { continue }
         root.setAttribute(data("outliner-hydrated"), "true")
@@ -1891,6 +1924,7 @@ public enum OutlineNumberAdvance {
     /// A touch drag: the press waiting to become one, where it began, the row
     /// under the finger and what a drop there would do.
     private var pressTimer: Int32 = 0
+    private var pressItem: DOM.Element?
     private var pressX = 0.0
     private var pressY = 0.0
     private var touchRow: DOM.Element?
@@ -1901,6 +1935,36 @@ public enum OutlineNumberAdvance {
     /// The items the reader has moved, which a tie between two readings of
     /// what moved is settled in favor of.
     private var touched: [String] = []
+
+    fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func isIn(_ scope: DOM.Element) -> Bool {
+      root.id == scope.id || scope.contains(root) || root.contains(scope)
+    }
+
+    private func canActOn(_ item: DOM.Element) -> Bool {
+      !isFrozen(item) && !isInactive(item)
+    }
+
+    fileprivate func cancelHeldOrDragIfFrozen() {
+      if let item = held, !canActOn(item) {
+        drop()
+      }
+      if pressTimer != 0, let pending = pressItem, !canActOn(pending) {
+        clearTimeout(pressTimer)
+        pressTimer = 0
+        pressItem = nil
+        swallowClick = false
+      }
+      if let dragging = dragged, !canActOn(dragging) {
+        touchRow?.removeAttribute(data("outliner-drop"))
+        touchRow = nil
+        touchTarget = nil
+        droppedOnTarget = true
+        dragEnd()
+      }
+      updateToolbar()
+    }
 
     init(root: DOM.Element) {
       self.root = root
@@ -1921,7 +1985,7 @@ public enum OutlineNumberAdvance {
       bindToolbar()
       // A removal, or its undoing, marked by the page.
       _ = root.addEventListener("outliner-removal") { [self] _ in
-        if let item = self.held, self.isInactive(item) { self.drop() }
+        self.cancelHeldOrDragIfFrozen()
         self.changed()
       }
       // An item its page put in (`Item(_:arrangedIn:)`): its handle joins
@@ -2119,6 +2183,10 @@ public enum OutlineNumberAdvance {
             self.handle(of: item)?.focus()
             return
           }
+          guard self.canActOn(item) else {
+            self.cancelHeldOrDragIfFrozen()
+            return
+          }
           self.act(action, item)
         }
       }
@@ -2132,6 +2200,10 @@ public enum OutlineNumberAdvance {
     }
 
     private func act(_ action: String, _ item: DOM.Element) {
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       if stringEquals(action, "up") {
         moveUp(item)
       } else if stringEquals(action, "down") {
@@ -2162,6 +2234,18 @@ public enum OutlineNumberAdvance {
         }
         return
       }
+      if stringEquals(key, "Escape") || stringEquals(key, " ") || stringEquals(key, "Enter") {
+        event.preventDefault()
+        event.stopPropagation()
+        drop()
+        handle(of: item)?.focus()
+        return
+      }
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        handle(of: item)?.focus()
+        return
+      }
       if stringEquals(key, "Tab") {
         event.preventDefault()
         if event.shiftKey { outdent(item) } else { indent(item) }
@@ -2177,10 +2261,6 @@ public enum OutlineNumberAdvance {
       } else if stringEquals(key, "ArrowRight") {
         event.preventDefault()
         indent(item)
-      } else if stringEquals(key, "Escape") || stringEquals(key, " ") || stringEquals(key, "Enter") {
-        event.preventDefault()
-        event.stopPropagation()
-        drop()
       }
       handle(of: item)?.focus()
     }
@@ -2189,6 +2269,7 @@ public enum OutlineNumberAdvance {
     /// (a marker immovable, `data-outliner-immovable`), whether or not it
     /// was drawn so.
     private func isFrozen(_ item: DOM.Element) -> Bool {
+      if item.closest("[inert]") != nil { return true }
       guard let handle = handle(of: item) else { return false }
       if handle.hasAttribute("disabled") { return true }
       return stringEquals(handle.getAttribute(data("outliner-immovable")) ?? "false", "true")
@@ -2233,11 +2314,12 @@ public enum OutlineNumberAdvance {
         if let _ = refusal(item, under: parent) { return false }
         return true
       }
+      let movable = canActOn(item)
       let possible: [(String, Bool)] = [
-        ("up", at > 0),
-        ("down", at >= 0 && at + 1 < siblings.count),
-        ("outdent", parent != nil && allows(parent.flatMap { parentItem(of: $0) })),
-        ("indent", at > 0 && allows(siblings[at - 1])),
+        ("up", movable && at > 0),
+        ("down", movable && at >= 0 && at + 1 < siblings.count),
+        ("outdent", movable && parent != nil && allows(parent.flatMap { parentItem(of: $0) })),
+        ("indent", movable && at > 0 && allows(siblings[at - 1])),
       ]
       for (action, allowed) in possible {
         toolbar.querySelector(stringJoin(["[data-outliner-action='", action, "']"], separator: ""))?
@@ -2250,6 +2332,10 @@ public enum OutlineNumberAdvance {
     // MARK: - Moves
 
     private func moveUp(_ item: DOM.Element) {
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       guard let list = item.parentElement else { return }
       let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
@@ -2261,6 +2347,10 @@ public enum OutlineNumberAdvance {
     }
 
     private func moveDown(_ item: DOM.Element) {
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       guard let list = item.parentElement else { return }
       let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
@@ -2277,6 +2367,10 @@ public enum OutlineNumberAdvance {
 
     /// Out to the parent's level, just after the parent.
     private func outdent(_ item: DOM.Element) {
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       guard let parent = parentItem(of: item), let outer = parent.parentElement else {
         return refuse(item, stringJoin([label(of: item), " is already at the top level."], separator: ""))
       }
@@ -2293,6 +2387,10 @@ public enum OutlineNumberAdvance {
 
     /// Under the item above, as its last child.
     private func indent(_ item: DOM.Element) {
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       guard let list = item.parentElement else { return }
       let siblings = activeItems(in: list)
       let at = index(of: item, in: siblings)
@@ -2392,7 +2490,7 @@ public enum OutlineNumberAdvance {
     // MARK: - Drag and drop
 
     private func dragStart(_ event: Event, _ item: DOM.Element) {
-      if isFrozen(item) {
+      guard canActOn(item) else {
         event.preventDefault()
         return
       }
@@ -2400,9 +2498,20 @@ public enum OutlineNumberAdvance {
       let transfer = event.dataTransfer
       transfer.setData("text/plain", id(of: item))
       transfer.effectAllowed = "move"
-      // The pointer holds the image by its grip, where the grip stands in
-      // the item's heading.
+      // The pointer holds the image by its grip, measured in physical
+      // coordinates relative to the preview's left and top edges so RTL
+      // hosts align identically to LTR (`F74`).
       if let preview = ghost?.querySelector(".outliner-drag-preview") {
+        if let previewBox = preview.getBoundingClientRect(),
+          let previewHandle = preview.querySelector(".outliner-handle"),
+          let handleBox = previewHandle.getBoundingClientRect()
+        {
+          let offset = OutlineDragOffset.physical(
+            gripLeft: handleBox.left, gripTop: handleBox.top,
+            gripWidth: handleBox.width, gripHeight: handleBox.height,
+            previewLeft: previewBox.left, previewTop: previewBox.top)
+          grip = (x: Double(offset.x), y: Double(offset.y))
+        }
         transfer.setDragImage(preview, x: Int(grip.x), y: Int(grip.y))
       }
     }
@@ -2440,8 +2549,11 @@ public enum OutlineNumberAdvance {
         return
       }
       if let handle = handle(of: item), let box = handle.getBoundingClientRect() {
-        let left = isRightToLeft ? rowBox.right - box.right : box.left - rowBox.left
-        grip = (x: left + box.width / 2 + 8, y: box.top - rowBox.top + box.height / 2 + 8)
+        let offset = OutlineDragOffset.physical(
+          gripLeft: box.left, gripTop: box.top,
+          gripWidth: box.width, gripHeight: box.height,
+          previewLeft: rowBox.left - 8, previewTop: rowBox.top - 8)
+        grip = (x: Double(offset.x), y: Double(offset.y))
       }
       let host = document.createElement(.div)
       host.setAttribute("class", "outliner-view outliner-drag-ghost")
@@ -2522,6 +2634,10 @@ public enum OutlineNumberAdvance {
     /// Puts the dragged item where a drop on `target` at `position` says.
     private func dropDragged(on target: DOM.Element, at position: String) {
       guard let item = dragged, !isWithin(target, item) else { return }
+      guard canActOn(item) else {
+        cancelHeldOrDragIfFrozen()
+        return
+      }
       if stringEquals(position, "inside") {
         guard place(item, under: target), let list = childList(of: target) else { return }
         list.appendChild(item)
@@ -2563,13 +2679,15 @@ public enum OutlineNumberAdvance {
     // MARK: - Touch: a long press, then a drag
 
     private func pressStart(_ event: Event, _ item: DOM.Element) {
-      if isFrozen(item) { return }
+      guard canActOn(item) else { return }
       pressX = event.clientX
       pressY = event.clientY
       if pressTimer != 0 { clearTimeout(pressTimer) }
+      pressItem = item
       pressTimer = setTimeout(450) { [self] in
         self.pressTimer = 0
-        guard self.dragged == nil else { return }
+        self.pressItem = nil
+        guard self.dragged == nil, self.canActOn(item) else { return }
         self.begin(item)
         self.swallowClick = true
         self.follow(self.pressX, self.pressY)
@@ -2585,7 +2703,12 @@ public enum OutlineNumberAdvance {
         if pressTimer != 0 && dx * dx + dy * dy > 64 {
           clearTimeout(pressTimer)
           pressTimer = 0
+          pressItem = nil
         }
+        return
+      }
+      guard canActOn(item) else {
+        pressCancel(item)
         return
       }
       event.preventDefault()
@@ -2627,8 +2750,13 @@ public enum OutlineNumberAdvance {
       if pressTimer != 0 {
         clearTimeout(pressTimer)
         pressTimer = 0
+        pressItem = nil
       }
       guard let dragging = dragged, dragging.id == item.id else { return }
+      guard canActOn(item) else {
+        pressCancel(item)
+        return
+      }
       touchRow?.removeAttribute(data("outliner-drop"))
       if let target = touchTarget { dropDragged(on: target, at: touchPosition) }
       touchRow = nil
@@ -2644,6 +2772,7 @@ public enum OutlineNumberAdvance {
         clearTimeout(pressTimer)
         pressTimer = 0
       }
+      pressItem = nil
       swallowClick = false
       guard let dragging = dragged, dragging.id == item.id else { return }
       touchRow?.removeAttribute(data("outliner-drop"))
@@ -2667,7 +2796,7 @@ public enum OutlineNumberAdvance {
 
     private func changed() {
       refresh()
-      root.dispatchEvent(CustomEvent(type: "outliner-change", detail: shapeJSON()))
+      root.dispatchEvent(CustomEvent(type: "outliner-change", detail: shapeJSON(), bubbles: true))
     }
 
     /// Numbers, moved marks, the toolbar and the submitted JSON—all read

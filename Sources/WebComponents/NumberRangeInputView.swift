@@ -89,6 +89,7 @@ public struct NumberRangeInputView: HTMLContent {
         .type(.hidden)
         .name(name)
         .value(range?.param ?? "")
+        .disabled(disabled)
         .class("number-range-input-value")
 
       TextInputView(
@@ -127,6 +128,11 @@ public struct NumberRangeInputView: HTMLContent {
               type: .number, disabled: disabled, label: "\(named) end", tooltip: "End of the range, included.",
               fullWidth: true, class: "number-range-input-end", inputMode: .decimal,
               inputAttributes: [("step", "any")])
+            div { "" }
+              .id("\(id)-error")
+              .class("number-range-input-error")
+              .role(.alert)
+              .hidden()
           }
           .class("number-range-input-ends")
         }
@@ -184,6 +190,21 @@ public struct NumberRangeInputView: HTMLContent {
         flexDirection(.column)
         gap(spacing8)
       }
+      descendant(".number-range-input-error") {
+        fontSize(fontSizeMedium16)
+        lineHeight(lineHeightSmall22)
+        color(colorRed)
+        margin(0)
+      }
+      descendant(
+        ".number-range-input-field .text-input-input[aria-invalid='true']",
+        ".number-range-input-start .text-input-input[aria-invalid='true']",
+        ".number-range-input-end .text-input-input[aria-invalid='true']"
+      ) {
+        borderColor(borderColorRed).important()
+        outline(borderWidthBase, .solid, borderColorRed).important()
+        outlineOffset(px(0)).important()
+      }
       // A phone's controls one size down (`ButtonView.phoneStep`): the ends
       // a medium field's 40, not 48.
       media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
@@ -205,6 +226,8 @@ public struct NumberRangeInputView: HTMLContent {
     private let popover: DOM.Element?
     private let startInput: HTML.HTMLInputElement?
     private let endInput: HTML.HTMLInputElement?
+    private let errorElement: DOM.Element?
+    private let errorID: String
     private let chevron: AnimatedUpDownChevronInstance?
     private var isOpen = false
     private var focusOutTimer: Int32 = 0
@@ -218,17 +241,23 @@ public struct NumberRangeInputView: HTMLContent {
       popover = root.querySelector(".number-range-input-popover")
       startInput = root.querySelector(".number-range-input-start .text-input-input") as? HTML.HTMLInputElement
       endInput = root.querySelector(".number-range-input-end .text-input-input") as? HTML.HTMLInputElement
+      errorElement = root.querySelector(".number-range-input-error")
+      errorID = errorElement?.getAttribute("id") ?? ""
       chevron = AnimatedUpDownChevronInstance(element: root)
       root.setAttribute(data("hydrated"), true)
+      syncDisabled()
+      NumberRangeInputHydration.ensureSubmitValidation()
       if let field {
         field.setAttribute("role", "combobox")
         field.setAttribute("aria-haspopup", "dialog")
         field.setAttribute("aria-expanded", "false")
         if let popover, let popoverID = popover.getAttribute("id") { field.setAttribute("aria-controls", popoverID) }
         _ = field.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           if self.isOpen { self.close(returnFocus: false) } else { self.open() }
         }
         _ = field.addEventListener(.keydown) { [self] event in
+          if self.isControlDisabled() { return }
           let key = event.key
           if stringEquals(key, "Enter") || stringEquals(key, " ") || stringEquals(key, "ArrowDown") {
             event.preventDefault()
@@ -243,7 +272,10 @@ public struct NumberRangeInputView: HTMLContent {
       }
       for end in [startInput, endInput] {
         guard let end else { continue }
-        _ = end.addEventListener(.input) { [self] _ in self.commit() }
+        _ = end.addEventListener(.input) { [self] _ in
+          if self.isControlDisabled() { return }
+          self.commit()
+        }
         _ = end.addEventListener(.focus) { [self] _ in
           guard self.isOpen, let popover = self.popover else { return }
           ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: end)
@@ -289,6 +321,62 @@ public struct NumberRangeInputView: HTMLContent {
     }()
 
     fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func isControlDisabled() -> Bool {
+      stringEquals(root.getAttribute(data("disabled")) ?? "", "true") || (field?.hasAttribute("disabled") ?? false)
+    }
+
+    fileprivate func syncDisabled() {
+      let disabled = isControlDisabled()
+      if disabled {
+        valueInput?.setAttribute("disabled", "")
+      } else {
+        valueInput?.removeAttribute("disabled")
+      }
+    }
+
+    fileprivate func setDisabled(_ disabled: Bool) {
+      root.setAttribute(data("disabled"), disabled)
+      if disabled {
+        field?.setAttribute("disabled", "")
+        valueInput?.setAttribute("disabled", "")
+        startInput?.setAttribute("disabled", "")
+        endInput?.setAttribute("disabled", "")
+        close(returnFocus: false)
+      } else {
+        field?.removeAttribute("disabled")
+        valueInput?.removeAttribute("disabled")
+        startInput?.removeAttribute("disabled")
+        endInput?.removeAttribute("disabled")
+      }
+    }
+
+    /// Validates this range for enclosing `form` submission (`F53`). Returns
+    /// `true` when valid/empty/not-applicable, or `false` after reopening the
+    /// popover and surfacing the accessible range error.
+    fileprivate func validateForSubmit(form: DOM.Element) -> Bool {
+      guard isConnected, !lifecycle.disposed, !isControlDisabled() else { return true }
+      let owner: DOM.Element?
+      if let valueInput, let formAttr = valueInput.getAttribute("form"), !stringIsEmpty(formAttr) {
+        owner = document.getElementById(formAttr)
+      } else {
+        owner = root.closest("form")
+      }
+      guard owner?.id == form.id else { return true }
+      let state = NumberRangeValue.validate(start: startInput?.value ?? "", end: endInput?.value ?? "")
+      switch state {
+      case .empty, .valid:
+        return true
+      case .invalidEnd:
+        commit()
+        open(focusTarget: endInput)
+        return false
+      case .invalidStart, .invalidBoth, .inverted:
+        commit()
+        open(focusTarget: startInput)
+        return false
+      }
+    }
 
     fileprivate func shouldPrune() -> Bool {
       lifecycle.shouldPrune(isConnected: isConnected)
@@ -352,19 +440,23 @@ public struct NumberRangeInputView: HTMLContent {
       opened = kept
     }
 
-    private func open() {
-      guard !isOpen, let popover else { return }
-      if stringEquals(root.getAttribute(data("disabled")) ?? "", "true") { return }
+    private func open(focusTarget: DOM.Element? = nil) {
+      guard let popover else { return }
+      syncDisabled()
+      if isControlDisabled() { return }
       lifecycle.noteConnected(isConnected)
-      isOpen = true
-      if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
-      popover.setAttribute(data("open"), true)
-      popover.setAttribute(data("placement"), "bottom-start")
-      root.setAttribute(data("open"), true)
-      field?.setAttribute("aria-expanded", "true")
-      chevron?.morph(toExpanded: true)
-      startInput?.focus(DOM.FocusOptions(preventScroll: true))
-      ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: startInput)
+      let target = focusTarget ?? startInput ?? field
+      if !isOpen {
+        isOpen = true
+        if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
+        popover.setAttribute(data("open"), true)
+        popover.setAttribute(data("placement"), "bottom-start")
+        root.setAttribute(data("open"), true)
+        field?.setAttribute("aria-expanded", "true")
+        chevron?.morph(toExpanded: true)
+      }
+      target?.focus(DOM.FocusOptions(preventScroll: true))
+      ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: target)
     }
 
     private func close(returnFocus: Bool) {
@@ -378,31 +470,84 @@ public struct NumberRangeInputView: HTMLContent {
       if returnFocus { field?.focus(DOM.FocusOptions(preventScroll: true)) }
     }
 
-    /// The value and the field's words, from the ends as typed.
-    private func commit() {
-      let start = stringTrim(startInput?.value ?? "")
-      let end = stringTrim(endInput?.value ?? "")
-      let startBad = !stringIsEmpty(start) && !NumberRangeValue.isNumber(start)
-      let endBad = !stringIsEmpty(end) && !NumberRangeValue.isNumber(end)
-      let parsed = NumberRangeValue.from(start: start, end: end)
-      let inverted = !startBad && !endBad && !stringIsEmpty(start) && !stringIsEmpty(end) && parsed == nil
-      if startBad || inverted {
+    private func setError(_ message: String?, invalidStart: Bool, invalidEnd: Bool) {
+      if invalidStart {
         startInput?.setAttribute("aria-invalid", "true")
       } else {
         startInput?.removeAttribute("aria-invalid")
       }
-      if endBad || inverted {
+      if invalidEnd {
         endInput?.setAttribute("aria-invalid", "true")
       } else {
         endInput?.removeAttribute("aria-invalid")
       }
-      if startBad || endBad || inverted {
+      let hasError: Bool
+      if case .some = message {
+        hasError = true
+      } else {
+        hasError = false
+      }
+      if hasError {
         field?.setAttribute("aria-invalid", "true")
       } else {
         field?.removeAttribute("aria-invalid")
       }
-      field?.value = parsed?.label ?? ""
-      valueInput?.value = parsed?.param ?? ""
+      if let errorElement {
+        if let message {
+          errorElement.textContent = message
+          errorElement.removeAttribute("hidden")
+        } else {
+          errorElement.textContent = ""
+          errorElement.setAttribute("hidden", "")
+        }
+      }
+      if !stringIsEmpty(errorID) {
+        updateDescribedBy(on: field, include: hasError)
+        updateDescribedBy(on: startInput, include: invalidStart)
+        updateDescribedBy(on: endInput, include: invalidEnd)
+      }
+    }
+
+    private func updateDescribedBy(on element: DOM.Element?, include: Bool) {
+      guard let element else { return }
+      let updated = DropdownValidationARIA.updatingDescribedBy(
+        element.getAttribute("aria-describedby"), token: errorID, include: include)
+      if case .some(let value) = updated {
+        element.setAttribute("aria-describedby", value)
+      } else {
+        element.removeAttribute("aria-describedby")
+      }
+    }
+
+    /// The value and the field's words, from the ends as typed.
+    private func commit() {
+      let state = NumberRangeValue.validate(start: startInput?.value ?? "", end: endInput?.value ?? "")
+      switch state {
+      case .empty:
+        setError(nil, invalidStart: false, invalidEnd: false)
+        field?.value = ""
+        valueInput?.value = ""
+      case .valid(let range):
+        setError(nil, invalidStart: false, invalidEnd: false)
+        field?.value = range.label
+        valueInput?.value = range.param
+      case .invalidStart:
+        setError("Enter a valid start number.", invalidStart: true, invalidEnd: false)
+        field?.value = ""
+        valueInput?.value = ""
+      case .invalidEnd:
+        setError("Enter a valid end number.", invalidStart: false, invalidEnd: true)
+        field?.value = ""
+        valueInput?.value = ""
+      case .invalidBoth:
+        setError("Enter valid start and end numbers.", invalidStart: true, invalidEnd: true)
+        field?.value = ""
+        valueInput?.value = ""
+      case .inverted:
+        setError("Start must not exceed end.", invalidStart: true, invalidEnd: true)
+        field?.value = ""
+        valueInput?.value = ""
+      }
       valueInput?.dispatchEvent(.input)
       valueInput?.dispatchEvent(.change)
     }
@@ -410,7 +555,62 @@ public struct NumberRangeInputView: HTMLContent {
 
   public class NumberRangeInputHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: NumberRangeInputHydration?
+    private static nonisolated(unsafe) var submitValidationBound = false
     private var instances: [NumberRangeInputInstance] = []
+
+    /// Registers one delegated `.submit` listener preventing form submission
+    /// when a combined numeric range is malformed or inverted (`F53`).
+    fileprivate static func ensureSubmitValidation() {
+      guard !submitValidationBound else { return }
+      submitValidationBound = true
+      _ = document.addEventListener(
+        .submit,
+        { event in
+          guard !event.defaultPrevented,
+            let form = event.target, stringEquals(form.tagName, "FORM"),
+            let hydration = instance
+          else { return }
+          hydration.pruneDisconnectedInstances()
+          var blocked = false
+          for range in hydration.instances {
+            if !range.validateForSubmit(form: form) {
+              blocked = true
+              break
+            }
+          }
+          if blocked {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        },
+        capture: true)
+    }
+
+    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
+      if let hydration = instance,
+        let match = hydration.instances.first(where: { $0.isInside(root) })
+      {
+        match.setDisabled(disabled)
+        return
+      }
+      root.setAttribute(data("disabled"), disabled)
+      let hidden = root.querySelector(".number-range-input-value")
+      let field = root.querySelector(".number-range-input-field .text-input-input")
+      let start = root.querySelector(".number-range-input-start .text-input-input")
+      let end = root.querySelector(".number-range-input-end .text-input-input")
+      if disabled {
+        hidden?.setAttribute("disabled", "")
+        field?.setAttribute("disabled", "")
+        start?.setAttribute("disabled", "")
+        end?.setAttribute("disabled", "")
+      } else {
+        hidden?.removeAttribute("disabled")
+        field?.removeAttribute("disabled")
+        start?.removeAttribute("disabled")
+        end?.removeAttribute("disabled")
+      }
+    }
 
     public init() {
       for root in document.querySelectorAll(".number-range-input-view") {

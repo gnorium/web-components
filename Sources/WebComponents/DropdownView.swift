@@ -256,6 +256,7 @@ public struct DropdownView: HTMLContent {
   /// comma-separated. `selectedValues` are the chosen ones then.
   let multiple: Bool
   let selectedValues: [String]
+  let clearable: Bool
 
   public init(
     id: String,
@@ -288,7 +289,8 @@ public struct DropdownView: HTMLContent {
     note: String? = nil,
     multiple: Bool = false,
     selectedValues: [String] = [],
-    navigation: Bool = false
+    navigation: Bool = false,
+    clearable: Bool = true
   ) {
     self.id = id
     self.name = name
@@ -321,6 +323,7 @@ public struct DropdownView: HTMLContent {
     self.multiple = multiple
     self.selectedValues = selectedValues
     self.navigation = navigation
+    self.clearable = clearable
   }
 
   /// Whether `value` is chosen: one of `selectedValues` when several may
@@ -635,6 +638,7 @@ public struct DropdownView: HTMLContent {
     .data("list-url", listURL ?? "")
     .data("multiple", multiple)
     .data("navigation", navigation)
+    .data("clearable", clearable ? "true" : "false")
     .style {
       // This dropdown's own sizes, per instance: the shared rules below
       // read them, and are keyed by the data attributes on the root.
@@ -1099,6 +1103,12 @@ public struct DropdownView: HTMLContent {
     /// Whether several options may be chosen (`DropdownView.multiple`).
     private var multiple = false
     private var navigation = false
+    private var clearable = true
+    /// Monotonic counter incremented on every manual user selection, clear, or reset
+    /// so delayed async restoration never overwrites or toggles off a newer choice (`F15`).
+    private(set) var interactionGeneration: Int = 0
+    /// Monotonic sequence for programmatic `setSelection` calls so newer calls supersede older ones.
+    private var pendingSelectionSequence: Int = 0
     private var searchTimer: Int32 = 0
     /// Tracks remote query ownership and generation so stale options are never
     /// selectable during debounce, while a fetch is in flight, or after failure.
@@ -1156,6 +1166,7 @@ public struct DropdownView: HTMLContent {
       listURL = root?.getAttribute(data("list-url")) ?? ""
       multiple = stringEquals(root?.getAttribute(data("multiple")) ?? "", "true")
       navigation = stringEquals(root?.getAttribute(data("navigation")) ?? "", "true")
+      clearable = !stringEquals(root?.getAttribute(data("clearable")) ?? "", "false")
       // One that loads or searches its list from the server can be asked for
       // an option it does not list yet (`DropdownHydration.option`).
       if !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) { DropdownHydration.searching.append(self) }
@@ -1186,9 +1197,12 @@ public struct DropdownView: HTMLContent {
         guard let option = ownOptions.first(where: { stringEquals($0.getAttribute(data("value")) ?? "", value) })
         else {
           guard !multiple, !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) else { return }
+          let capturedGeneration = self.interactionGeneration
           self.option(value) { [self] found in
             // Still its value once found: a choice made meanwhile stands.
-            guard !self.lifecycle.disposed, self.isChosen(value) else { return }
+            guard !self.lifecycle.disposed, self.interactionGeneration == capturedGeneration,
+              self.isChosen(value)
+            else { return }
             self.show([found])
             self.markChosen()
           }
@@ -1206,29 +1220,49 @@ public struct DropdownView: HTMLContent {
     /// as a chosen search option is (`keepChosen`). A value the search does
     /// not find has none.
     func option(_ value: String, then: @escaping @Sendable (DOM.Element) -> Void) {
+      resolveOption(value) { found in
+        if let found { then(found) }
+      }
+    }
+
+    /// Resolves `value` to an option element, always invoking `then` (with `nil`
+    /// when missing, failed, or disposed) so async callers settle cleanly.
+    func resolveOption(_ value: String, then: @escaping @Sendable (DOM.Element?) -> Void) {
       if let option = listed(value) {
         then(option)
         return
       }
-      guard !stringIsEmpty(value) else { return }
+      guard !stringIsEmpty(value) else {
+        then(nil)
+        return
+      }
       if !stringIsEmpty(listURL), stringIsEmpty(searchURL) {
         SharedLists.take(listURL) { [self] answer in
-          guard !self.lifecycle.disposed, let answer else { return }
+          guard !self.lifecycle.disposed, let answer else {
+            then(nil)
+            return
+          }
           if !stringIsEmpty(self.listURL) {
             self.listURL = ""
             self.adopt(list: answer)
           }
-          if let option = self.listed(value) { then(option) }
+          then(self.listed(value))
         }
         return
       }
-      guard !stringIsEmpty(searchURL) else { return }
+      guard !stringIsEmpty(searchURL) else {
+        then(nil)
+        return
+      }
       let url = stringJoin(
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(value)], separator: "")
       let answer = document.createElement(.div)
       answer.loadFragment(url) { [self] ok in
         defer { answer.forgetIfDetached() }
-        guard !self.lifecycle.disposed, ok else { return }
+        guard !self.lifecycle.disposed, ok else {
+          then(nil)
+          return
+        }
         // Listed meanwhile (its list, or a search, came in): that one.
         if let option = self.listed(value) {
           then(option)
@@ -1243,6 +1277,205 @@ public struct DropdownView: HTMLContent {
           then(found)
           return
         }
+        then(nil)
+      }
+    }
+
+    /// Idempotently applies `values` without simulating `.click()` toggles (`F15`).
+    func setSelection(
+      _ values: [String],
+      expectedGeneration: Int,
+      completion: (@Sendable (Bool) -> Void)?
+    ) {
+      guard !lifecycle.disposed, interactionGeneration == expectedGeneration else {
+        completion?(false)
+        return
+      }
+      pendingSelectionSequence += 1
+      let seq = pendingSelectionSequence
+      var wanted: [String] = []
+      for raw in values {
+        guard !stringIsEmpty(raw) else { continue }
+        if !wanted.contains(where: { stringEquals($0, raw) }) {
+          wanted.append(raw)
+        }
+        if !multiple { break }
+      }
+      if wanted.isEmpty {
+        applyResolvedSelection(values: [], options: [], completion: completion)
+        return
+      }
+      var missing: [String] = []
+      for value in wanted where listed(value) == nil {
+        missing.append(value)
+      }
+      if missing.isEmpty {
+        var chosen: [DOM.Element] = []
+        for value in wanted {
+          if let option = listed(value) { chosen.append(option) }
+        }
+        applyResolvedSelection(values: wanted, options: chosen, completion: completion)
+        return
+      }
+      final class ResolutionState: @unchecked Sendable {
+        var remaining: Int
+        var settled: Bool = false
+        init(remaining: Int) { self.remaining = remaining }
+      }
+      let state = ResolutionState(remaining: missing.count)
+      let targetValues = wanted
+      for value in missing {
+        resolveOption(value) { [self] _ in
+          guard !state.settled else { return }
+          state.remaining -= 1
+          if state.remaining > 0 { return }
+          state.settled = true
+          guard !self.lifecycle.disposed,
+            self.interactionGeneration == expectedGeneration,
+            seq == self.pendingSelectionSequence
+          else {
+            completion?(false)
+            return
+          }
+          var resolvedValues: [String] = []
+          var resolvedOptions: [DOM.Element] = []
+          for wantedValue in targetValues {
+            if let option = self.listed(wantedValue) {
+              resolvedValues.append(wantedValue)
+              resolvedOptions.append(option)
+            }
+          }
+          guard !resolvedValues.isEmpty else {
+            completion?(false)
+            return
+          }
+          self.applyResolvedSelection(values: resolvedValues, options: resolvedOptions, completion: completion)
+        }
+      }
+    }
+
+    private func applyResolvedSelection(
+      values: [String],
+      options: [DOM.Element],
+      completion: (@Sendable (Bool) -> Void)?
+    ) {
+      let nextValue = multiple ? stringJoin(values, separator: ",") : (values.first ?? "")
+      let currentValue = (hiddenInput as? HTML.HTMLInputElement)?.value ?? ""
+      let changed = !stringEquals(currentValue, nextValue)
+      (hiddenInput as? HTML.HTMLInputElement)?.value = nextValue
+      setInvalid(false)
+      show(options)
+      markChosen()
+      if changed, let hiddenInput {
+        hiddenInput.dispatchEvent(.change)
+      }
+      completion?(true)
+    }
+
+    /// Replaces dynamic own options with `options`, preserving any still-valid selection (`F48`).
+    func reconcileOptions(_ options: [(value: String, display: String)]) {
+      guard !lifecycle.disposed, let optionsList else { return }
+      let previousValues = chosenValues()
+      let ownNote = optionsList.querySelector(":scope > [data-dropdown-note=\"true\"]")
+      for old in ownOptions {
+        if old.parentElement?.id == optionsList.id {
+          optionsList.removeChild(old)
+          old.forgetIfDetached()
+        }
+      }
+      var newOptions: [DOM.Element] = []
+      var seenValues: [String] = []
+      for entry in options {
+        if seenValues.contains(where: { stringEquals($0, entry.value) }) { continue }
+        seenValues.append(entry.value)
+        let option = document.createElement(.div)
+        option.setAttribute("class", "dropdown-option")
+        option.setAttribute(.role, .option)
+        option.setAttribute(data("dropdown-option"), true)
+        option.setAttribute(data("value"), entry.value)
+        option.setAttribute(data("display"), entry.display)
+        option.setAttribute(data("context"), "")
+        option.setAttribute(data("number"), "")
+        option.setAttribute(data("display-lower"), entry.display)
+        option.setAttribute(data("alt-display"), "")
+        option.setAttribute(data("selected"), false)
+        option.setAttribute(data("stacked"), false)
+        option.setAttribute(data("hidden"), false)
+        option.setAttribute(data("depth"), "")
+        option.setAttribute("aria-selected", "false")
+        if multiple {
+          let checkbox = document.createElement(.span)
+          checkbox.setAttribute("class", "dropdown-option-checkbox")
+          let mark = document.createElement(.span)
+          mark.setAttribute("class", "dropdown-option-checkmark")
+          mark.setAttribute("aria-hidden", "true")
+          checkbox.appendChild(mark)
+          option.appendChild(checkbox)
+        }
+        let displaySpan = document.createElement(.span)
+        displaySpan.setAttribute("class", "dropdown-option-display-text")
+        displaySpan.setAttribute(data("stacked"), false)
+        displaySpan.textContent = entry.display
+        option.appendChild(displaySpan)
+        ensureOptionSemantics(option, assignUniqueID: true)
+        if let ownNote {
+          optionsList.insertBefore(option, ownNote)
+        } else {
+          optionsList.appendChild(option)
+        }
+        newOptions.append(option)
+      }
+      ownOptions = newOptions
+      var keptValues: [String] = []
+      var chosenOptions: [DOM.Element] = []
+      for previous in previousValues {
+        if let match = newOptions.first(where: { stringEquals($0.getAttribute(data("value")) ?? "", previous) }) {
+          keptValues.append(previous)
+          chosenOptions.append(match)
+        }
+      }
+      let previousJoined = stringJoin(previousValues, separator: ",")
+      let nextJoined = multiple ? stringJoin(keptValues, separator: ",") : (keptValues.first ?? "")
+      let selectionChanged = !stringEquals(previousJoined, nextJoined)
+      if selectionChanged {
+        (hiddenInput as? HTML.HTMLInputElement)?.value = nextJoined
+      }
+      show(chosenOptions)
+      markChosen()
+      if !showingResults && !hasQuery {
+        allOptions = newOptions
+        applyExclusions()
+        if stringIsEmpty(searchURL) { filterOptions() }
+      }
+      highlightIndex = -1
+      syncActiveDescendant()
+      if selectionChanged, let hiddenInput {
+        hiddenInput.dispatchEvent(.change)
+      }
+    }
+
+    /// Resets value, displayed text, `.title`, and `aria-selected` atomically (`F48`).
+    func reset() {
+      let hadValue = !stringIsEmpty((hiddenInput as? HTML.HTMLInputElement)?.value ?? "")
+      interactionGeneration += 1
+      pendingSelectionSequence += 1
+      if isOpen {
+        closeDropdown(restoreFocus: false)
+      }
+      (hiddenInput as? HTML.HTMLInputElement)?.value = ""
+      setInvalid(false)
+      show([])
+      if let selectedText {
+        selectedText.textContent = placeholder
+        selectedText.removeAttribute(.title)
+        selectedText.setAttribute(data("selected"), false)
+        selectedText.scrollLeft = 0
+      }
+      markChosen()
+      highlightIndex = -1
+      syncActiveDescendant()
+      if hadValue, let hiddenInput {
+        hiddenInput.dispatchEvent(.change)
       }
     }
 
@@ -2103,6 +2336,8 @@ public struct DropdownView: HTMLContent {
 
     private func selectOption(_ option: DOM.Element) {
       guard isOptionSelectable(option) else { return }
+      interactionGeneration += 1
+      pendingSelectionSequence += 1
       if multiple {
         toggleOption(option)
         return
@@ -2114,7 +2349,7 @@ public struct DropdownView: HTMLContent {
       let currentVal = (hiddenInput as? HTML.HTMLInputElement)?.value ?? ""
       
       if stringEquals(currentVal, value) {
-        if navigation {
+        if navigation || !clearable {
           closeDropdown(restoreFocus: true)
           return
         }
@@ -2321,9 +2556,45 @@ public struct DropdownView: HTMLContent {
 
     /// Reflect a position without sending a second change event.
     public static func reflect(_ value: String, label: String, in view: DOM.Element) {
-      let match = fragments.first { $0.rootID == view.id }
-        ?? instance?.instances.first { $0.rootID == view.id }
-      match?.reflect(value, label: label)
+      lookupInstance(for: view)?.reflect(value, label: label)
+    }
+
+    private static func lookupInstance(for view: DOM.Element) -> DropdownInstance? {
+      prune()
+      if let match = fragments.first(where: { $0.rootID == view.id }) { return match }
+      if let match = instance?.instances.first(where: { $0.rootID == view.id }) { return match }
+      return searching.first(where: { $0.rootID == view.id })
+    }
+
+    /// Monotonic per-dropdown user-interaction generation incremented on every manual user selection/clear (`F15`).
+    public static func interactionGeneration(of view: DOM.Element) -> Int {
+      lookupInstance(for: view)?.interactionGeneration ?? 0
+    }
+
+    /// Idempotently applies `values` to `view` without simulating `.click()` toggles (`F15`).
+    /// Awaits async list/search option resolution if needed, checks `interactionGeneration == expectedGeneration`
+    /// before committing, and invokes `completion(applied)` (`false` if superseded or disposed).
+    public static func setSelection(
+      _ values: [String],
+      in view: DOM.Element,
+      expectedGeneration: Int,
+      completion: (@Sendable (Bool) -> Void)? = nil
+    ) {
+      guard let match = lookupInstance(for: view) else {
+        completion?(false)
+        return
+      }
+      match.setSelection(values, expectedGeneration: expectedGeneration, completion: completion)
+    }
+
+    /// Replaces/merges dynamic option entries in `view`, preserving any still-valid selection (`F48`).
+    public static func reconcileOptions(_ options: [(value: String, display: String)], in view: DOM.Element) {
+      lookupInstance(for: view)?.reconcileOptions(options)
+    }
+
+    /// Resets selection value, displayed text, `.title`, and `aria-selected` atomically (`F48`).
+    public static func reset(in view: DOM.Element) {
+      lookupInstance(for: view)?.reset()
     }
 
     private init(binding: Bool) {}
@@ -2544,6 +2815,7 @@ public struct DropdownView: HTMLContent {
       fontSize: CSS.Length = fontSizeMedium16,
       multiple: Bool = false,
       selectedValues: [String] = [],
+      clearable: Bool = true,
       hydrator: DropdownHydration? = nil
     ) -> DOM.Element {
       let view = DropdownView(
@@ -2562,7 +2834,8 @@ public struct DropdownView: HTMLContent {
         fullWidth: fullWidth,
         fontSize: fontSize,
         multiple: multiple,
-        selectedValues: selectedValues
+        selectedValues: selectedValues,
+        clearable: clearable
       )
       let element = renderDetachedElement(view.render())
       if let hydrator = hydrator,

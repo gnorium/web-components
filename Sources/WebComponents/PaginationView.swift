@@ -151,6 +151,22 @@ public struct PaginationView: HTMLContent {
     return width.value
   }
 
+  /// Resolves a raw pager input string into a committed page number in
+  /// `1...max(1, totalPages)`. Strict integers (parsed as `Int64` to avoid
+  /// wasm32 `Int32` overflow) clamp to bounds; empty, fractional, or malformed
+  /// values restore `currentPage` clamped to bounds (`F68`).
+  public static func resolvePageInput(_ raw: String, currentPage: Int, totalPages: Int) -> Int {
+    let safeTotal = max(1, totalPages)
+    let fallback = max(1, min(safeTotal, currentPage))
+    let trimmed = stringTrim(raw)
+    guard !stringIsEmpty(trimmed), let parsed = parseInt64(trimmed) else {
+      return fallback
+    }
+    if parsed < 1 { return 1 }
+    if parsed > Int64(safeTotal) { return safeTotal }
+    return Int(parsed)
+  }
+
   /// Whether submitting `page` in a URL-backed pager should trigger navigation.
   /// Skips redundant reloads when there is only a single page (`data-count="1"`)
   /// and the submitted page already equals the active page (`data-index`).
@@ -589,57 +605,44 @@ public struct PaginationView: HTMLContent {
           }
           if stringEquals(key, "Enter") {
             event.preventDefault()
-            guard let input = (inputEl as? HTML.HTMLInputElement),
-              let page = self.clampedPage(from: input)
-            else { return }
-            let currentIndex = view.getAttribute("data-index") ?? ""
-            let totalCount = view.getAttribute("data-count") ?? ""
-            guard PaginationView.shouldNavigate(
-              toPage: page, currentIndex: currentIndex, totalCount: totalCount)
-            else { return }
-            if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
-            view.setAttribute(data("last-submitted-page"), page)
-            self.navigateToPage(page, in: view)
+            guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
+            self.commitPageInput(from: input, in: view, navigate: true)
           }
         }
 
-        _ = inputEl?.addEventListener(.change) { [self] (event: Event) in
-          guard let input = (inputEl as? HTML.HTMLInputElement),
-            let page = self.clampedPage(from: input)
-          else { return }
-          let currentIndex = view.getAttribute("data-index") ?? ""
-          let totalCount = view.getAttribute("data-count") ?? ""
-          guard PaginationView.shouldNavigate(
-            toPage: page, currentIndex: currentIndex, totalCount: totalCount)
-          else { return }
-          if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
-          view.setAttribute(data("last-submitted-page"), page)
-          self.navigateToPage(page, in: view)
-        }
-
-        _ = inputEl?.addEventListener(.blur) { (event: Event) in
+        _ = inputEl?.addEventListener(.change) { [self] _ in
           guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
-          if parseInt(input.value) == nil {
-            // Back to the page it stands on, as the server wrote it.
-            input.value = input.getAttribute("value") ?? "1"
-          }
+          self.commitPageInput(from: input, in: view, navigate: true)
+        }
+
+        _ = inputEl?.addEventListener(.blur) { [self] _ in
+          guard let input = (inputEl as? HTML.HTMLInputElement) else { return }
+          self.commitPageInput(from: input, in: view, navigate: false)
         }
       }
     }
 
-    private func clampedPage(from input: HTML.HTMLInputElement) -> String? {
-      guard let parsed = parseInt(input.value) else {
-        input.value = input.getAttribute("value") ?? "1"
-        return nil
-      }
-      let minAttr = input.getAttribute("min") ?? ""
-      let maxAttr = input.getAttribute("max") ?? ""
-      let minVal = stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1)
-      let maxVal = stringIsEmpty(maxAttr) ? Int.max : (parseInt(maxAttr) ?? Int.max)
-      let clamped = max(minVal, min(maxVal, parsed))
-      let text = intToString(clamped)
-      input.value = text
-      return text
+    /// Unified page-input commit routine (`F68`): clamps strict integers to
+    /// `1...totalPages` (via `PaginationView.resolvePageInput`), restores the
+    /// committed page on malformed/fractional/empty text, and skips redundant
+    /// navigation for an already-committed page.
+    private func commitPageInput(from input: HTML.HTMLInputElement, in view: DOM.Element, navigate: Bool) {
+      let currentIndex = view.getAttribute("data-index") ?? input.getAttribute("value") ?? "1"
+      let totalCount = view.getAttribute("data-count") ?? input.getAttribute("max") ?? "1"
+      let maxVal = max(1, parseInt(totalCount) ?? 1)
+      let currentVal = max(1, min(maxVal, parseInt(currentIndex) ?? 1))
+      let resolved = PaginationView.resolvePageInput(
+        input.value, currentPage: currentVal, totalPages: maxVal)
+      let page = intToString(resolved)
+      input.value = page
+      guard navigate else { return }
+      guard PaginationView.shouldNavigate(
+        toPage: page, currentIndex: currentIndex, totalCount: totalCount)
+      else { return }
+      if resolved == currentVal { return }
+      if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
+      view.setAttribute(data("last-submitted-page"), page)
+      self.navigateToPage(page, in: view)
     }
 
     private func navigateToPage(_ page: String, in view: DOM.Element) {

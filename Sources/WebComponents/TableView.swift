@@ -319,6 +319,181 @@ public struct TableView: HTMLContent {
     return closestTableID == owningTableID
   }
 
+  /// Parses a strict ASCII signed decimal matching `[+-]?[0-9]+(\.[0-9]+)?`
+  /// (after optional leading/trailing ASCII whitespace) into normalized digits
+  /// with leading integer zeros and trailing fraction zeros stripped.
+  /// Zero (`0`, `-0.0`, `+0`) always normalizes to `isNegative = false`.
+  private static func parseSignedDecimalKey(
+    _ text: String
+  ) -> (isNegative: Bool, integer: [UInt8], fraction: [UInt8])? {
+    let trimmed = stringTrim(text)
+    let bytes = Array(trimmed.utf8)
+    guard !bytes.isEmpty else { return nil }
+    var cursor = 0
+    var isNegative = false
+    if bytes[cursor] == 45 {  // '-'
+      isNegative = true
+      cursor += 1
+    } else if bytes[cursor] == 43 {  // '+'
+      cursor += 1
+    }
+    var integer: [UInt8] = []
+    var sawIntDigit = false
+    while cursor < bytes.count {
+      let b = bytes[cursor]
+      if b >= 48 && b <= 57 {
+        sawIntDigit = true
+        if !integer.isEmpty || b != 48 {
+          integer.append(b)
+        }
+        cursor += 1
+      } else {
+        break
+      }
+    }
+    guard sawIntDigit else { return nil }
+    var fraction: [UInt8] = []
+    if cursor < bytes.count {
+      guard bytes[cursor] == 46 else { return nil }  // '.'
+      cursor += 1
+      var sawFracDigit = false
+      while cursor < bytes.count {
+        let b = bytes[cursor]
+        guard b >= 48 && b <= 57 else { return nil }
+        sawFracDigit = true
+        fraction.append(b)
+        cursor += 1
+      }
+      guard sawFracDigit else { return nil }
+      while let last = fraction.last, last == 48 {
+        fraction.removeLast()
+      }
+    }
+    if integer.isEmpty && fraction.isEmpty {
+      isNegative = false
+    }
+    return (isNegative: isNegative, integer: integer, fraction: fraction)
+  }
+
+  /// Compares two strict ASCII signed decimal sort keys (`[+-]?[0-9]+(\.[0-9]+)?`)
+  /// with arbitrary precision: exact sign, integer digit count (after stripping
+  /// leading zeros), lexicographic integer digits, and right-zero-padded fraction
+  /// digits. Avoids wasm32 `Int32` overflow (`F22`) and `Double` rounding (`F54`).
+  /// Returns `-1`, `0`, or `1`, or `nil` if either string is not a valid decimal key.
+  public static func compareNumericSortKeys(_ a: String, _ b: String) -> Int? {
+    guard let parsedA = parseSignedDecimalKey(a), let parsedB = parseSignedDecimalKey(b) else {
+      return nil
+    }
+    if parsedA.isNegative != parsedB.isNegative {
+      return parsedA.isNegative ? -1 : 1
+    }
+    let magCmp: Int
+    if parsedA.integer.count != parsedB.integer.count {
+      magCmp = parsedA.integer.count < parsedB.integer.count ? -1 : 1
+    } else {
+      var found = 0
+      for i in 0..<parsedA.integer.count {
+        if parsedA.integer[i] != parsedB.integer[i] {
+          found = parsedA.integer[i] < parsedB.integer[i] ? -1 : 1
+          break
+        }
+      }
+      if found != 0 {
+        magCmp = found
+      } else {
+        let maxFrac = max(parsedA.fraction.count, parsedB.fraction.count)
+        var fracCmp = 0
+        for i in 0..<maxFrac {
+          let byteA: UInt8 = i < parsedA.fraction.count ? parsedA.fraction[i] : 48
+          let byteB: UInt8 = i < parsedB.fraction.count ? parsedB.fraction[i] : 48
+          if byteA != byteB {
+            fracCmp = byteA < byteB ? -1 : 1
+            break
+          }
+        }
+        magCmp = fracCmp
+      }
+    }
+    if magCmp == 0 { return 0 }
+    return parsedA.isNegative ? -magCmp : magCmp
+  }
+
+  /// Whether plain cell text represents a missing value (`""` or `"—"`).
+  public static func isMissingCellText(_ text: String) -> Bool {
+    let trimmed = stringTrim(text)
+    return stringIsEmpty(trimmed) || stringEquals(trimmed, "—")
+  }
+
+  /// Normalizes a formatted integer string (allowing ASCII thousands separators `,`
+  /// and surrounding whitespace) into a strict ASCII signed integer string, kept
+  /// strictly separate from machine `data-sort-value` parsing (`F22`).
+  public static func normalizedFormattedInt(_ text: String) -> String? {
+    let trimmed = stringTrim(text)
+    let bytes = Array(trimmed.utf8)
+    guard !bytes.isEmpty else { return nil }
+    var out: [UInt8] = []
+    out.reserveCapacity(bytes.count)
+    var cursor = 0
+    if bytes[cursor] == 45 || bytes[cursor] == 43 {  // '-' or '+'
+      out.append(bytes[cursor])
+      cursor += 1
+    }
+    var sawDigit = false
+    var previousWasComma = false
+    while cursor < bytes.count {
+      let b = bytes[cursor]
+      if b == 44 {  // ','
+        if !sawDigit || previousWasComma { return nil }
+        previousWasComma = true
+        cursor += 1
+        continue
+      }
+      guard b >= 48 && b <= 57 else { return nil }
+      sawDigit = true
+      previousWasComma = false
+      out.append(b)
+      cursor += 1
+    }
+    guard sawDigit && !previousWasComma else { return nil }
+    return String(decoding: out, as: UTF8.self)
+  }
+
+  /// Shared sort ordering predicate for table cells (`F22`, `F54`, `F55`):
+  /// missing values (`""`, `"—"`) always sort last regardless of direction;
+  /// `data-sort-value` keys compare via `compareNumericSortKeys` before text;
+  /// unvalued cells compare formatted integers numerically before text.
+  public static func precedesSortKey(
+    _ keyA: (text: String, valued: Bool),
+    _ keyB: (text: String, valued: Bool),
+    ascending: Bool
+  ) -> Bool {
+    let missingA = keyA.valued ? stringIsEmpty(stringTrim(keyA.text)) : isMissingCellText(keyA.text)
+    let missingB = keyB.valued ? stringIsEmpty(stringTrim(keyB.text)) : isMissingCellText(keyB.text)
+    if missingA != missingB { return !missingA }
+    if keyA.valued != keyB.valued { return keyA.valued }
+    let cmp: Int
+    if keyA.valued && keyB.valued {
+      if let numeric = compareNumericSortKeys(keyA.text, keyB.text) {
+        cmp = numeric
+      } else {
+        cmp = stringCompare(keyA.text, keyB.text)
+      }
+    } else {
+      let numA = normalizedFormattedInt(keyA.text)
+      let numB = normalizedFormattedInt(keyB.text)
+      if let a = numA, let b = numB, let numeric = compareNumericSortKeys(a, b) {
+        cmp = numeric
+      } else if case .some = numA {
+        cmp = -1
+      } else if case .some = numB {
+        cmp = 1
+      } else {
+        cmp = stringCompare(keyA.text, keyB.text)
+      }
+    }
+    return ascending ? cmp < 0 : cmp > 0
+  }
+
   public struct Row: Sendable {
     public let id: String?
     public let cells: [NodePair]
@@ -2410,7 +2585,7 @@ public struct TableView: HTMLContent {
           toggleSort(columnID: sortColumn)
         }
         if hasOwnedClientPager {
-          self.goToPage(currentPage)
+          self.goToPage(currentPage, emitEvent: false)
         }
       }
     }
@@ -2490,16 +2665,19 @@ public struct TableView: HTMLContent {
         for pageInput in paginationPageInputs {
           _ = pageInput.addEventListener(.change) { [self] _ in
             guard let input = pageInput as? HTML.HTMLInputElement else { return }
-            if let page = parseInt(input.value) {
-              self.goToPage(page)
-            }
+            self.commitPageInput(input)
+          }
+          _ = pageInput.addEventListener(.blur) { [self] _ in
+            guard let input = pageInput as? HTML.HTMLInputElement else { return }
+            self.commitPageInput(input)
           }
           _ = pageInput.addEventListener(.keydown) { [self] (event: Event) in
             if stringEquals(event.key, "ArrowUp") {
               event.preventDefault()
               guard let input = pageInput as? HTML.HTMLInputElement else { return }
-              let cur = parseInt(input.value) ?? 1
-              let maxVal = input.getAttribute("max").flatMap { parseInt($0) } ?? 999999
+              let maxVal = self.paginationMetrics().maxPage
+              let cur = PaginationView.resolvePageInput(
+                input.value, currentPage: self.currentPage, totalPages: maxVal)
               let next = cur < maxVal ? cur + 1 : maxVal
               input.value = intToString(next)
               return
@@ -2507,18 +2685,17 @@ public struct TableView: HTMLContent {
             if stringEquals(event.key, "ArrowDown") {
               event.preventDefault()
               guard let input = pageInput as? HTML.HTMLInputElement else { return }
-              let cur = parseInt(input.value) ?? 1
-              let minVal = input.getAttribute("min").flatMap { parseInt($0) } ?? 1
-              let next = cur > minVal ? cur - 1 : minVal
+              let maxVal = self.paginationMetrics().maxPage
+              let cur = PaginationView.resolvePageInput(
+                input.value, currentPage: self.currentPage, totalPages: maxVal)
+              let next = cur > 1 ? cur - 1 : 1
               input.value = intToString(next)
               return
             }
             if stringEquals(event.key, "Enter") {
               event.preventDefault()
               guard let input = pageInput as? HTML.HTMLInputElement else { return }
-              if let page = parseInt(input.value) {
-                self.goToPage(page)
-              }
+              self.commitPageInput(input)
             }
           }
         }
@@ -3087,45 +3264,13 @@ public struct TableView: HTMLContent {
       return (cells[column].textContent, false)
     }
 
-    /// Parses an integer allowing ASCII thousands separators (`,`) and surrounding
-    /// whitespace, without invoking Unicode-normalizing stdlib String helpers.
-    private static func parseFormattedInt(_ text: String) -> Int? {
-      var bytes: [UInt8] = []
-      bytes.reserveCapacity(text.utf8.count)
-      var sawDigit = false
-      for b in text.utf8 {
-        if b == 44 { continue }  // ','
-        if b == 32 || b == 9 || b == 10 || b == 13 {
-          if !sawDigit && bytes.isEmpty { continue }
-          continue
-        }
-        if b >= 48 && b <= 57 { sawDigit = true }
-        bytes.append(b)
-      }
-      guard sawDigit else { return nil }
-      return parseInt(String(decoding: bytes, as: UTF8.self))
-    }
-
-    /// Whether `a` goes before `b`: numbers as numbers, else text. A cell
-    /// with no sort value goes after one with (an unknown "—" after every
-    /// date) whichever way the column is sorted.
+    /// Whether `a` goes before `b`: machine numeric keys (`compareNumericSortKeys`)
+    /// or formatted integers as numbers, else text. Missing cells (`""`, `"—"`)
+    /// always sort last regardless of direction.
     private static func precedes(_ a: DOM.Element, _ b: DOM.Element, column: Int, ascending: Bool) -> Bool {
       let keyA = sortKey(a, column: column)
       let keyB = sortKey(b, column: column)
-      if keyA.valued != keyB.valued { return keyA.valued }
-      let numA = parseFormattedInt(keyA.text)
-      let numB = parseFormattedInt(keyB.text)
-      let cmp: Int
-      if let a = numA, let b = numB {
-        cmp = a < b ? -1 : (a > b ? 1 : 0)
-      } else if numA != nil {
-        cmp = -1
-      } else if numB != nil {
-        cmp = 1
-      } else {
-        cmp = stringCompare(keyA.text, keyB.text)
-      }
-      return ascending ? cmp < 0 : cmp > 0
+      return TableView.precedesSortKey(keyA, keyB, ascending: ascending)
     }
 
     private func toggleSort(columnID: String) {
@@ -3164,6 +3309,10 @@ public struct TableView: HTMLContent {
 
       // Get tbody and its rows.
       guard let tbodyEl = self.table.querySelector("tbody") else { return }
+      // Ensure localized `<time datetime="...">` cells carry fresh machine sort keys
+      // (`YYYYMMDD` for dates, local seconds `0...86399` for times, epoch ms for instants)
+      // even if `loader.js` ran earlier or rows arrived dynamically (`F55`).
+      LocalTimeHydration.refreshSortValues(in: tbodyEl, column: columnIndex)
       let allRows = Array(tbodyEl.querySelectorAll("tr"))
       let sortableRows = allRows
       guard sortableRows.count > 1 else { return }
@@ -3270,37 +3419,47 @@ public struct TableView: HTMLContent {
       }
     }
 
-    private func goToPage(_ page: Int) {
-      guard hasOwnedClientPager else { return }
+    private func paginationMetrics() -> (
+      isPaginated: Bool,
+      pageSize: Int,
+      allDataRows: [DOM.Element],
+      topLevelRows: [DOM.Element],
+      displayTotal: Int,
+      maxPage: Int
+    ) {
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
       let sizeStr = table.getAttribute(data("pagination-size")) ?? ""
       let pageSize = max(1, parseInt(sizeStr) ?? PaginationView.perPage)
-
       let rows = table.querySelectorAll(".table-tbody tr")
       let allDataRows = Array(rows).filter {
         !$0.classList.contains("table-empty-row")
-        && !$0.classList.contains("table-sub-row")
-        && !$0.classList.contains("lemma-history-sub-row")
+          && !$0.classList.contains("table-sub-row")
+          && !$0.classList.contains("lemma-history-sub-row")
       }
-      // Top-level rows only (exclude group children) for pagination and display count
       let topLevelRows = allDataRows.filter {
         !$0.classList.contains("table-group-child")
-        && !$0.classList.contains("batch-group-child")
+          && !$0.classList.contains("batch-group-child")
       }
-      // Use server-provided total-items when available (authoritative; avoids counting subrows)
       let serverTotal = parseInt(table.getAttribute(data("total-items")) ?? "")
       let displayTotal = serverTotal ?? topLevelRows.count
-
       let maxPage = displayTotal <= 0 ? 1 : (displayTotal - 1) / pageSize + 1
+      return (isPaginated, pageSize, allDataRows, topLevelRows, displayTotal, maxPage)
+    }
 
-      guard page > 0 && page <= maxPage else { return }
-
-      currentPage = page
-
-      // Sync all pagination inputs and button disabled states
+    private func syncPaginationControls(page: Int, maxPage: Int) {
+      let pageStr = intToString(page)
+      let maxStr = intToString(maxPage)
+      table.setAttribute(data("current-page"), pageStr)
+      for pager in ownedClientPagers {
+        pager.setAttribute(data("index"), pageStr)
+        pager.setAttribute(data("count"), maxStr)
+      }
       for pageInput in paginationPageInputs {
+        pageInput.setAttribute("min", "1")
+        pageInput.setAttribute("max", maxStr)
+        pageInput.setAttribute("value", pageStr)
         if let input = pageInput as? HTML.HTMLInputElement {
-          input.value = intToString(page)
+          input.value = pageStr
         }
       }
       let prevDisabled = page <= 1
@@ -3327,19 +3486,47 @@ public struct TableView: HTMLContent {
           btn.classList.remove("pagination-disabled")
         }
       }
+    }
 
-      if isPaginated {
-        let (rawStart, startOverflow) = (page - 1).multipliedReportingOverflow(by: pageSize)
-        let startIdx = startOverflow ? topLevelRows.count : min(rawStart, topLevelRows.count)
-        let (rawEnd, endOverflow) = startIdx.addingReportingOverflow(pageSize)
-        let endIdx = endOverflow ? topLevelRows.count : min(rawEnd, topLevelRows.count)
+    /// Commits a page-box edit via the single shared `PaginationView.resolvePageInput`
+    /// policy: clamps valid integers into `1...maxPage`, restores the committed page
+    /// on malformed/fractional/empty input, syncs every pager input/metadata attribute,
+    /// and skips duplicate `table-page-change` notifications (`F68`).
+    private func commitPageInput(_ input: HTML.HTMLInputElement) {
+      guard hasOwnedClientPager else { return }
+      let metrics = paginationMetrics()
+      let committed = max(1, min(metrics.maxPage, currentPage))
+      let resolved = PaginationView.resolvePageInput(
+        input.value, currentPage: committed, totalPages: metrics.maxPage)
+      if resolved == committed {
+        currentPage = committed
+        syncPaginationControls(page: committed, maxPage: metrics.maxPage)
+        return
+      }
+      goToPage(resolved, emitEvent: true)
+    }
+
+    private func goToPage(_ page: Int, emitEvent: Bool = true) {
+      guard hasOwnedClientPager else { return }
+      let metrics = paginationMetrics()
+      let targetPage = max(1, min(metrics.maxPage, page))
+      let previousPage = currentPage
+      currentPage = targetPage
+
+      syncPaginationControls(page: targetPage, maxPage: metrics.maxPage)
+
+      if metrics.isPaginated {
+        let (rawStart, startOverflow) = (targetPage - 1).multipliedReportingOverflow(by: metrics.pageSize)
+        let startIdx = startOverflow ? metrics.topLevelRows.count : min(rawStart, metrics.topLevelRows.count)
+        let (rawEnd, endOverflow) = startIdx.addingReportingOverflow(metrics.pageSize)
+        let endIdx = endOverflow ? metrics.topLevelRows.count : min(rawEnd, metrics.topLevelRows.count)
 
         // A page is a page of parent rows. Children come with their parent—shown
         // when the parent is on this page and its group is open, hidden
         // otherwise—rather than being counted into the page themselves.
         var visibleGroupIDs: [String] = []
         var topLevelIndex = 0
-        for row in allDataRows {
+        for row in metrics.allDataRows {
           let isGroupChild =
             row.classList.contains("table-group-child")
             || row.classList.contains("batch-group-child")
@@ -3353,7 +3540,7 @@ public struct TableView: HTMLContent {
           }
           topLevelIndex += 1
         }
-        for row in allDataRows {
+        for row in metrics.allDataRows {
           let isGroupChild =
             row.classList.contains("table-group-child")
             || row.classList.contains("batch-group-child")
@@ -3369,17 +3556,18 @@ public struct TableView: HTMLContent {
         }
 
         // Update owned pagination info text: Showing results X–Y of Z
-        let showingStart = displayTotal == 0 ? 0 : startIdx + 1
+        let showingStart = metrics.displayTotal == 0 ? 0 : startIdx + 1
         let infoText = PaginationFooterView.showingResultsInfo(
-          start: showingStart, end: endIdx, total: displayTotal)
+          start: showingStart, end: endIdx, total: metrics.displayTotal)
         for infoEl in ownedClientInfoEls {
           infoEl.textContent = infoText
         }
       }
 
-      // Dispatch page change event
-      let event = CustomEvent(type: "table-page-change", detail: intToString(page))
-      self.table.dispatchEvent(event)
+      if emitEvent && targetPage != previousPage {
+        let event = CustomEvent(type: "table-page-change", detail: intToString(targetPage))
+        self.table.dispatchEvent(event)
+      }
       TableInstance.updateZebraStriping(for: self.table)
     }
 

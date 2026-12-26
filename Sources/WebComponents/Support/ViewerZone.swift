@@ -208,13 +208,44 @@ extension ViewerZone {
     return count > 0
   }
 
+  /// Single-pass `%XX` percent-decoding over raw UTF-8 bytes (WASM-safe).
+  /// Preserves `+` literally so IANA zone identifiers such as `Etc/GMT+5` stay intact.
+  static func percentDecodeBytes(_ slice: ArraySlice<UInt8>) -> [UInt8] {
+    var out: [UInt8] = []
+    out.reserveCapacity(slice.count)
+    var index = slice.startIndex
+    let end = slice.endIndex
+    while index < end {
+      let byte = slice[index]
+      if byte == 37 {  // "%"
+        let hiIndex = slice.index(after: index)
+        if hiIndex < end {
+          let loIndex = slice.index(after: hiIndex)
+          if loIndex < end {
+            let hi = hexVal(slice[hiIndex])
+            let lo = hexVal(slice[loIndex])
+            if hi >= 0 && lo >= 0 {
+              out.append(UInt8((hi << 4) | lo))
+              index = slice.index(after: loIndex)
+              continue
+            }
+          }
+        }
+      }
+      out.append(byte)
+      index = slice.index(after: index)
+    }
+    return out
+  }
+
   /// Whether a query holds a range counting back from now on either bound:
-  /// `=-7d..`, `=..-2d`, `=-7d..-1d`, `=2026-10-01T00:00Z..-2d`, `=..-1h`.
+  /// `=-7d..`, `=..-2d`, `=-7d..-1d`, `=2026-10-01T00:00Z..-2d`, `=..-1h`,
+  /// including single percent-encoded values such as `%2D1d%2E%2E` (`F49`).
   static func countsRelativeRange(_ query: String) -> Bool {
     let bytes = Array(query.utf8)
     for pair in bytes.split(separator: 38) {  // "&"
       guard let eq = pair.firstIndex(of: 61) else { continue }  // "="
-      let value = pair[pair.index(after: eq)...]
+      let value = percentDecodeBytes(pair[pair.index(after: eq)...])
       var cursor = value.startIndex
       let end = value.endIndex
       while cursor < end {
@@ -231,9 +262,16 @@ extension ViewerZone {
     return false
   }
 
-  /// Whether a query holds a span of the day, its zone in brackets.
+  /// Whether a query holds a span of the day, its zone in brackets
+  /// (literal `[` or single percent-encoded `%5B`/`%5b`).
   static func carriesTimeSpan(_ query: String) -> Bool {
-    stringContains(query, "%5B") || stringContains(query, "[")
+    let bytes = Array(query.utf8)
+    for pair in bytes.split(separator: 38) {  // "&"
+      guard let eq = pair.firstIndex(of: 61) else { continue }  // "="
+      let value = percentDecodeBytes(pair[pair.index(after: eq)...])
+      if value.contains(91) { return true }  // "["
+    }
+    return false
   }
 }
 

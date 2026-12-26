@@ -75,6 +75,40 @@ public enum FilterBarAria {
   }
 }
 
+/// Pure WASM-safe exclusion logic preventing nonrepeatable filter fields from
+/// being selected twice across rows (`F52`).
+public enum FilterBarFieldExclusions {
+  /// Returns the deduplicated list of nonrepeatable field keys selected in
+  /// rows other than `rowIndex`.
+  public static func excludedKeys(
+    allRows: [(key: String, repeatable: Bool)],
+    forRowAt rowIndex: Int
+  ) -> [String] {
+    var excluded: [String] = []
+    for (index, row) in allRows.enumerated() where index != rowIndex {
+      guard !row.repeatable, !stringIsEmpty(row.key) else { continue }
+      if !excluded.contains(where: { stringEquals($0, row.key) }) {
+        excluded.append(row.key)
+      }
+    }
+    return excluded
+  }
+
+  /// Whether `candidateKey` may be chosen in `rowIndex` given `allRowKeys`.
+  public static func canSelect(
+    key candidateKey: String,
+    repeatable: Bool,
+    allRowKeys: [String],
+    at rowIndex: Int
+  ) -> Bool {
+    if repeatable || stringIsEmpty(candidateKey) { return true }
+    for (index, existing) in allRowKeys.enumerated() where index != rowIndex {
+      if stringEquals(existing, candidateKey) { return false }
+    }
+    return true
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -288,6 +322,7 @@ public enum FilterBarAria {
         _ = NumberRangeInputView(id: "filter-bar-number-preload", name: "").build()
       }
       let rows = activeRows
+      let rowMeta = rows.map { (key: $0.field.key, repeatable: $0.field.repeatable) }
       // Another row can always hold a repeatable field; otherwise one row
       // per field.
       let addExhausted = rows.count >= schema.count && !schema.contains(where: \.repeatable)
@@ -303,7 +338,10 @@ public enum FilterBarAria {
 
         div {
           for (index, row) in rows.enumerated() {
-            filterRow(field: row.field, value: row.value, index: index, isFirst: index == 0, addExhausted: addExhausted)
+            let excluded = FilterBarFieldExclusions.excludedKeys(allRows: rowMeta, forRowAt: index)
+            filterRow(
+              field: row.field, value: row.value, index: index, isFirst: index == 0,
+              addExhausted: addExhausted, excludedFieldKeys: excluded)
           }
           ButtonView(
             label: "Apply",
@@ -355,12 +393,13 @@ public enum FilterBarAria {
     }
 
     @HTMLBuilder
-    private func filterRow(field: FilterField, value: String, index: Int, isFirst: Bool, addExhausted: Bool)
-      -> some HTMLContent
-    {
+    private func filterRow(
+      field: FilterField, value: String, index: Int, isFirst: Bool, addExhausted: Bool,
+      excludedFieldKeys: [String]
+    ) -> some HTMLContent {
       div {
         // Col 1: field picker
-        fieldPicker(activeField: field, rowIndex: index)
+        fieldPicker(activeField: field, rowIndex: index, excludedFieldKeys: excludedFieldKeys)
 
         // Col 2: value input
         valueInput(field: field, value: value, rowIndex: index)
@@ -400,9 +439,8 @@ public enum FilterBarAria {
       .data("first", isFirst)
     }
 
-    @HTMLBuilder
-    private func fieldPicker(activeField: FilterField, rowIndex: Int) -> some HTMLContent {
-      DropdownView(
+    private func fieldPicker(activeField: FilterField, rowIndex: Int, excludedFieldKeys: [String]) -> DOM.Node {
+      let node = DropdownView(
         id: "\(idPrefix)-field-picker-\(rowIndex)",
         name: "__field_\(rowIndex)",
         label: "",
@@ -411,8 +449,13 @@ public enum FilterBarAria {
         placeholder: "Field",
         selectedValue: activeField.key,
         class: "filter-bar-field-picker",
-        fullWidth: true
-      )
+        fullWidth: true,
+        clearable: false
+      ).build()
+      if !excludedFieldKeys.isEmpty, let element = node as? DOM.Element {
+        element.attributes.append(("data-excluded-values", stringJoin(excludedFieldKeys, separator: ",")))
+      }
+      return node
     }
 
     @HTMLBuilder
@@ -674,6 +717,8 @@ public enum FilterBarAria {
     private let timeInputHydration: TimeInputHydration
     private let numberRangeInputHydration: NumberRangeInputHydration
     private var schema: [SchemaEntry] = []
+    private var lastValidKeys: [(rowID: Int32, key: String)] = []
+    private var revertingPicker = false
 
     private func nextUniqueID() -> Int {
       Self.uniqueCounter += 1
@@ -695,6 +740,7 @@ public enum FilterBarAria {
       if existingRows > Self.uniqueCounter { Self.uniqueCounter = existingRows }
       parseSchema()
       wireRows()
+      syncFieldPickerExclusions()
       wireAddButton()
     }
 
@@ -755,6 +801,7 @@ public enum FilterBarAria {
       guard let container = row.querySelector(".filter-bar-field-picker"),
         let hiddenInput = container.querySelector(#"input[type="hidden"]"#) as? HTML.HTMLInputElement
       else { return }
+      setLastValidKey(hiddenInput.value, for: row)
       if let entry = schema.first(where: { stringEquals($0.key, hiddenInput.value) }) {
         syncRowAria(row: row, fieldLabel: entry.label)
       }
@@ -764,10 +811,102 @@ public enum FilterBarAria {
     }
 
     private func onFieldChange(fieldKey: String, row: DOM.Element) {
+      guard !revertingPicker else { return }
+      if stringIsEmpty(fieldKey) {
+        clearValueInputs(in: row)
+        setLastValidKey("", for: row)
+        syncRowAria(row: row, fieldLabel: "")
+        syncFieldPickerExclusions()
+        updateAddButton()
+        return
+      }
       guard let entry = schema.first(where: { stringEquals($0.key, fieldKey) }) else { return }
+      let rows = grid.querySelectorAll(".filter-bar-row")
+      if let rowIndex = rows.firstIndex(where: { $0.id == row.id }) {
+        var allRowKeys: [String] = []
+        for otherRow in rows {
+          let rawKey =
+            (otherRow.querySelector(#".filter-bar-field-picker input[type="hidden"]"#) as? HTML.HTMLInputElement)?
+            .value ?? ""
+          allRowKeys.append(rawKey)
+        }
+        if !FilterBarFieldExclusions.canSelect(
+          key: fieldKey, repeatable: entry.repeatable, allRowKeys: allRowKeys, at: rowIndex)
+        {
+          let previousKey = lastValidKey(for: row)
+          if let picker = row.querySelector(".filter-bar-field-picker") {
+            revertingPicker = true
+            let gen = DropdownHydration.interactionGeneration(of: picker)
+            DropdownHydration.setSelection(
+              stringIsEmpty(previousKey) ? [] : [previousKey],
+              in: picker,
+              expectedGeneration: gen
+            )
+            revertingPicker = false
+          }
+          syncFieldPickerExclusions()
+          updateAddButton()
+          return
+        }
+      }
+      setLastValidKey(fieldKey, for: row)
       syncRowAria(row: row, fieldLabel: entry.label)
       replaceValueInput(in: row, with: entry, value: "")
+      syncFieldPickerExclusions()
       updateAddButton()
+    }
+
+    private func lastValidKey(for row: DOM.Element) -> String {
+      for entry in lastValidKeys where entry.rowID == row.id {
+        return entry.key
+      }
+      return ""
+    }
+
+    private func setLastValidKey(_ key: String, for row: DOM.Element) {
+      for index in lastValidKeys.indices where lastValidKeys[index].rowID == row.id {
+        lastValidKeys[index].key = key
+        return
+      }
+      lastValidKeys.append((rowID: row.id, key: key))
+    }
+
+    private func removeLastValidKey(for row: DOM.Element) {
+      lastValidKeys.removeAll { $0.rowID == row.id }
+    }
+
+    private func syncFieldPickerExclusions() {
+      let rows = grid.querySelectorAll(".filter-bar-row")
+      var rowMeta: [(key: String, repeatable: Bool)] = []
+      for row in rows {
+        let key =
+          (row.querySelector(#".filter-bar-field-picker input[type="hidden"]"#) as? HTML.HTMLInputElement)?.value
+          ?? ""
+        let repeatable = schema.first(where: { stringEquals($0.key, key) })?.repeatable ?? false
+        rowMeta.append((key: key, repeatable: repeatable))
+      }
+      for (index, row) in rows.enumerated() {
+        guard let picker = row.querySelector(".filter-bar-field-picker") else { continue }
+        let excluded = FilterBarFieldExclusions.excludedKeys(allRows: rowMeta, forRowAt: index)
+        if excluded.isEmpty {
+          picker.removeAttribute(data("excluded-values"))
+        } else {
+          picker.setAttribute(data("excluded-values"), stringJoin(excluded, separator: ","))
+        }
+      }
+    }
+
+    private func clearValueInputs(in row: DOM.Element) {
+      for existing in row.querySelectorAll(".filter-bar-value-input") {
+        disposeControls(in: existing)
+        existing.remove()
+        existing.forgetIfDetached()
+      }
+      for existing in row.querySelectorAll(".filter-bar-value-select") {
+        disposeControls(in: existing)
+        existing.remove()
+        existing.forgetIfDetached()
+      }
     }
 
     private func syncRowAria(row: DOM.Element, fieldLabel: String) {
@@ -869,16 +1008,7 @@ public enum FilterBarAria {
       let swapID = stringJoin([idPrefix(), "-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
 
       // Dispose and remove existing value input(s) before inserting the replacement.
-      for existing in row.querySelectorAll(".filter-bar-value-input") {
-        disposeControls(in: existing)
-        existing.remove()
-        existing.forgetIfDetached()
-      }
-      for existing in row.querySelectorAll(".filter-bar-value-select") {
-        disposeControls(in: existing)
-        existing.remove()
-        existing.forgetIfDetached()
-      }
+      clearValueInputs(in: row)
 
       // Insert before +/– button (col 3), then hydrate while connected so
       // `everConnected` is immediately true on registration.
@@ -925,6 +1055,7 @@ public enum FilterBarAria {
       TooltipHydration.hydrate(in: row)
       wireFieldPicker(in: row)
       wireRemoveButton(in: row)
+      syncFieldPickerExclusions()
       updateAddButton()
       (row.querySelector(".filter-bar-field-picker .dropdown-trigger")
         ?? row.querySelector(".filter-bar-field-picker button"))?.focus()
@@ -951,8 +1082,10 @@ public enum FilterBarAria {
         }
       }
       disposeControls(in: row)
+      removeLastValidKey(for: row)
       row.remove()
       row.forgetIfDetached()
+      syncFieldPickerExclusions()
       updateAddButton()
       if hadFocus {
         if let target = fallbackFocus, !target.hasAttribute("disabled") {
@@ -989,6 +1122,7 @@ public enum FilterBarAria {
         selectedValue: field.key,
         class: "filter-bar-field-picker",
         fullWidth: true,
+        clearable: false,
         hydrator: nil
       )
       row.appendChild(picker)

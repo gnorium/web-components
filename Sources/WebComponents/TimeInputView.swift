@@ -69,32 +69,39 @@ public struct TimeInputView: HTMLContent {
     self.form = form
   }
 
-  /// The value in force, in the reader's clock: one time, or a span.
+  /// The value in force, in its own source zone for a range (never dropping an
+  /// implicit midnight boundary in a foreign zone, `F50`), or a single time.
   static func parts(_ value: String, range: Bool) -> (start: TimeOfDay?, end: TimeOfDay?) {
     if range {
       guard let span = TimeRangeValue.parse(value) else { return (nil, nil) }
-      return span.local
+      return span.editingParts
     }
     return (TimeOfDay.parse(value), nil)
   }
 
-  /// The value a form submits for times in the reader's clock: a span
-  /// with the reader's zone, a single time as it is.
-  static func param(start: TimeOfDay?, end: TimeOfDay?, range: Bool) -> String {
+  /// The source IANA zone carried by a range value, or empty for none/single time.
+  static func zone(of value: String, range: Bool) -> String {
+    guard range else { return "" }
+    return TimeRangeValue.parse(value)?.zone ?? ""
+  }
+
+  /// The value a form submits for times: a span preserves `zone` when non-empty
+  /// (falling back to the reader's zone for fresh selections), a single time as it is.
+  static func param(start: TimeOfDay?, end: TimeOfDay?, range: Bool, zone: String = "") -> String {
     guard range else { return start?.text ?? "" }
     if case .none = start, case .none = end { return "" }
-    return TimeRangeValue.fromLocal(start: start, end: end).param
+    let resolvedZone = stringIsEmpty(zone) ? ViewerZone.name() : zone
+    return TimeRangeValue(start: start, end: end, zone: resolvedZone).param
   }
 
-  /// What the field shows for times picked in the reader's clock: "9:00
-  /// AM–5:30 PM", "Since 9:00 AM", "9:30 AM".
-  static func fieldText(start: TimeOfDay?, end: TimeOfDay?, range: Bool) -> String {
+  /// What the field shows for times: includes the explicit source zone suffix
+  /// when `zone` differs from the reader's zone (`F50`).
+  static func fieldText(start: TimeOfDay?, end: TimeOfDay?, range: Bool, zone: String = "") -> String {
     guard range else { return start?.text12 ?? "" }
-    return TimeRangeValue.words(start, end)
+    return TimeRangeValue.words(start, end, zone: zone)
   }
 
-  /// What the field shows for a value as given, on the reader's clock
-  /// (TimeRangeValue.label).
+  /// What the field shows for a value as given (`TimeRangeValue.label`).
   static func valueText(_ value: String, range: Bool) -> String {
     guard range else { return TimeOfDay.parse(value)?.text12 ?? "" }
     return TimeRangeValue.parse(value)?.label ?? ""
@@ -102,8 +109,9 @@ public struct TimeInputView: HTMLContent {
 
   public func build() -> DOM.Node {
     let (start, end) = Self.parts(value, range: range)
-    // The value as given—a span keeps the zone it was set in until the
-    // reader picks anew.
+    let spanZone = Self.zone(of: value, range: range)
+    let isForeignZone = range && !stringIsEmpty(spanZone) && !stringEquals(spanZone, ViewerZone.name())
+    // The value as given—a span keeps the zone it was set in until reset.
     let param = range ? TimeRangeValue.parse(value)?.param ?? "" : TimeOfDay.parse(value)?.text ?? ""
     let rootClass = stringIsEmpty(`class`)
       ? "time-input-view\(fullWidth ? " time-input-full-width" : "")"
@@ -113,6 +121,7 @@ public struct TimeInputView: HTMLContent {
       .type(.hidden)
       .name(name)
       .value(param)
+      .disabled(disabled)
       .class("time-input-value")
     if let form {
       valueInput = valueInput.form(form)
@@ -178,6 +187,10 @@ public struct TimeInputView: HTMLContent {
         body: {
           div {
             if range {
+              let zoneNote = div { isForeignZone ? "Times in \(spanZone)" : "" }
+                .class("time-input-zone-note")
+                .role(.status)
+              if isForeignZone { zoneNote } else { zoneNote.hidden() }
               TimeInputPartView(
                 part: "start", caption: "Time start", tooltip: "Start time of the range.", time: start)
               TimeInputPartView(part: "end", caption: "Time end", tooltip: "End time of the range.", time: end)
@@ -211,7 +224,9 @@ public struct TimeInputView: HTMLContent {
       )
     }
     .class(rootClass)
+    .data("disabled", disabled)
     .data("range", range)
+    .data("zone", spanZone)
     .data("open", false)
     .style {
       selector("&") {
@@ -299,6 +314,12 @@ public struct TimeInputView: HTMLContent {
         display(.flex)
         gap(spacing16)
       }
+      descendant(".time-input-zone-note") {
+        fontSize(fontSizeMedium16)
+        lineHeight(lineHeightSmall22)
+        color(colorSubtle)
+        margin(0)
+      }
       descendant(".time-input-footer") {
         display(.flex)
         flex(1)
@@ -321,9 +342,12 @@ public struct TimeInputView: HTMLContent {
     private let popover: DOM.Element?
     private let resetButton: DOM.Element?
     private let doneButton: DOM.Element?
+    private let zoneNote: DOM.Element?
     private let isRange: Bool
     private var start: TimeOfDay?
     private var end: TimeOfDay?
+    /// Source IANA zone preserved while editing a recurring foreign-zone range (`F50`).
+    private var zone: String = ""
     private var isOpen = false
     private var revealingProgrammatically = false
 
@@ -336,13 +360,17 @@ public struct TimeInputView: HTMLContent {
       popover = root.querySelector(".time-input-popover")
       resetButton = root.querySelector(".time-input-reset")
       doneButton = root.querySelector(".time-input-done")
+      zoneNote = root.querySelector(".time-input-zone-note")
       isRange = stringEquals(root.getAttribute(data("range")) ?? "", "true")
-      let parts = TimeInputView.parts(valueInput?.value ?? "", range: isRange)
+      let initialRaw = valueInput?.value ?? ""
+      let parts = TimeInputView.parts(initialRaw, range: isRange)
       start = parts.start
       end = parts.end
-      // The server drew the times in the zone the request named; the
-      // browser's is the reader's own, so they are shown again in it.
-      field?.value = TimeInputView.valueText(valueInput?.value ?? "", range: isRange)
+      zone = TimeInputView.zone(of: initialRaw, range: isRange)
+      // Preserve foreign-zone wall-clock display and explicit source zone (`F50`).
+      field?.value = TimeInputView.valueText(initialRaw, range: isRange)
+      syncZoneNote()
+      syncDisabled()
 
       root.setAttribute(data("hydrated"), true)
       if let field {
@@ -367,6 +395,7 @@ public struct TimeInputView: HTMLContent {
           if self.isOpen { self.close(returnFocus: false) } else { self.open(fromKeyboard: false) }
         }
         _ = field.addEventListener(.keydown) { [self] event in
+          if self.isControlDisabled() { return }
           let key = event.key
           if stringEquals(key, "Enter") || stringEquals(key, " ") || stringEquals(key, "ArrowDown") {
             event.preventDefault()
@@ -375,19 +404,23 @@ public struct TimeInputView: HTMLContent {
             event.preventDefault()
             self.start = nil
             self.end = nil
+            self.zone = ""
             self.commit()
           }
         }
       }
       if let toggle {
         _ = toggle.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           if self.isOpen { self.close(returnFocus: true) } else { self.open(fromKeyboard: false) }
         }
       }
       if let resetButton {
         _ = resetButton.addEventListener(.click) { [self] _ in
+          if self.isControlDisabled() { return }
           self.start = nil
           self.end = nil
+          self.zone = ""
           self.commit()
           self.markAll()
         }
@@ -438,6 +471,33 @@ public struct TimeInputView: HTMLContent {
 
     private var lifecycle: FilterControlLifecycle
     fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func isControlDisabled() -> Bool {
+      stringEquals(root.getAttribute(data("disabled")) ?? "", "true") || (field?.hasAttribute("disabled") ?? false)
+    }
+
+    fileprivate func syncDisabled() {
+      let disabled = isControlDisabled()
+      if disabled {
+        valueInput?.setAttribute("disabled", "")
+      } else {
+        valueInput?.removeAttribute("disabled")
+      }
+    }
+
+    fileprivate func setDisabled(_ disabled: Bool) {
+      root.setAttribute(data("disabled"), disabled)
+      if disabled {
+        field?.setAttribute("disabled", "")
+        toggle?.setAttribute("disabled", "")
+        valueInput?.setAttribute("disabled", "")
+        close(returnFocus: false)
+      } else {
+        field?.removeAttribute("disabled")
+        toggle?.removeAttribute("disabled")
+        valueInput?.removeAttribute("disabled")
+      }
+    }
 
     fileprivate func shouldPrune() -> Bool {
       lifecycle.shouldPrune(isConnected: isConnected)
@@ -574,12 +634,33 @@ public struct TimeInputView: HTMLContent {
       }
     }
 
-    /// The value and the field, from the times in force.
+    /// The value and the field, from the times in force, preserving any foreign
+    /// source zone until the range is explicitly cleared (`F50`).
     private func commit() {
-      valueInput?.value = TimeInputView.param(start: start, end: end, range: isRange)
-      field?.value = TimeInputView.fieldText(start: start, end: end, range: isRange)
+      if case .none = start, case .none = end {
+        zone = ""
+      }
+      let activeZone = isRange ? (stringIsEmpty(zone) ? ViewerZone.name() : zone) : ""
+      let hasValue = start != nil || end != nil
+      root.setAttribute(data("zone"), hasValue ? activeZone : "")
+      syncZoneNote()
+      valueInput?.value = TimeInputView.param(start: start, end: end, range: isRange, zone: activeZone)
+      field?.value = TimeInputView.fieldText(start: start, end: end, range: isRange, zone: activeZone)
       valueInput?.dispatchEvent(.input)
       valueInput?.dispatchEvent(.change)
+    }
+
+    private func syncZoneNote() {
+      guard isRange, let zoneNote else { return }
+      let hasValue = start != nil || end != nil
+      let isForeign = hasValue && !stringIsEmpty(zone) && !stringEquals(zone, ViewerZone.name())
+      if isForeign {
+        zoneNote.textContent = stringJoin(["Times in ", zone], separator: "")
+        zoneNote.removeAttribute("hidden")
+      } else {
+        zoneNote.textContent = ""
+        zoneNote.setAttribute("hidden", "")
+      }
     }
 
     /// Each column's selected option, and its Tab stop.
@@ -608,8 +689,10 @@ public struct TimeInputView: HTMLContent {
 
     private func open(fromKeyboard: Bool) {
       guard let popover else { return }
-      if let _ = field?.getAttribute("disabled") { return }
+      syncDisabled()
+      if isControlDisabled() { return }
       lifecycle.noteConnected(isConnected)
+      syncZoneNote()
       markAll()
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
@@ -709,6 +792,29 @@ public struct TimeInputView: HTMLContent {
       if let _ = element.getAttribute(data("hydrated")) { return }
       pruneDisconnectedInstances()
       instances.append(TimeInputInstance(root: element))
+    }
+
+    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
+      if let hydration = instance,
+        let match = hydration.instances.first(where: { $0.isInside(root) })
+      {
+        match.setDisabled(disabled)
+        return
+      }
+      root.setAttribute(data("disabled"), disabled)
+      let hidden = root.querySelector(".time-input-value")
+      let field = root.querySelector(".time-input-field .text-input-input")
+      let toggle = root.querySelector(".time-input-toggle")
+      if disabled {
+        hidden?.setAttribute("disabled", "")
+        field?.setAttribute("disabled", "")
+        toggle?.setAttribute("disabled", "")
+      } else {
+        hidden?.removeAttribute("disabled")
+        field?.removeAttribute("disabled")
+        toggle?.removeAttribute("disabled")
+      }
     }
 
     /// Disposes any time input instances at or inside `root` (and prunes already

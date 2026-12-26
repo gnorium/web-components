@@ -166,6 +166,9 @@
       /// Its text nodes as they are read (`readMore`), and whether all are.
       var walker: DOM.TreeWalker? = nil
       var walked = true
+      /// Mutation observer handle releasing detached text nodes after native
+      /// contenteditable edits (`F23`).
+      var mutationHandle: Int32 = -1
 
       init(code: DOM.Element, input: HTML.HTMLTextAreaElement?) {
         self.code = code
@@ -189,12 +192,30 @@
     /// editor's stretches of that kind.
     nonisolated(unsafe) static var highlights: [Highlight] = []
 
+    private static func forgetDetachedNodes(_ oldNodes: [(node: DOM.Text, start: Int, end: Int)]) {
+      for entry in oldNodes where !entry.node.isConnected {
+        entry.node.forgetIfDetached()
+      }
+    }
+
+    private static func pruneDetachedNodes(_ editor: Editor) {
+      guard editor.code.isConnected else {
+        pruneDisconnected()
+        return
+      }
+      forgetDetachedNodes(editor.nodes)
+    }
+
     private static func pruneDisconnected() {
       var remaining: [Editor] = []
       for editor in editors {
         if editor.code.isConnected {
           remaining.append(editor)
           continue
+        }
+        if editor.mutationHandle >= 0 {
+          editor.code.unobserveMutations(editor.mutationHandle)
+          editor.mutationHandle = -1
         }
         if editor.timer != 0 {
           window.clearTimeout(editor.timer)
@@ -220,6 +241,7 @@
         }
         editor.live.removeAll()
         editor.blocks.removeAll()
+        forgetDetachedNodes(editor.nodes)
         editor.nodes.removeAll()
       }
       editors = remaining
@@ -235,6 +257,9 @@
           let code = view.querySelector(".code-code")
         else { continue }
         let editor = Editor(code: code, input: input)
+        editor.mutationHandle = code.observeMutations(childList: true, subtree: true) {
+          pruneDetachedNodes(editor)
+        }
         editors.append(editor)
         _ = code.addEventListener(.keydown) { event in
           if KeyboardShortcuts.editorOwns(event.key) { event.stopPropagation() }
@@ -706,6 +731,7 @@
     /// Its text read again from the start, a node at a time (`readMore`):
     /// its nodes, bytes and blocks begun anew, its paint let go.
     static func startReading(_ editor: Editor) {
+      let oldNodes = editor.nodes
       editor.bytes = []
       editor.nodes = []
       editor.byteStarts = []
@@ -717,6 +743,7 @@
       editor.blocks = []
       editor.childrenCounted = 0
       editor.complete = false
+      forgetDetachedNodes(oldNodes)
       editor.walker = document.createTreeWalker(editor.code, DOM.NodeFilter.SHOW_TEXT)
       editor.walked = false
     }
@@ -1103,6 +1130,7 @@
           break
         }
       }
+      let oldNodes = editor.nodes
       editor.nodes = nodes
 
       var carried = false
@@ -1167,6 +1195,7 @@
         editor.tokens = tokens
         editor.live = [:]
       }
+      forgetDetachedNodes(oldNodes)
       editor.bytes = bytes
       editor.nodeCount = nodes.count
       editor.colored = true

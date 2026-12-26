@@ -1,16 +1,61 @@
 /// Responsive naming and expansion state for the navbar sidebar control:
 /// desktop (`>= 1025px`) toggles the inline sidebar (`"Toggle sidebar"`),
 /// while narrower viewports open the slide-over drawer (`"Open menu"`).
-enum SidebarMenuButtonControl {
-  static let desktopLabel = "Toggle sidebar"
-  static let mobileLabel = "Open menu"
+public enum SidebarMenuButtonControl {
+  public static let desktopLabel = "Toggle sidebar"
+  public static let mobileLabel = "Open menu"
 
-  static func ariaLabel(isDesktop: Bool) -> String {
+  public struct ControlState: Sendable, Equatable {
+    public let ariaLabel: String
+    public let ariaControls: String
+    public let ariaExpanded: Bool
+    public let shouldCloseSlideMenu: Bool
+    public let unlockBodyScroll: Bool
+
+    public init(
+      ariaLabel: String,
+      ariaControls: String,
+      ariaExpanded: Bool,
+      shouldCloseSlideMenu: Bool,
+      unlockBodyScroll: Bool
+    ) {
+      self.ariaLabel = ariaLabel
+      self.ariaControls = ariaControls
+      self.ariaExpanded = ariaExpanded
+      self.shouldCloseSlideMenu = shouldCloseSlideMenu
+      self.unlockBodyScroll = unlockBodyScroll
+    }
+  }
+
+  public static func ariaLabel(isDesktop: Bool) -> String {
     isDesktop ? desktopLabel : mobileLabel
   }
 
-  static func ariaExpanded(isDesktop: Bool, sidebarCollapsed: Bool, slideMenuOpen: Bool) -> Bool {
+  public static func ariaExpanded(isDesktop: Bool, sidebarCollapsed: Bool, slideMenuOpen: Bool) -> Bool {
     isDesktop ? !sidebarCollapsed : slideMenuOpen
+  }
+
+  public static func resolveControlState(
+    isDesktop: Bool,
+    sidebarID: String?,
+    sidebarCollapsed: Bool,
+    slideMenuOpen: Bool,
+    ellipsisMenuOpen: Bool = false
+  ) -> ControlState {
+    let shouldCloseSlide = isDesktop && slideMenuOpen
+    let effectiveSlideOpen = isDesktop ? false : slideMenuOpen
+    let controls = isDesktop ? (sidebarID ?? "page-sidebar") : "navbar-slide-menu"
+    let label = ariaLabel(isDesktop: isDesktop)
+    let expanded = ariaExpanded(
+      isDesktop: isDesktop,
+      sidebarCollapsed: sidebarCollapsed,
+      slideMenuOpen: effectiveSlideOpen)
+    return ControlState(
+      ariaLabel: label,
+      ariaControls: controls,
+      ariaExpanded: expanded,
+      shouldCloseSlideMenu: shouldCloseSlide,
+      unlockBodyScroll: shouldCloseSlide && !ellipsisMenuOpen)
   }
 }
 
@@ -114,16 +159,48 @@ enum SidebarMenuButtonControl {
     private func syncDesktopControlState() {
       // `minWidthBreakpointDesktop`, the width SidebarView shows from.
       // matchMedia takes a StaticString, so the token's value is spelled out.
-      if window.matchMedia("(min-width: 1025px)") {
-        guard let sidebar = document.querySelector(".sidebar-view") else { return }
-        let sidebarID = desktopSidebarID(for: sidebar)
-        let collapsed = sidebar.classList.contains("sidebar-collapsed")
-        button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: true))
-        button.setAttribute("aria-controls", sidebarID)
-        button.setAttribute(
-          .ariaExpanded,
-          SidebarMenuButtonControl.ariaExpanded(
-            isDesktop: true, sidebarCollapsed: collapsed, slideMenuOpen: false))
+      let isDesktop = window.matchMedia("(min-width: 1025px)")
+      let slideWrapper = document.querySelector(".navbar-slide-wrapper")
+      let slideOpen = slideWrapper.map { stringEquals($0.dataset["state"] ?? "closed", "open") } ?? false
+      let ellipsisOpen = document.querySelector("#navbar-ellipsis-menu").map { SheetMotion.isOpen($0) } ?? false
+      let sidebar = document.querySelector(".sidebar-view")
+      let sidebarID = sidebar.map { desktopSidebarID(for: $0) }
+      let collapsed = sidebar?.classList.contains("sidebar-collapsed") ?? false
+
+      let state = SidebarMenuButtonControl.resolveControlState(
+        isDesktop: isDesktop,
+        sidebarID: sidebarID,
+        sidebarCollapsed: collapsed,
+        slideMenuOpen: slideOpen,
+        ellipsisMenuOpen: ellipsisOpen)
+
+      if state.shouldCloseSlideMenu {
+        var focusInside = false
+        if let active = document.activeElement, active.closest("#navbar-slide-menu") != nil {
+          focusInside = true
+        }
+        let slideMenu = document.querySelector("#navbar-slide-menu")
+        slideMenu?.setAttribute(.ariaHidden, true)
+        slideMenu?.setAttribute("inert", "")
+        _ = slideWrapper?.dataset["state"] = "closed"
+        for element in document.querySelectorAll("[data-navbar-slide-inert='true']") {
+          element.removeAttribute("inert")
+          element.removeAttribute(data("navbar-slide-inert"))
+        }
+        if state.unlockBodyScroll {
+          _ = document.body.dataset["navbarOverlayOpen"] = "false"
+        }
+        document.dispatchEvent(CustomEvent(type: "slide-menu-closed", detail: "{}"))
+        if focusInside {
+          button.focus()
+        }
+      }
+
+      if isDesktop {
+        guard let sidebar else { return }
+        button.setAttribute(.ariaLabel, state.ariaLabel)
+        button.setAttribute("aria-controls", state.ariaControls)
+        button.setAttribute(.ariaExpanded, state.ariaExpanded)
         if collapsed {
           sidebar.setAttribute("inert", "")
           button.classList.add("sidebar-btn-collapsed")
@@ -132,18 +209,9 @@ enum SidebarMenuButtonControl {
           button.classList.remove("sidebar-btn-collapsed")
         }
       } else {
-        button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: false))
-        button.setAttribute("aria-controls", "navbar-slide-menu")
-        let isOpen: Bool
-        if let slideWrapper = document.querySelector(".navbar-slide-wrapper") {
-          isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
-        } else {
-          isOpen = false
-        }
-        button.setAttribute(
-          .ariaExpanded,
-          SidebarMenuButtonControl.ariaExpanded(
-            isDesktop: false, sidebarCollapsed: false, slideMenuOpen: isOpen))
+        button.setAttribute(.ariaLabel, state.ariaLabel)
+        button.setAttribute("aria-controls", state.ariaControls)
+        button.setAttribute(.ariaExpanded, state.ariaExpanded)
       }
     }
 
@@ -193,7 +261,15 @@ enum SidebarMenuButtonControl {
       button.setAttribute(.ariaExpanded, !isOpen)
       slideMenu?.setAttribute(.ariaHidden, isOpen)
       _ = slideWrapper.dataset["state"] = isOpen ? "closed" : "open"
-      _ = document.body.dataset["navbarOverlayOpen"] = isOpen ? "false" : "true"
+      let ellipsisOpen = document.querySelector("#navbar-ellipsis-menu").map { SheetMotion.isOpen($0) } ?? false
+      if !isOpen {
+        _ = document.body.dataset["navbarOverlayOpen"] = "true"
+      } else {
+        if !ellipsisOpen {
+          _ = document.body.dataset["navbarOverlayOpen"] = "false"
+        }
+        document.dispatchEvent(CustomEvent(type: "slide-menu-closed", detail: "{}"))
+      }
       if !isOpen {
         (slideMenu?.querySelector(".navbar-slide-close-btn") ?? slideMenu)?.focus()
       } else {

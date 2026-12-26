@@ -4,28 +4,31 @@ import EmbeddedSwiftUtilities
 /// TypeaheadSearchView. Input edits synchronously invalidate any previous
 /// results and reject clicks, keyboard navigation, or late menu updates
 /// belonging to an earlier query or generation.
-struct TypeaheadSearchState {
-  private(set) var currentQuery: String
-  private(set) var inputGeneration: Int = 0
-  private(set) var resultsQuery: String?
-  private(set) var resultsGeneration: Int
-  private(set) var selectedIndex: Int = -1
+public struct TypeaheadSearchState {
+  public private(set) var currentQuery: String
+  public private(set) var inputGeneration: Int = 0
+  public private(set) var resultsQuery: String?
+  public private(set) var resultsGeneration: Int
+  public private(set) var selectedIndex: Int = -1
+  public private(set) var isOpen: Bool
 
-  init(initialQuery: String = "", hasInitialResults: Bool = false) {
+  public init(initialQuery: String = "", hasInitialResults: Bool = false, isOpen: Bool = false) {
     self.currentQuery = initialQuery
     self.resultsQuery = hasInitialResults ? initialQuery : nil
     self.resultsGeneration = hasInitialResults ? 0 : -1
+    self.isOpen = isOpen
   }
 
-  mutating func onInput(_ query: String) {
+  public mutating func onInput(_ query: String) {
     currentQuery = query
     inputGeneration += 1
     selectedIndex = -1
+    isOpen = false
     resultsQuery = nil
     resultsGeneration = -1
   }
 
-  mutating func acceptMenuUpdate(
+  public mutating func acceptMenuUpdate(
     originatingQuery: String?,
     liveQuery: String,
     itemCount: Int,
@@ -34,17 +37,20 @@ struct TypeaheadSearchState {
     currentQuery = liveQuery
     selectedIndex = -1
     guard itemCount > 0 else {
+      isOpen = false
       resultsQuery = nil
       resultsGeneration = -1
       return true
     }
     if let originatingGeneration, originatingGeneration != inputGeneration {
+      isOpen = false
       resultsQuery = nil
       resultsGeneration = -1
       return false
     }
     if let originatingQuery {
       guard stringEquals(originatingQuery, liveQuery) else {
+        isOpen = false
         resultsQuery = nil
         resultsGeneration = -1
         return false
@@ -54,10 +60,11 @@ struct TypeaheadSearchState {
       resultsQuery = liveQuery
     }
     resultsGeneration = inputGeneration
+    isOpen = true
     return true
   }
 
-  func matchesResults(_ query: String) -> Bool {
+  public func matchesResults(_ query: String) -> Bool {
     guard resultsGeneration == inputGeneration else { return false }
     if case .some(let resultsQuery) = resultsQuery {
       return stringEquals(resultsQuery, query)
@@ -65,14 +72,26 @@ struct TypeaheadSearchState {
     return false
   }
 
-  func canSelect(
+  public mutating func setOpen(_ open: Bool) {
+    isOpen = open
+    if !open {
+      selectedIndex = -1
+    }
+  }
+
+  public mutating func dismiss() {
+    isOpen = false
+    selectedIndex = -1
+  }
+
+  public func canSelect(
     index: Int,
     liveQuery: String,
     itemCount: Int,
     itemQuery: String? = nil,
     itemGeneration: Int? = nil
   ) -> Bool {
-    guard index >= 0, index < itemCount, matchesResults(liveQuery) else {
+    guard isOpen, index >= 0, index < itemCount, matchesResults(liveQuery) else {
       return false
     }
     if case .some(let iq) = itemQuery {
@@ -84,10 +103,15 @@ struct TypeaheadSearchState {
     return true
   }
 
-  mutating func moveSelection(delta: Int, itemCount: Int, liveQuery: String) -> Bool {
+  public mutating func moveSelection(delta: Int, itemCount: Int, liveQuery: String) -> Bool {
     guard itemCount > 0, matchesResults(liveQuery) else {
       selectedIndex = -1
+      isOpen = false
       return false
+    }
+    let reopened = !isOpen
+    if reopened {
+      isOpen = true
     }
     if delta > 0 {
       if selectedIndex < itemCount - 1 {
@@ -100,24 +124,25 @@ struct TypeaheadSearchState {
         return true
       }
     }
-    return false
+    return reopened
   }
 
-  func selectedIndexForSubmit(liveQuery: String, itemCount: Int) -> Int? {
-    guard selectedIndex >= 0, selectedIndex < itemCount, matchesResults(liveQuery) else {
+  public func selectedIndexForSubmit(liveQuery: String, itemCount: Int) -> Int? {
+    guard isOpen, selectedIndex >= 0, selectedIndex < itemCount, matchesResults(liveQuery) else {
       return nil
     }
     return selectedIndex
   }
 
-  mutating func clearSelection() {
+  public mutating func clearSelection() {
     selectedIndex = -1
   }
 
-  mutating func reset() {
+  public mutating func reset() {
     currentQuery = ""
     inputGeneration += 1
     selectedIndex = -1
+    isOpen = false
     resultsQuery = nil
     resultsGeneration = -1
   }
@@ -495,6 +520,7 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
       }
 
       let initialOpen = stringEquals(self.menuElement?.getAttribute(data("open")) ?? "", "true")
+      self.state.setOpen(initialOpen)
       syncExpanded(initialOpen)
 
       bindEvents()
@@ -577,6 +603,16 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
       // Listen for menu updates from manual DOM manipulation (e.g. via SearchMenuView)
       _ = typeaheadSearchElement.addEventListener("typeahead-menu-updated") { [self] (event: Event) in
         self.handleMenuUpdate(event: event)
+      }
+
+      // Synchronize dismissal/reopen driven by parent overlays (e.g. outside clicks in SearchMenuView)
+      _ = typeaheadSearchElement.addEventListener("typeahead-menu-dismissed") { [self] _ in
+        self.dismissMenu()
+      }
+      _ = typeaheadSearchElement.addEventListener("typeahead-menu-reopened") { [self] _ in
+        if !self.menuItems.isEmpty && self.state.matchesResults(self.liveInputValue()) && self.isMenuCurrentlyOpen() {
+          self.state.setOpen(true)
+        }
       }
 
       // Unified reset from parent overlays (e.g. SearchMenuView close)
@@ -742,19 +778,36 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
       }
     }
 
+    private func isMenuCurrentlyOpen() -> Bool {
+      guard let menu = menuElement else { return false }
+      if menu.hasAttribute("hidden") { return false }
+      return stringEquals(menu.getAttribute(data("open")) ?? "false", "true")
+    }
+
     private func handleKeydown(key: String) {
       let liveQuery = liveInputValue()
       if stringEquals(key, "ArrowDown") {
+        if !isMenuCurrentlyOpen() && state.isOpen {
+          dismissMenu()
+        }
         if state.moveSelection(delta: 1, itemCount: menuItems.count, liveQuery: liveQuery) {
+          showMenu()
           updateMenuItemStates()
           scrollToSelected()
         }
       } else if stringEquals(key, "ArrowUp") {
+        if !isMenuCurrentlyOpen() && state.isOpen {
+          dismissMenu()
+        }
         if state.moveSelection(delta: -1, itemCount: menuItems.count, liveQuery: liveQuery) {
+          showMenu()
           updateMenuItemStates()
           scrollToSelected()
         }
       } else if stringEquals(key, "Enter") {
+        if !isMenuCurrentlyOpen() && state.isOpen {
+          dismissMenu()
+        }
         if let index = state.selectedIndexForSubmit(liveQuery: liveQuery, itemCount: menuItems.count) {
           selectResult(index: index)
         }
@@ -763,14 +816,16 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
           clearTimeout(timer)
           debounceTimer = nil
         }
-        hideMenu()
-        state.clearSelection()
-        updateMenuItemStates()
+        dismissMenu()
       }
     }
 
     private func selectResult(index: Int) {
       guard typeaheadSearchElement.isConnected, index >= 0 && index < menuItems.count else { return }
+      if !isMenuCurrentlyOpen() {
+        dismissMenu()
+        return
+      }
       let item = menuItems[index]
       let liveQuery = liveInputValue()
       let itemQuery = item.getAttribute(data("results-query"))
@@ -798,6 +853,9 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
         debounceTimer = nil
       }
       let liveQuery = liveInputValue()
+      if !isMenuCurrentlyOpen() && state.isOpen {
+        dismissMenu()
+      }
       if !stringEquals(liveQuery, state.currentQuery) {
         state.onInput(liveQuery)
         updateMenuItemStates()
@@ -822,16 +880,24 @@ enum TypeaheadSearchStatus: Sendable, Equatable {
 
     private func showMenu() {
       guard let menu = menuElement else { return }
+      state.setOpen(true)
       menu.removeAttribute("hidden")
       menu.setAttribute(data("open"), true)
       syncExpanded(true)
     }
 
-    private func hideMenu() {
-      guard let menu = menuElement else { return }
-      menu.setAttribute(.hidden, "")
-      menu.setAttribute(data("open"), false)
+    private func dismissMenu() {
+      state.dismiss()
+      updateMenuItemStates()
+      if let menu = menuElement {
+        menu.setAttribute(.hidden, "")
+        menu.setAttribute(data("open"), false)
+      }
       syncExpanded(false)
+    }
+
+    private func hideMenu() {
+      dismissMenu()
     }
 
     private func updateMenuItemStates() {
