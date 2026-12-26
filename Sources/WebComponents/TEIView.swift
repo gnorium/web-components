@@ -139,6 +139,10 @@ public enum TEISentenceSelection {
     /// document or translation layer): inline runs whose effective language is
     /// non-empty and differs from this baseline are wrapped in `<bdi>` isolation.
     private var documentLanguage: String = ""
+    /// The effective CSS writing mode of the layer being set (`"horizontal-tb"`,
+    /// `"vertical-lr"`, or `"vertical-rl"`), used to detect orthogonal inline
+    /// `xml:lang` axis switches (`F61`).
+    private var layerWritingMode: String = ""
 
     /// A translation of the markup, page by page, in its own language:
     /// the translation's own TEI, read by the same reader as the markup,
@@ -675,6 +679,71 @@ public enum TEISentenceSelection {
       return view
     }
 
+    /// This view setting a layer whose effective CSS writing mode is `mode`.
+    private func inWritingMode(_ mode: String) -> TEIView {
+      var view = self
+      view.layerWritingMode = mode.trimmingCharacters(in: .whitespacesAndNewlines)
+      return view
+    }
+
+    private static let topToBottomScripts: Set<String> = [
+      "Mong", "Phag", "Soyo", "Zanb",
+    ]
+
+    private static let topToBottomPrimaryLanguages: Set<String> = [
+      "mnc", "sjo",
+    ]
+
+    private static let rightToLeftScripts: Set<String> = [
+      "Adlm", "Arab", "Aran", "Armi", "Avst", "Chrs", "Cprt", "Elym", "Gara", "Hatr", "Hebr", "Hung",
+      "Khar", "Lydi", "Mand", "Mani", "Mend", "Merc", "Mero", "Narb", "Nbat", "Nkoo", "Orkh", "Ougr",
+      "Palm", "Phli", "Phlp", "Phnx", "Prti", "Rohg", "Samr", "Sarb", "Sidt", "Sogd", "Sogo", "Syrc",
+      "Syre", "Syrj", "Syrn", "Thaa", "Yezi",
+    ]
+
+    private static let rightToLeftPrimaryLanguages: Set<String> = [
+      "ar", "ara", "arb", "arc", "ckb", "dv", "div", "fa", "fas", "he", "heb", "iw", "ku", "ps", "pus",
+      "syr", "ur", "urd", "yi", "yid",
+    ]
+
+    private static func bcp47Parts(of tag: String) -> (primary: String, script: String?) {
+      let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+      let parts = trimmed.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "-" || $0 == "_" })
+      guard let first = parts.first, first.count >= 2, first.allSatisfy({ $0.isASCII && $0.isLetter }) else {
+        return ("", nil)
+      }
+      var script: String?
+      for subtag in parts.dropFirst() {
+        if subtag.count <= 1 { break }
+        if subtag.count == 4 && subtag.allSatisfy({ $0.isASCII && $0.isLetter }) {
+          script = subtag.prefix(1).uppercased() + subtag.dropFirst().lowercased()
+          break
+        }
+      }
+      return (first.lowercased(), script)
+    }
+
+    static func writingMode(ofLanguageTag tag: String) -> String {
+      let parts = bcp47Parts(of: tag)
+      guard !parts.primary.isEmpty else { return "horizontal-tb" }
+      if let script = parts.script {
+        return topToBottomScripts.contains(script) ? "vertical-lr" : "horizontal-tb"
+      }
+      return topToBottomPrimaryLanguages.contains(parts.primary) ? "vertical-lr" : "horizontal-tb"
+    }
+
+    static func direction(ofLanguageTag tag: String) -> String? {
+      let parts = bcp47Parts(of: tag)
+      guard !parts.primary.isEmpty else { return nil }
+      if let script = parts.script {
+        if rightToLeftScripts.contains(script) { return "rtl" }
+        return "ltr"
+      }
+      if rightToLeftPrimaryLanguages.contains(parts.primary) { return "rtl" }
+      if topToBottomPrimaryLanguages.contains(parts.primary) { return "ltr" }
+      return nil
+    }
+
     /// Runs, each stretch of a block the translator noted one control that
     /// opens the note (`GlossHydration`), as a word opens its gloss.
     private func markedContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?) -> [DOM.Node] {
@@ -741,12 +810,23 @@ public enum TEISentenceSelection {
 
     /// Runs, each contiguous stretch whose effective language differs from the
     /// layer's baseline grouped inside one `<bdi class="tei-lang-span" lang="…"
-    /// dir="auto">` boundary so inline foreign words and their adjacent
+    /// dir="…">` boundary so inline foreign words and their adjacent
     /// punctuation share one bidi isolation scope without breaking word-level
-    /// gloss controls.
+    /// gloss controls. When the run's writing axis differs from the enclosing
+    /// layer (`vertical-lr`/`vertical-rl` vs `horizontal-tb`), emits
+    /// `data-writing-mode` so CSS creates an orthogonal inline formatting
+    /// context (`F61`).
     private func languageIsolated(
       _ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?
     ) -> [DOM.Node] {
+      let enclosingMode: String
+      if !layerWritingMode.isEmpty {
+        enclosingMode = layerWritingMode
+      } else if let writingMode, !writingMode.isEmpty {
+        enclosingMode = writingMode
+      } else {
+        enclosingMode = "horizontal-tb"
+      }
       var groups: [(key: String?, lang: String?, runs: [TEILine.Run])] = []
       for run in runs {
         let lang = isolatedLanguage(of: run)
@@ -761,13 +841,17 @@ public enum TEISentenceSelection {
         guard let lang = group.lang else {
           return wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop)
         }
-        return [
-          bdi { wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
-            .class("tei-lang-span")
-            .lang(lang)
-            .dir("auto")
-            .build()
-        ]
+        let runMode = Self.writingMode(ofLanguageTag: lang)
+        let switchesAxis = runMode != enclosingMode
+        let runDir = switchesAxis ? (Self.direction(ofLanguageTag: lang) ?? "auto") : "auto"
+        let element = bdi { wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
+          .class("tei-lang-span")
+          .lang(lang)
+          .dir(runDir)
+        if switchesAxis {
+          return [element.data("writing-mode", runMode).build()]
+        }
+        return [element.build()]
       }
     }
 
@@ -1898,15 +1982,19 @@ public enum TEISentenceSelection {
             // markup above: the same lines, the same classes.
             let translated = translation?.pages[Self.serviceID(ofFacsimile: page.facsimileURL)]
             if let translation {
-              div {
+              let translatedLanguage = (
+                translated.flatMap { $0.page.documentLanguage.isEmpty ? nil : $0.page.documentLanguage }
+                  ?? translation.language
+              ).trimmingCharacters(in: .whitespacesAndNewlines)
+              let translatedMode = Self.writingMode(ofLanguageTag: translatedLanguage)
+              let translatedDir = Self.direction(ofLanguageTag: translatedLanguage) ?? "auto"
+              let translationLayer = div {
                 // A page not translated is empty, never a dash: a dash in a
                 // text would read as the page's (user, 2026-10-07).
                 div {
                   if let translated {
                     // In the translation's own direction, the layer's; its
                     // noted blocks opening their notes.
-                    let translatedLanguage = translated.page.documentLanguage.isEmpty
-                      ? translation.language : translated.page.documentLanguage
                     let translatedTabStop =
                       renderingOnly
                       ? nil
@@ -1918,21 +2006,26 @@ public enum TEISentenceSelection {
                         notes: translated.notes
                       )
                     noting(translated.notes).measuring(translated.page.typeArea)
-                      .inLanguage(translatedLanguage).rendered(
+                      .inLanguage(translatedLanguage).inWritingMode(translatedMode).rendered(
                         translated.page.lines, heading: nil, direction: nil,
                         facsimileURL: translated.page.facsimileURL, label: translated.page.label,
                         tabStop: translatedTabStop)
                   }
                 }
                 .class("tei-page-text")
-                  }
+              }
               .class("tei-page-translation")
               .data("layer", "translated-rendering")
               // Its text has changed since it was translated: the reader's
               // pane is ringed orange while it is shown (`TestamentView`).
               .data("stale", translated?.stale ?? false)
-              .lang(translation.language)
-              .dir("auto")
+              .lang(translatedLanguage)
+              .dir(translatedDir)
+              if translatedMode != "horizontal-tb" {
+                translationLayer.data("writing-mode", translatedMode)
+              } else {
+                translationLayer
+              }
               // The translation's own code, under Raw while its language
               // switch is on (user, 2026-10-07): two switches, four layers.
               if !renderingOnly, let translated {
@@ -2068,6 +2161,28 @@ public enum TEISentenceSelection {
           "&[data-writing-mode] .tei-empty"
         ) {
           CSS.Property("writing-mode", "horizontal-tb")
+        }
+        // Orthogonal inline language spans (`F61`): independent inline
+        // formatting context switching between vertical and horizontal axes.
+        selector("& .tei-lang-span[data-writing-mode]") {
+          display(.inlineBlock)
+          CSS.Property("vertical-align", "top")
+          CSS.Property("unicode-bidi", "isolate")
+        }
+        selector("& .tei-lang-span[data-writing-mode='vertical-lr']") {
+          CSS.Property("writing-mode", "vertical-lr")
+        }
+        selector("& .tei-lang-span[data-writing-mode='vertical-rl']") {
+          CSS.Property("writing-mode", "vertical-rl")
+        }
+        selector("& .tei-lang-span[data-writing-mode='horizontal-tb']") {
+          CSS.Property("writing-mode", "horizontal-tb")
+        }
+        selector("& .tei-page-translation[data-writing-mode='vertical-lr'] .tei-page-text") {
+          CSS.Property("writing-mode", "vertical-lr")
+        }
+        selector("& .tei-page-translation[data-writing-mode='vertical-rl'] .tei-page-text") {
+          CSS.Property("writing-mode", "vertical-rl")
         }
         descendant(".tei-page") {
           display(.flex)

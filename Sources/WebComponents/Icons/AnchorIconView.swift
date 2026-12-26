@@ -6,12 +6,13 @@ import HTMLBuilder
 import SVGBuilder
 import WebTypes
 
-/// Lucide's `anchor` (ISC; THIRD_PARTY_NOTICES.md): in-page anchor jumps to
-/// related thread acts behind the quiet footer trigger beside ⓘ. Lucide's own
-/// geometry (lucide-static 1.60.0), carried flat into the house box: the long
-/// edge 1024, the house stroke (`iconStrokeWidth`), butt caps and miter joins,
-/// tight to the box (user, 2026-10-26). SERVER + CLIENT: client code renders
-/// it too.
+/// Ringed anchor icon matched to `InfoIconView` (outer ring `r=465.45` at the
+/// house stroke `93.09`, inner anchor fitted to `InfoIconView`'s inner `i`
+/// vertical bbox `y = 302.54..721.45` at `strokeWidth 70`): in-page anchor
+/// jumps to related thread links behind the quiet footer trigger beside ⓘ.
+/// Derived from Lucide's `anchor` (ISC; THIRD_PARTY_NOTICES.md), carried flat
+/// into the 1024 tight box with butt caps and miter joins. SERVER + CLIENT:
+/// client code renders it too.
 public struct AnchorIconView: HTMLContent {
   let iconSize: CSS.Length
   let `class`: String
@@ -24,9 +25,9 @@ public struct AnchorIconView: HTMLContent {
   @SVGBuilder
   private static func makeShapes() -> [DOM.Node] {
     circle().cx(512).cy(512).r(465.45)
-    circle().cx(512).cy(325).r(82)
-    path().d(M(512, 407), L(512, 781))
-    path().d(M(340, 523), H(254), A(258, 258, 0, 0, 0, 770, 523), H(684))
+    circle().cx(512).cy(395.54).r(58).strokeWidth(70)
+    path().d(M(512, 453.54), L(512, 686.45)).strokeWidth(70)
+    path().d(M(390, 512), H(337.55), A(174.45, 174.45, 0, 0, 0, 686.45, 512), H(634)).strokeWidth(70)
   }
 
   #if SERVER

@@ -38,6 +38,9 @@ public struct RecordLabelView: HTMLContent {
   let url: String
   let `class`: String
   let edgeFade: Bool
+  let titleLanguageTag: String
+  let titleDir: String
+  let titleWritingMode: String
 
   /// A record among those listed together, as the clash rule reads it.
   public struct Entry: Sendable {
@@ -101,7 +104,7 @@ public struct RecordLabelView: HTMLContent {
 
   public init(
     kind: String = "", context: String, text: String, meta: [String], url: String = "", class: String = "",
-    edgeFade: Bool = false
+    edgeFade: Bool = false, titleLanguageTag: String = "", titleDir: String = "", titleWritingMode: String = ""
   ) {
     self.kind = kind
     self.context = context
@@ -110,27 +113,72 @@ public struct RecordLabelView: HTMLContent {
     self.url = url
     self.`class` = `class`
     self.edgeFade = edgeFade
+    self.titleLanguageTag = titleLanguageTag
+    self.titleDir = titleDir
+    self.titleWritingMode = titleWritingMode
   }
 
   /// One record alone (a gloss's title): its class, a meta row of one.
   public init(
     kind: String = "", context: String, text: String, meta: String, url: String = "", class: String = "",
-    edgeFade: Bool = false
+    edgeFade: Bool = false, titleLanguageTag: String = "", titleDir: String = "", titleWritingMode: String = ""
   ) {
-    self.init(kind: kind, context: context, text: text, meta: [meta], url: url, class: `class`, edgeFade: edgeFade)
+    self.init(
+      kind: kind, context: context, text: text, meta: [meta], url: url, class: `class`, edgeFade: edgeFade,
+      titleLanguageTag: titleLanguageTag, titleDir: titleDir, titleWritingMode: titleWritingMode)
+  }
+
+  private func isolatedTitleNode(withClass titleClass: String = "") -> DOM.Node {
+    let dirValue = stringIsEmpty(titleDir) ? "auto" : titleDir
+    let isVertical = !stringIsEmpty(titleWritingMode) && !stringEquals(titleWritingMode, "horizontal-tb")
+    let combinedClass: String
+    if isVertical {
+      combinedClass = stringIsEmpty(titleClass) ? "record-label-vertical" : stringJoin([titleClass, " record-label-vertical"], separator: "")
+    } else {
+      combinedClass = titleClass
+    }
+    let node = bdi { text }.dir(dirValue)
+    let withLang = stringIsEmpty(titleLanguageTag) ? node : node.lang(titleLanguageTag)
+    let withClass = stringIsEmpty(combinedClass) ? withLang : withLang.class(combinedClass)
+    if isVertical {
+      return withClass
+        .data("writing-mode", titleWritingMode)
+        .addingAttribute("style", stringJoin(["writing-mode:", titleWritingMode], separator: ""))
+        .build()
+    }
+    return withClass.build()
+  }
+
+  private func titleContent() -> DOM.Node {
+    let hasOverrides = !stringIsEmpty(titleLanguageTag) || !stringIsEmpty(titleDir) || !stringIsEmpty(titleWritingMode)
+    if stringIsEmpty(context) {
+      return isolatedTitleNode()
+    }
+    if !hasOverrides {
+      return BreadcrumbLabelView(context: context, text: text).build()
+    }
+    return span {
+      bdi { context }.dir("auto").class("breadcrumb-label-context")
+      "\u{00A0}"
+      BreadcrumbSeparatorView()
+      " "
+      isolatedTitleNode(withClass: "breadcrumb-label-text")
+    }
+    .class("breadcrumb-label-view")
+    .build()
   }
 
   public func build() -> DOM.Node {
     span {
       if stringIsEmpty(url) {
         let titleNode = span {
-          if stringIsEmpty(context) { bdi { text }.dir("auto") } else { BreadcrumbLabelView(context: context, text: text) }
+          titleContent()
         }
         .class("record-label-title")
         if edgeFade { titleNode.data("edge-fade-view", "expand").data("edge-fade-own", true) } else { titleNode }
       } else {
         let link = LinkView(url: url, class: edgeFade ? "" : "record-label-title") {
-          if stringIsEmpty(context) { bdi { text }.dir("auto") } else { BreadcrumbLabelView(context: context, text: text) }
+          titleContent()
         }
         if edgeFade {
           span { link }.class("record-label-title").data("edge-fade-view", "expand").data("edge-fade-own", true)
@@ -179,11 +227,21 @@ public struct RecordLabelView: HTMLContent {
         fontWeight(fontWeightNormal)
         overflowWrap(.breakWord)
       }
+      descendant(".record-label-vertical") {
+        display(.inlineBlock)
+        CSS.Property("vertical-align", "top")
+        CSS.Property("unicode-bidi", "isolate")
+      }
+      descendant(".breadcrumb-label-view") {
+        display(.inline)
+        overflowWrap(.breakWord)
+      }
       // The language and its chevron are subordinate to the title: the
       // language at the meta line's size, the chevron at that size (the
       // icon rule). Here only: every other breadcrumb keeps its own.
       descendant(".breadcrumb-label-context") {
         fontSize(fontSizeMedium16)
+        fontWeight(fontWeightNormal)
         color(colorSubtle)
       }
       // The meta row's chevrons as its first row's: quiet, centered on

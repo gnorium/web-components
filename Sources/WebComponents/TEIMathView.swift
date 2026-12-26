@@ -50,6 +50,22 @@
       "actuarial", "madruwb", "longdiv",
     ]
 
+    private static let strikeGradients: [String: String] = [
+      "updiagonalstrike":
+        "linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))",
+      "downdiagonalstrike":
+        "linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))",
+      "horizontalstrike":
+        "linear-gradient(to bottom, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))",
+      "verticalstrike":
+        "linear-gradient(to right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))",
+    ]
+
+    private static let enclosingShapeNotations: Set<String> = [
+      "box", "roundedbox", "circle", "top", "bottom", "left", "right",
+      "actuarial", "madruwb", "longdiv",
+    ]
+
     public func build() -> DOM.Node {
       func drawn(_ node: TEIMath.Node) -> DOM.Node {
         switch node {
@@ -66,19 +82,67 @@
           // Drawn as nothing: its reason is a statement about the page.
           return MathML.MathMLElement("mtext", attributes: [("class", "tei-math-gap"), ("data-reason", reason)]) {}
         case .enclose(let notations, let attributes, let children):
+          // Accumulate all recognized strike gradients into one comma-separated
+          // `background-image` list so simultaneous strikes never overwrite each
+          // other (`F88`), and wrap independent enclosing shapes in nested
+          // `<mrow class="tei-math-enclose-layer">` elements so `circle`, `box`,
+          // etc. never clobber one another's borders or radii.
+          var strikeLayers: [String] = []
+          var shapes: [String] = []
+          var seenNotations: Set<String> = []
+          for notation in notations {
+            guard seenNotations.insert(notation).inserted else { continue }
+            if let gradient = Self.strikeGradients[notation] {
+              strikeLayers.append(gradient)
+            } else if Self.enclosingShapeNotations.contains(notation) {
+              shapes.append(notation)
+            }
+          }
+          let innerNodes = children.map { drawn($0) }
           var renderedAttrs = attributes.map { ($0.name, $0.value) }
           renderedAttrs.append(("class", "tei-math-enclose"))
           renderedAttrs.append(("data-notation", notations.joined(separator: " ")))
           if notations.contains(where: { !Self.supportedEncloseNotations.contains($0) }) {
             renderedAttrs.append(("data-notation-unsupported", "true"))
           }
+          if !strikeLayers.isEmpty {
+            renderedAttrs.append(("style", "background-image: \(strikeLayers.joined(separator: ", "))"))
+          }
+          if shapes.count <= 1 {
+            if let onlyShape = shapes.first {
+              renderedAttrs.append(("data-enclose-shape", onlyShape))
+            }
+            return MathML.MathMLElement("mrow", attributes: renderedAttrs) {
+              innerNodes
+            }
+          }
+          var current: DOM.Node = MathML.MathMLElement(
+            "mrow",
+            attributes: [("class", "tei-math-enclose-layer"), ("data-enclose-shape", shapes[0])]
+          ) {
+            innerNodes
+          }
+          for shape in shapes.dropFirst() {
+            current = MathML.MathMLElement(
+              "mrow",
+              attributes: [("class", "tei-math-enclose-layer"), ("data-enclose-shape", shape)]
+            ) {
+              [current]
+            }
+          }
           return MathML.MathMLElement("mrow", attributes: renderedAttrs) {
-            for child in children { drawn(child) }
+            [current]
           }
         }
       }
+      var mathAttrs: [(String, String)] = [("display", formula.display ? "block" : "inline")]
+      for key in formula.attributes.keys.sorted() where key != "display" {
+        if let value = formula.attributes[key] {
+          mathAttrs.append((key, value))
+        }
+      }
       return span {
-        MathML.MathMLElement("math", attributes: [("display", formula.display ? "block" : "inline")]) {
+        MathML.MathMLElement("math", attributes: mathAttrs) {
           for node in formula.content { drawn(node) }
         }
       }
@@ -93,68 +157,48 @@
           overflowX(.auto)
           overflowY(.hidden)
         }
-        selector("& .tei-math-enclose") {
+        selector("& .tei-math-enclose", "& .tei-math-enclose-layer") {
           position(.relative)
         }
-        selector("& .tei-math-enclose[data-notation~='updiagonalstrike']") {
-          backgroundImage(
-            "linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))")
-        }
-        selector("& .tei-math-enclose[data-notation~='downdiagonalstrike']") {
-          backgroundImage(
-            "linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))")
-        }
-        selector("& .tei-math-enclose[data-notation~='updiagonalstrike'][data-notation~='downdiagonalstrike']") {
-          backgroundImage(
-            "linear-gradient(to top right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px)), linear-gradient(to bottom right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))")
-        }
-        selector("& .tei-math-enclose[data-notation~='horizontalstrike']") {
-          backgroundImage(
-            "linear-gradient(to bottom, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))")
-        }
-        selector("& .tei-math-enclose[data-notation~='verticalstrike']") {
-          backgroundImage(
-            "linear-gradient(to right, transparent calc(50% - 0.75px), currentColor 50%, transparent calc(50% + 0.75px))")
-        }
-        selector("& .tei-math-enclose[data-notation~='box']") {
+        selector("& [data-enclose-shape='box']") {
           border(borderWidthBase, .solid, .currentColor)
           padding(0, spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='roundedbox']") {
+        selector("& [data-enclose-shape='roundedbox']") {
           border(borderWidthBase, .solid, .currentColor)
           borderRadius(borderRadiusBase)
           padding(0, spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='circle']") {
+        selector("& [data-enclose-shape='circle']") {
           border(borderWidthBase, .solid, .currentColor)
           borderRadius(borderRadiusCircle)
           padding(0, spacing4)
         }
-        selector("& .tei-math-enclose[data-notation~='top']") {
+        selector("& [data-enclose-shape='top']") {
           borderTop(borderWidthBase, .solid, .currentColor)
         }
-        selector("& .tei-math-enclose[data-notation~='bottom']") {
+        selector("& [data-enclose-shape='bottom']") {
           borderBottom(borderWidthBase, .solid, .currentColor)
         }
-        selector("& .tei-math-enclose[data-notation~='left']") {
+        selector("& [data-enclose-shape='left']") {
           borderLeft(borderWidthBase, .solid, .currentColor)
           paddingInlineStart(spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='right']") {
+        selector("& [data-enclose-shape='right']") {
           borderRight(borderWidthBase, .solid, .currentColor)
           paddingInlineEnd(spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='actuarial']") {
+        selector("& [data-enclose-shape='actuarial']") {
           borderTop(borderWidthBase, .solid, .currentColor)
           borderRight(borderWidthBase, .solid, .currentColor)
           paddingInlineEnd(spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='madruwb']") {
+        selector("& [data-enclose-shape='madruwb']") {
           borderBottom(borderWidthBase, .solid, .currentColor)
           borderRight(borderWidthBase, .solid, .currentColor)
           paddingInlineEnd(spacing2)
         }
-        selector("& .tei-math-enclose[data-notation~='longdiv']") {
+        selector("& [data-enclose-shape='longdiv']") {
           borderTop(borderWidthBase, .solid, .currentColor)
           borderLeft(borderWidthBase, .solid, .currentColor)
           borderTopLeftRadius(borderRadiusBase)

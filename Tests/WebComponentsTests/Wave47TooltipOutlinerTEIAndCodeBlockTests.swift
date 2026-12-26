@@ -119,17 +119,27 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     let rules = cssRules(in: rawCSS)
 
     let scrollRule = try XCTUnwrap(
-      rule(matchingSelector: ".tooltip-view .tooltip-content[data-interactive='true']", in: rules),
-      "Missing interactive tooltip scroll rule"
+      rule(matchingSelector: ".tooltip-view .tooltip-content[data-interactive='true'] > .tooltip-body", in: rules),
+      "Missing interactive tooltip body scroll rule"
     )
     XCTAssertTrue(
-      scrollRule.selectors.contains(".tooltip-view .tooltip-content[data-appearance='popover']"),
-      "Popover appearance must share max-height and vertical scrolling rules"
+      scrollRule.selectors.contains(".tooltip-view .tooltip-content[data-appearance='popover'] > .tooltip-body"),
+      "Popover appearance body must share max-height and vertical scrolling rules"
     )
     XCTAssertEqual(scrollRule.declarations["max-height"], "var(--tooltip-max-height, calc(100dvh - 16px))")
     XCTAssertEqual(scrollRule.declarations["overflow-y"], "auto")
     XCTAssertEqual(scrollRule.declarations["overscroll-behavior"], "contain")
     XCTAssertEqual(scrollRule.declarations["box-sizing"], "border-box")
+
+    let contentRule = try XCTUnwrap(
+      rule(matchingSelector: ".tooltip-view .tooltip-content[data-interactive='true']", in: rules),
+      "Missing interactive tooltip content wrapper rule"
+    )
+    XCTAssertNil(
+      contentRule.declarations["overflow-y"],
+      "Interactive .tooltip-content must keep overflow visible so its ::after arrow is never clipped"
+    )
+    XCTAssertEqual(contentRule.declarations["padding"], "0px")
   }
 
   // MARK: - F16: Inverted Tooltip Semantic Token Remapping

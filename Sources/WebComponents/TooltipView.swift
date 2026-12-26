@@ -275,9 +275,16 @@ public struct TooltipView: HTMLContent {
 
       // The font rides on the bubble itself: once portaled to <body> it is no
       // longer inside the trigger, so a page rule scoped to the trigger's
-      // ancestors could not reach it.
+      // ancestors could not reach it. Interactive bubbles wrap their content
+      // in `.tooltip-body` so vertical scrolling never clips the `::after`
+      // arrow or inflates `scrollHeight` on `.tooltip-content`.
       span {
-        bubble
+        if isInteractiveBubble {
+          span { bubble }
+            .class("tooltip-body")
+        } else {
+          bubble
+        }
       }
       .class("tooltip-content")
       .role(isInteractiveBubble ? .group : .tooltip)
@@ -432,17 +439,27 @@ public struct TooltipView: HTMLContent {
       selector("& .tooltip-content[data-font='mono']") {
         fontFamily(typographyFontMono)
       }
-      // Interactive tooltips and popovers constrain height to the visual
-      // viewport minus margins and scroll internally so long lists (such as
-      // Related acts on narrow phones) never extend offscreen unrecoverably.
+      // Interactive tooltips and popovers keep `.tooltip-content` unclipped
+      // (`overflow: visible`) so its `::after` arrow never clips or triggers
+      // phantom scrollbars; padding and scrolling live on `> .tooltip-body`.
       selector(
         "& .tooltip-content[data-interactive='true']",
         "& .tooltip-content[data-appearance='popover']"
       ) {
         boxSizing(.borderBox)
+        padding(0)
+      }
+      selector(
+        "& .tooltip-content[data-interactive='true'] > .tooltip-body",
+        "& .tooltip-content[data-appearance='popover'] > .tooltip-body"
+      ) {
+        display(.block)
+        boxSizing(.borderBox)
+        padding(spacing8)
         CSS.Property("max-height", "var(--tooltip-max-height, calc(100dvh - 16px))")
         overflowY(.auto)
         CSS.Property("overscroll-behavior", "contain")
+        CSS.Property("border-radius", "inherit")
       }
       // Inverted surface semantic link, tone, and focus tokens (opposite
       // polarity at the same contrast level, `NamedColors.Scheme.inverted`):
@@ -450,25 +467,9 @@ public struct TooltipView: HTMLContent {
       // high-contrast on inverted bubbles across all schemes without changing
       // ordinary-surface `.popover` appearances.
       selector("& .tooltip-content:not([data-appearance='popover'])") {
-        customProperty("--color-link", colorLinkInverted)
-        customProperty("--color-link-hover", colorLinkInvertedHover)
-        customProperty("--color-link-active", colorLinkInvertedActive)
-        customProperty("--color-link-focus", colorLinkInvertedFocus)
-        customProperty("--color-link-visited", colorLinkInvertedVisited)
-        customProperty("--color-link-visited-hover", colorLinkInvertedVisitedHover)
-        customProperty("--color-link-visited-active", colorLinkInvertedVisitedActive)
-        customProperty("--color-green", colorGreenInverted)
-        customProperty("--color-green-hover", colorGreenInvertedHover)
-        customProperty("--color-green-active", colorGreenInvertedActive)
-        customProperty("--color-red", colorRedInverted)
-        customProperty("--color-red-hover", colorRedInvertedHover)
-        customProperty("--color-red-active", colorRedInvertedActive)
-        customProperty("--color-gray", colorGrayInverted)
-        customProperty("--color-gray-hover", colorGrayInvertedHover)
-        customProperty("--color-gray-active", colorGrayInvertedActive)
-        customProperty("--border-color-blue", colorLinkInvertedFocus)
-        customProperty("--border-color-blue-focus", colorLinkInvertedFocus)
-        customProperty("--outline-color-blue-focus", colorLinkInvertedFocus)
+        #if SERVER
+          InvertedSurfaceColorOverridesCSS()
+        #endif
       }
       // Only an unhydrated trigger shows on :hover/:focus-within; once portaled
       // to <body> (`[data-portal='true']`), visibility is owned by `data-visible`
@@ -642,7 +643,10 @@ public struct TooltipView: HTMLContent {
         backgroundColor(backgroundColorBase)
         color(colorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
+      }
+      selector("& .tooltip-content[data-appearance='popover'] > .tooltip-body") {
         padding(spacing12)
+        CSS.Property("max-height", "calc(var(--tooltip-max-height, calc(100dvh - 16px)) - 2 * \(borderWidthBase.value))")
       }
       selector("& .tooltip-content[data-appearance='popover']::after") {
         display(.none)
@@ -1089,10 +1093,18 @@ public struct TooltipView: HTMLContent {
 
       // Measured where the placement CSS first grows it: its size is the
       // same wherever the host goes (it is capped by the viewport, not by
-      // the room left beside the trigger).
+      // the room left beside the trigger). Calibrate the fixed/top-layer
+      // origin first so Safari pinch-zoom offsets cancel out identically.
+      Self.position(host, x: 0, y: 0)
+      let origin = host.getBoundingClientRect()
+      let ox = origin?.left ?? 0
+      let oy = origin?.top ?? 0
+      func placeHost(x: Double, y: Double) {
+        Self.position(host, x: x - ox, y: y - oy)
+      }
       let (x, y) = Self.anchor(for: placement, trigger: t)
       _ = host.dataset["placement"] = placement.rawValue
-      Self.position(host, x: x, y: y)
+      placeHost(x: x, y: y)
       guard let c = content.getBoundingClientRect() else { return }
 
       // The side: the other one when its own has no room and the other has
@@ -1127,7 +1139,7 @@ public struct TooltipView: HTMLContent {
 
       if horizontal {
         var y = chosen.side == .top ? t.top : t.bottom
-        Self.position(host, x: along, y: y)
+        placeHost(x: along, y: y)
         host.setStyleProperty("--tooltip-arrow-x", Self.px(arrow))
         // No room above or below: back inside the viewport, the edge
         // margin kept at both ends (never flush with its edge).
@@ -1138,11 +1150,11 @@ public struct TooltipView: HTMLContent {
         if placed.top + (y - (chosen.side == .top ? t.top : t.bottom)) < margin {
           y += margin - (placed.top + (y - (chosen.side == .top ? t.top : t.bottom)))
         }
-        Self.position(host, x: along, y: y)
+        placeHost(x: along, y: y)
         return
       }
       var across = chosen.side == .left ? t.left : t.right
-      Self.position(host, x: across, y: along)
+      placeHost(x: across, y: along)
       host.setStyleProperty("--tooltip-arrow-y", Self.px(arrow))
       // No room on either side: back inside, over the trigger.
       guard let placed = content.getBoundingClientRect() else { return }
@@ -1151,7 +1163,7 @@ public struct TooltipView: HTMLContent {
       } else if placed.right > viewportWidth - gutter {
         across += viewportWidth - gutter - placed.right
       }
-      Self.position(host, x: across, y: along)
+      placeHost(x: across, y: along)
     }
 
     private static func pixels(_ value: String) -> Double { parseDouble(stringRemoveSuffix(value, "px")) ?? 0 }
@@ -1660,6 +1672,15 @@ public struct TooltipView: HTMLContent {
       aimFrom = nil
     }
 
+    /// Dismisses every currently visible tooltip (e.g. when a separate
+    /// popover such as `.reactions-when-popover` or actions menu opens).
+    fileprivate static func dismissAll() {
+      let open = shown
+      for tooltip in open {
+        tooltip.dismiss()
+      }
+    }
+
     /// Closes a pinned one when `event` happened outside its trigger.
     private func dismissUnlessInside(_ event: Event) {
       guard pinned, let target = event.target else { return }
@@ -1688,7 +1709,7 @@ public struct TooltipView: HTMLContent {
       // context bar's meter) does it now, so it is placed from the trigger
       // as it will stand (user, 2026-11-15: resized after, the bubble stood
       // off its trigger).
-      trigger.dispatchEvent(CustomEvent(type: "tooltip-will-show", detail: ""))
+      trigger.dispatchEvent(CustomEvent(type: "tooltip-will-show", detail: "", bubbles: true))
       ensurePortalContainer()
       if let host, !isVisible || !host.hasAttribute("popover") {
         host.setAttribute("popover", "manual")
@@ -1963,6 +1984,12 @@ public struct TooltipView: HTMLContent {
         }
       }
       instance.instances = kept
+    }
+
+    /// Dismisses every currently visible tooltip (used by sibling floating
+    /// popovers so two tooltips never overlap on fast pointer glides).
+    public static func dismissAll() {
+      TooltipInstance.dismissAll()
     }
 
     /// Drops portaled bubbles whose triggers have been removed from the

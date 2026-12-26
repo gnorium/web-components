@@ -241,6 +241,7 @@ public struct ToggleButtonView: HTMLContent {
     }
 
     private func toggle() {
+      guard button.querySelector("button")?.hasAttribute("disabled") != true else { return }
       if let pressed = button.getAttribute(data("pressed")) {
         modelValue = stringEquals(pressed, "true")
       }

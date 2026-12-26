@@ -189,7 +189,6 @@ import EmbeddedSwiftUtilities
           selector("& > legend:not(.visually-hidden)") {
             display(.contents)
           }
-          selector("&[data-disabled='true']") { opacity(opacityMedium) }
           descendant(".field-input-wrapper") { display(.block) }
           descendant(".field-help-text") {
             display(.block)
@@ -264,7 +263,6 @@ import EmbeddedSwiftUtilities
             flexDirection(.column)
             gap(spacing8)
           }
-          selector("&[data-disabled='true']") { opacity(opacityMedium) }
           descendant(".field-input-wrapper") { display(.block) }
           descendant(".field-help-text") {
             display(.block)

@@ -408,21 +408,21 @@ public struct TextAreaView: HTMLContent {
         color(colorPlaceholder).important()
         customProperty("-webkit-text-fill-color", colorPlaceholder).important()
       }
-      selector("&:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-read-only):not(.text-area-error) .text-area-input:focus") {
+      selector("&:where(:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-read-only):not(.text-area-error)) .text-area-input:focus") {
         borderColor(borderColorBlueFocus).important()
         outline(borderWidthBase, .solid, borderColorBlueFocus).important()
         outlineOffset(px(0)).important()
       }
       // Every enabled focusable textarea—including read-only fields—shows a
       // clear keyboard focus ring.
-      selector("&:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-error) .text-area-input:focus-visible") {
+      selector("&:where(:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-error)) .text-area-input:focus-visible") {
         borderColor(borderColorBlueFocus).important()
         outline(borderWidthBase, .solid, borderColorBlueFocus).important()
         outlineOffset(px(0)).important()
       }
       // Error textareas keep their red border while adding a separated blue
       // keyboard focus ring so both states remain perceivable together.
-      selector("&.text-area-error:not(.text-area-disabled):not(:has(.text-area-input:disabled)) .text-area-input:focus-visible") {
+      selector("&.text-area-error:where(:not(.text-area-disabled):not(:has(.text-area-input:disabled))) .text-area-input:focus-visible") {
         borderColor(borderColorRed).important()
         outline(borderWidthThick, .solid, borderColorBlueFocus).important()
         outlineOffset(px(2)).important()
