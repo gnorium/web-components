@@ -114,6 +114,12 @@ public struct TimeInputPartView: HTMLContent {
         outline(borderWidthThick, .solid, borderColorBlueFocus)
         outlineOffset(calc("-1 * \(borderWidthThick.value)"))
       }
+      // Selected options sit on a solid blue background where a blue inset
+      // outline has 1:1 contrast; use `colorOnSolid` inset inside the fill.
+      descendant(".time-input-option[aria-selected='true']:focus-visible") {
+        outline(borderWidthThick, .solid, colorOnSolid)
+        outlineOffset(calc("-2 * \(borderWidthThick.value)"))
+      }
       ButtonView.phoneStepRowCSS(".time-input-option", fixed: true)
       media(maxWidth(maxWidthBreakpointPhoneNarrow)) {
         selector("\(ButtonView.phoneStep) & .time-input-column") {

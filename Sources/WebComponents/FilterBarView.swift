@@ -1,9 +1,85 @@
+import EmbeddedSwiftUtilities
+
+/// Tracks mounted and disposed lifecycle state for dynamically created client
+/// controls so passive pruning and explicit subtree disposal behave identically
+/// across all six filter control families (`DatePicker`, `Combobox`,
+/// `TimeInput`, `NumberRangeInput`, `Dropdown`, `TextInput`).
+public struct FilterControlLifecycle: Sendable, Equatable {
+  public private(set) var everConnected: Bool
+  public private(set) var disposed: Bool = false
+
+  public init(initiallyConnected: Bool) {
+    self.everConnected = initiallyConnected
+  }
+
+  /// Records that the control has been observed attached to the document.
+  public mutating func noteConnected(_ isConnected: Bool) {
+    if isConnected {
+      everConnected = true
+    }
+  }
+
+  /// Records current connection state and reports whether passive pruning
+  /// should drop this control (already disposed, or previously connected and
+  /// now detached).
+  public mutating func shouldPrune(isConnected: Bool) -> Bool {
+    if disposed { return true }
+    if isConnected {
+      everConnected = true
+      return false
+    }
+    return everConnected
+  }
+
+  /// Reports whether explicit disposal targeting a subtree should dispose this
+  /// control (`targetMatches` captures `root.id == target.id || target.contains(root)`).
+  public mutating func shouldDispose(targetMatches: Bool, isConnected: Bool) -> Bool {
+    if disposed || targetMatches {
+      return true
+    }
+    return shouldPrune(isConnected: isConnected)
+  }
+
+  /// Marks this control disposed (idempotent; returns `true` only on the first
+  /// transition so callers close popovers and cancel timers once).
+  @discardableResult
+  public mutating func markDisposed() -> Bool {
+    if disposed { return false }
+    disposed = true
+    return true
+  }
+}
+
+/// Shared, WASM-safe accessible naming helpers used by both SSR `FilterBarView`
+/// and client-hydrated `FilterBarInstance` rows so dynamic filter controls keep
+/// stable field identity across row additions and field swaps.
+public enum FilterBarAria {
+  public static let fieldPickerLabel = "Filter field"
+
+  /// Accessible group name for a filter row scoped to `fieldLabel`.
+  public static func rowLabel(for fieldLabel: String) -> String {
+    let trimmed = stringTrim(fieldLabel)
+    return stringIsEmpty(trimmed) ? "Filter" : stringJoin(["Filter by ", trimmed], separator: "")
+  }
+
+  /// Accessible name for a row's remove button scoped to `fieldLabel`.
+  public static func removeLabel(for fieldLabel: String) -> String {
+    let trimmed = stringTrim(fieldLabel)
+    return stringIsEmpty(trimmed) ? "Remove filter" : stringJoin(["Remove ", trimmed, " filter"], separator: "")
+  }
+
+  /// Accessible name for a row's value control scoped to `fieldLabel`.
+  public static func valueLabel(for fieldLabel: String) -> String {
+    let trimmed = stringTrim(fieldLabel)
+    return stringIsEmpty(trimmed) ? "Filter value" : trimmed
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
   import DesignTokens
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import HTMLBuilder
   import WebTypes
 
@@ -125,12 +201,12 @@
 
   // MARK: - Server view
 
-  /// Smart filter bar: dynamic add/remove filter rows, Apply on row 1, in a
-  /// `QueryCardView`.
+  /// Smart filter bar: dynamic add/remove filter rows, Apply pinned to row 1
+  /// col 4 on desktop and placed last in DOM order, in a `QueryCardView`.
   ///
   /// Layout (CSS grid, display:contents on rows):
-  ///   Col 1: field picker  Col 2: value  Col 3: +/–  Col 4: Apply (row 1) or placeholder
-  /// On a phone it stacks into one column, Apply last.
+  ///   Col 1: field picker  Col 2: value  Col 3: +/–  Col 4: Apply (row 1) or − span
+  /// On a phone it stacks into one column, Apply last, matching DOM order.
   public struct FilterBarView: HTMLContent {
     let action: String
     let schema: [FilterField]
@@ -229,6 +305,16 @@
           for (index, row) in rows.enumerated() {
             filterRow(field: row.field, value: row.value, index: index, isFirst: index == 0, addExhausted: addExhausted)
           }
+          ButtonView(
+            label: "Apply",
+            icon: IconView(icon: { s in FunnelIconView(size: s) }, size: ButtonView.ButtonSize.large.labelIconSize),
+            buttonColor: .blue,
+            weight: .solid,
+            size: .large,
+            type: .submit,
+            class: "filter-bar-apply",
+            labelFontWeight: fontWeightSemiBold
+          )
         }
         .class("filter-bar-grid")
         .data("schema", schemaJSON)
@@ -244,9 +330,13 @@
           }
           descendant(".filter-bar-row") { display(.contents) }
           descendant(".filter-bar-row[data-first='false'] .filter-bar-remove-btn") { gridColumn("3 / span 2") }
+          descendant(".filter-bar-apply") {
+            gridColumn("4")
+            gridRow("1")
+          }
           // On a phone the bar stacks: each part on its own line at full
           // width—field, value, the + or −—and Apply last, under every
-          // filter.
+          // filter, matching DOM order without CSS `order` reordering.
           media(maxWidth(maxWidthBreakpointMobile)) {
             selector("&") {
               gridTemplateColumns("minmax(0, 1fr)").important()
@@ -255,7 +345,8 @@
               gridColumn("auto").important()
             }
             descendant(".filter-bar-apply") {
-              order(1).important()
+              gridColumn("auto").important()
+              gridRow("auto").important()
             }
           }
         }
@@ -296,26 +387,15 @@
             weight: .subtle,
             size: .large,
             type: .button,
-            ariaLabel: "Remove filter",
+            ariaLabel: FilterBarAria.removeLabel(for: field.label),
             class: "filter-bar-remove-btn",
-            labelFontWeight: fontWeightSemiBold
-          )
-        }
-
-        // Col 4: Apply (row 0 only—other rows have − spanning into this col)
-        if isFirst {
-          ButtonView(
-            label: "Apply", icon: IconView(icon: { s in FunnelIconView(size: s) }, size: ButtonView.ButtonSize.large.labelIconSize),
-            buttonColor: .blue,
-            weight: .solid,
-            size: .large,
-            type: .submit,
-            class: "filter-bar-apply",
             labelFontWeight: fontWeightSemiBold
           )
         }
       }
       .class("filter-bar-row")
+      .role(.group)
+      .ariaLabel(FilterBarAria.rowLabel(for: field.label))
       .data("row-index", "\(index)")
       .data("first", isFirst)
     }
@@ -326,6 +406,7 @@
         id: "\(idPrefix)-field-picker-\(rowIndex)",
         name: "__field_\(rowIndex)",
         label: "",
+        hiddenLabel: FilterBarAria.fieldPickerLabel,
         options: schema.map { DropdownView.DropdownOption(value: $0.key, display: $0.label) },
         placeholder: "Field",
         selectedValue: activeField.key,
@@ -337,14 +418,15 @@
     @HTMLBuilder
     private func valueInput(field: FilterField, value: String, rowIndex: Int) -> some HTMLContent {
       switch field {
-      case .text(let name, _, let placeholder, _):
+      case .text(let name, let label, let placeholder, _):
         TextInputView(
           id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           placeholder: placeholder,
           value: value,
           fullWidth: true,
-          class: "filter-bar-value-input"
+          class: "filter-bar-value-input",
+          ariaLabel: FilterBarAria.valueLabel(for: label)
         )
 
       case .select(let name, let label, let options, _):
@@ -352,6 +434,7 @@
           id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           label: "",
+          hiddenLabel: FilterBarAria.valueLabel(for: label),
           options: options.map { DropdownView.DropdownOption(value: $0.value, display: $0.label) },
           placeholder: label,
           selectedValue: stringIsEmpty(value) ? nil : value,
@@ -360,22 +443,24 @@
         )
 
       case .combobox(let name, let label, let options, let searchURL, _):
+        let bounded = cappedComboboxOptions(options, fieldName: name)
         ComboboxView(
           id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
-          ariaLabel: label,
-          options: options.map { ComboboxView.Option(value: $0.value, display: $0.label) },
+          ariaLabel: FilterBarAria.valueLabel(for: label),
+          options: bounded.map { ComboboxView.Option(value: $0.value, display: $0.label) },
           selectedValue: value,
           placeholder: label,
           searchURL: searchURL,
           class: "filter-bar-value-input"
         )
 
-      case .date(let name, _):
+      case .date(let name, let label):
         DatePickerView(
           id: "\(idPrefix)-\(name)-\(rowIndex)",
           name: name,
           value: value,
+          ariaLabel: FilterBarAria.valueLabel(for: label),
           fullWidth: true,
           class: "filter-bar-value-input"
         )
@@ -387,6 +472,7 @@
           name: name,
           value: value,
           placeholder: label,
+          ariaLabel: FilterBarAria.valueLabel(for: label),
           fullWidth: true,
           class: "filter-bar-value-input",
           range: true
@@ -399,6 +485,7 @@
           value: value,
           placeholder: label,
           range: true,
+          ariaLabel: FilterBarAria.valueLabel(for: label),
           fullWidth: true,
           class: "filter-bar-value-input"
         )
@@ -409,10 +496,49 @@
           name: name,
           value: value,
           label: label,
+          ariaLabel: FilterBarAria.valueLabel(for: label),
           fullWidth: true,
           class: "filter-bar-value-input"
         )
       }
+    }
+
+    /// Caps a combobox's embedded options at `PaginationView.perList` (100)
+    /// distinct entries while preserving any explicitly active filter values
+    /// for `fieldName` so active rows always display their label without
+    /// embedding unbounded option lists in HTML or `data-schema`.
+    private func cappedComboboxOptions(
+      _ options: [(value: String, label: String)],
+      fieldName: String
+    ) -> [(value: String, label: String)] {
+      let limit = PaginationView.perList
+      var shown: [(value: String, label: String)] = []
+      var seen: Set<String> = []
+      shown.reserveCapacity(min(options.count, limit) + activeFilters.count)
+      for option in options {
+        guard shown.count < limit else { break }
+        if seen.insert(option.value).inserted {
+          shown.append(option)
+        }
+      }
+      var missingActive: [String] = []
+      for filter in activeFilters where filter.name == fieldName && !filter.value.isEmpty && !seen.contains(filter.value) {
+        missingActive.append(filter.value)
+      }
+      if !missingActive.isEmpty {
+        let wanted = Set(missingActive)
+        var labelsByValue: [String: String] = [:]
+        labelsByValue.reserveCapacity(wanted.count)
+        for option in options where wanted.contains(option.value) {
+          if labelsByValue[option.value] == nil {
+            labelsByValue[option.value] = option.label
+          }
+        }
+        for value in missingActive where seen.insert(value).inserted {
+          shown.append((value: value, label: labelsByValue[value] ?? value))
+        }
+      }
+      return shown
     }
 
     private func buildSchemaJSON() -> String {
@@ -431,7 +557,8 @@
             "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"select\",\"repeatable\":\"\(repeatable)\",\"options\":[\(opts)]}"
           )
         case .combobox(let name, let label, let options, let searchURL, let repeatable):
-          let opts = options.map { "{\"\(jsonEscapeString($0.value))\":\"\(jsonEscapeString($0.label))\"}" }
+          let bounded = cappedComboboxOptions(options, fieldName: name)
+          let opts = bounded.map { "{\"\(jsonEscapeString($0.value))\":\"\(jsonEscapeString($0.label))\"}" }
             .joined(separator: ",")
           parts.append(
             "{\"key\":\"\(key)\",\"name\":\"\(jsonEscapeString(name))\",\"label\":\"\(jsonEscapeString(label))\",\"type\":\"combobox\",\"repeatable\":\"\(repeatable)\",\"searchURL\":\"\(jsonEscapeString(searchURL))\",\"options\":[\(opts)]}"
@@ -464,7 +591,6 @@
 #if CLIENT
   import DesignTokens
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import HTMLBuilder
   import WebAPIs
   import WebTypes
@@ -490,6 +616,18 @@
     /// (`FragmentHostView`), each bound once.
     public static func hydrate(in root: DOM.Element) {
       if let instance { instance.bind(in: root) } else { instance = FilterBarHydration() }
+    }
+
+    /// Disposes every hydrated filter control and portaled tooltip at or inside
+    /// `subtree` immediately before removing `subtree` from the DOM.
+    public static func disposeControls(in subtree: DOM.Element) {
+      TooltipHydration.release(in: subtree)
+      DatePickerHydration.dispose(in: subtree)
+      ComboboxHydration.dispose(in: subtree)
+      TimeInputHydration.dispose(in: subtree)
+      NumberRangeInputHydration.dispose(in: subtree)
+      DropdownHydration.dispose(in: subtree)
+      TextInputHydration.dispose(in: subtree)
     }
 
     private func bind(in root: DOM.Element) {
@@ -617,6 +755,9 @@
       guard let container = row.querySelector(".filter-bar-field-picker"),
         let hiddenInput = container.querySelector(#"input[type="hidden"]"#) as? HTML.HTMLInputElement
       else { return }
+      if let entry = schema.first(where: { stringEquals($0.key, hiddenInput.value) }) {
+        syncRowAria(row: row, fieldLabel: entry.label)
+      }
       _ = hiddenInput.addEventListener(.change) { [self] _ in
         self.onFieldChange(fieldKey: hiddenInput.value, row: row)
       }
@@ -624,8 +765,16 @@
 
     private func onFieldChange(fieldKey: String, row: DOM.Element) {
       guard let entry = schema.first(where: { stringEquals($0.key, fieldKey) }) else { return }
+      syncRowAria(row: row, fieldLabel: entry.label)
       replaceValueInput(in: row, with: entry, value: "")
       updateAddButton()
+    }
+
+    private func syncRowAria(row: DOM.Element, fieldLabel: String) {
+      row.setAttribute(.role, .group)
+      row.setAttribute("aria-label", FilterBarAria.rowLabel(for: fieldLabel))
+      row.querySelector(".filter-bar-remove-btn")?
+        .setAttribute("aria-label", FilterBarAria.removeLabel(for: fieldLabel))
     }
 
     // MARK: - Value input swap
@@ -635,88 +784,110 @@
       return stringIsEmpty(raw) ? "filter" : raw
     }
 
-    private func replaceValueInput(in row: DOM.Element, with entry: SchemaEntry, value: String) {
-      let fieldName = entry.name
-      let placeholder = entry.placeholder
-      let swapID = stringJoin([idPrefix(), "-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
+    private func disposeControls(in subtree: DOM.Element) {
+      FilterBarHydration.disposeControls(in: subtree)
+    }
 
-      // Remove existing value input(s)
-      if let existing = row.querySelector(".filter-bar-value-input") {
-        TooltipHydration.release(in: existing)
-        existing.remove()
-        existing.forgetIfDetached()
-      }
-      if let existing = row.querySelector(".filter-bar-value-select") {
-        TooltipHydration.release(in: existing)
-        existing.remove()
-        existing.forgetIfDetached()
-      }
-
-      // Insert before +/– button (col 3)
-      let addOrRemoveBtn =
-        row.querySelector(".filter-bar-add-btn") ?? row.querySelector(".filter-bar-remove-btn")
-
+    private func buildValueControl(id: String, entry: SchemaEntry, value: String) -> DOM.Element {
+      let valueLabel = FilterBarAria.valueLabel(for: entry.label)
       if entry.isDate || entry.isDateRange {
-        let picker = DatePickerFactory.createElement(
-          id: swapID,
-          name: fieldName,
+        return DatePickerFactory.createElement(
+          id: id,
+          name: entry.name,
           value: value,
           placeholder: entry.isDateRange ? entry.label : "Select a date",
+          ariaLabel: valueLabel,
           fullWidth: true,
           class: "filter-bar-value-input",
           range: entry.isDateRange,
-          hydrator: datePickerHydration
+          hydrator: nil
         )
-        row.insertBefore(picker, addOrRemoveBtn)
-        TooltipHydration.hydrate(in: picker)
       } else if entry.isTimeRange {
-        let input = TimeInputFactory.createElement(
-          id: swapID,
-          name: fieldName,
+        return TimeInputFactory.createElement(
+          id: id,
+          name: entry.name,
           value: value,
           placeholder: entry.label,
           range: true,
+          ariaLabel: valueLabel,
           fullWidth: true,
           class: "filter-bar-value-input",
-          hydrator: timeInputHydration
+          hydrator: nil
         )
-        row.insertBefore(input, addOrRemoveBtn)
-        TooltipHydration.hydrate(in: input)
       } else if entry.isNumberRange {
-        let input = numberRangeInput(id: swapID, entry: entry, value: value)
-        row.insertBefore(input, addOrRemoveBtn)
-        TooltipHydration.hydrate(in: input)
+        return numberRangeInput(id: id, entry: entry, value: value)
       } else if entry.isCombobox {
-        let input = ComboboxFactory.createElement(
-          id: swapID, name: fieldName, label: entry.label, options: optionsForField(entry.key),
-          value: value, searchURL: entry.searchURL, class: "filter-bar-value-input")
-        row.insertBefore(input, addOrRemoveBtn)
-        TooltipHydration.hydrate(in: input)
+        return ComboboxFactory.createElement(
+          id: id, name: entry.name, label: valueLabel, options: optionsForField(entry.key),
+          value: value, searchURL: entry.searchURL, class: "filter-bar-value-input",
+          deferHydration: true)
       } else if entry.isText {
-        let input = TextInputFactory.createElement(
-          id: swapID,
-          name: fieldName,
-          placeholder: placeholder,
+        return TextInputFactory.createElement(
+          id: id,
+          name: entry.name,
+          placeholder: entry.placeholder,
           value: value,
           fullWidth: true,
           class: "filter-bar-value-input",
-          hydrator: textInputHydration
+          ariaLabel: valueLabel,
+          hydrator: nil
         )
-        row.insertBefore(input, addOrRemoveBtn)
       } else {
         let options = optionsForField(entry.key)
-        let dropdown = DropdownFactory.createElement(
-          id: swapID,
-          name: fieldName,
+        return DropdownFactory.createElement(
+          id: id,
+          name: entry.name,
+          hiddenLabel: valueLabel,
           options: options,
           placeholder: entry.label,
           selectedValue: stringIsEmpty(value) ? nil : value,
           class: "filter-bar-value-select",
           fullWidth: true,
-          hydrator: dropdownHydration
+          hydrator: nil
         )
-        row.insertBefore(dropdown, addOrRemoveBtn)
       }
+    }
+
+    private func hydrateValueControl(_ element: DOM.Element, for entry: SchemaEntry) {
+      if entry.isDate || entry.isDateRange {
+        datePickerHydration.hydrate(element: element)
+      } else if entry.isTimeRange {
+        timeInputHydration.hydrate(element: element)
+      } else if entry.isNumberRange {
+        hydrateNumberRangeInput(element)
+      } else if entry.isCombobox {
+        ComboboxHydration.hydrate(element: element)
+      } else if entry.isText {
+        textInputHydration.hydrate(element: element)
+      } else {
+        dropdownHydration.hydrate(element: element)
+      }
+    }
+
+    private func replaceValueInput(in row: DOM.Element, with entry: SchemaEntry, value: String) {
+      let fieldName = entry.name
+      let swapID = stringJoin([idPrefix(), "-", fieldName, "-swap-", intToString(nextUniqueID())], separator: "")
+
+      // Dispose and remove existing value input(s) before inserting the replacement.
+      for existing in row.querySelectorAll(".filter-bar-value-input") {
+        disposeControls(in: existing)
+        existing.remove()
+        existing.forgetIfDetached()
+      }
+      for existing in row.querySelectorAll(".filter-bar-value-select") {
+        disposeControls(in: existing)
+        existing.remove()
+        existing.forgetIfDetached()
+      }
+
+      // Insert before +/– button (col 3), then hydrate while connected so
+      // `everConnected` is immediately true on registration.
+      let addOrRemoveBtn =
+        row.querySelector(".filter-bar-add-btn") ?? row.querySelector(".filter-bar-remove-btn")
+      let control = buildValueControl(id: swapID, entry: entry, value: value)
+      row.insertBefore(control, addOrRemoveBtn)
+      hydrateValueControl(control, for: entry)
+      TooltipHydration.hydrate(in: control)
     }
 
     private func optionsForField(_ fieldKey: String) -> [DropdownView.DropdownOption] {
@@ -742,12 +913,21 @@
     private func addRow() {
       guard let nextField = nextField() else { return }
 
-      let row = buildNewRow(field: nextField, rowIndex: nextRowIndex())
-      grid.appendChild(row)
+      let built = buildNewRow(field: nextField, rowIndex: nextRowIndex())
+      let row = built.row
+      if let applyBtn = grid.querySelector(":scope > .filter-bar-apply") {
+        grid.insertBefore(row, applyBtn)
+      } else {
+        grid.appendChild(row)
+      }
+      dropdownHydration.hydrate(element: built.picker)
+      hydrateValueControl(built.valueControl, for: nextField)
       TooltipHydration.hydrate(in: row)
       wireFieldPicker(in: row)
       wireRemoveButton(in: row)
       updateAddButton()
+      (row.querySelector(".filter-bar-field-picker .dropdown-trigger")
+        ?? row.querySelector(".filter-bar-field-picker button"))?.focus()
     }
 
     private func wireRemoveButton(in row: DOM.Element) {
@@ -756,87 +936,67 @@
     }
 
     private func removeRow(_ row: DOM.Element) {
-      TooltipHydration.release(in: row)
+      let rows = grid.querySelectorAll(".filter-bar-row")
+      let rowIndex = rows.firstIndex(where: { $0.id == row.id })
+      let hadFocus = document.activeElement.map { $0.closest(".filter-bar-row")?.id == row.id } ?? false
+      var fallbackFocus: DOM.Element?
+      if let index = rowIndex {
+        if index + 1 < rows.count {
+          fallbackFocus = rows[index + 1].querySelector(".filter-bar-remove-btn")
+        }
+        if fallbackFocus == nil && index > 0 {
+          fallbackFocus =
+            rows[index - 1].querySelector(".filter-bar-remove-btn")
+            ?? rows[index - 1].querySelector(".filter-bar-add-btn")
+        }
+      }
+      disposeControls(in: row)
       row.remove()
       row.forgetIfDetached()
       updateAddButton()
+      if hadFocus {
+        if let target = fallbackFocus, !target.hasAttribute("disabled") {
+          target.focus()
+        } else if let remainingRemove = grid.querySelector(".filter-bar-remove-btn"),
+          !remainingRemove.hasAttribute("disabled")
+        {
+          remainingRemove.focus()
+        } else {
+          grid.querySelector(":scope > .filter-bar-apply")?.focus()
+        }
+      }
     }
 
-    private func buildNewRow(field: SchemaEntry, rowIndex: Int) -> DOM.Element {
+    private func buildNewRow(
+      field: SchemaEntry, rowIndex: Int
+    ) -> (row: DOM.Element, picker: DOM.Element, valueControl: DOM.Element) {
       let prefix = idPrefix()
       let indexStr = intToString(rowIndex)
       let row = document.createElement("div")
       _ = row.classList.add("filter-bar-row")
+      row.setAttribute(.role, .group)
+      row.setAttribute("aria-label", FilterBarAria.rowLabel(for: field.label))
       row.setAttribute(data("row-index"), indexStr)
       row.setAttribute(data("first"), false)
 
-      // Col 1: field picker via DropdownFactory
+      // Col 1: field picker via DropdownFactory (hydrated after row insertion)
       let picker = DropdownFactory.createElement(
         id: stringJoin([prefix, "-field-picker-", indexStr], separator: ""),
         name: stringJoin(["__field_", indexStr], separator: ""),
+        hiddenLabel: FilterBarAria.fieldPickerLabel,
         options: schema.map { DropdownView.DropdownOption(value: $0.key, display: $0.label) },
         placeholder: "Field",
         selectedValue: field.key,
         class: "filter-bar-field-picker",
         fullWidth: true,
-        hydrator: dropdownHydration
+        hydrator: nil
       )
       row.appendChild(picker)
 
       let fieldID = stringJoin([prefix, "-", field.name, "-", indexStr], separator: "")
-      // Col 2: value input
-      if field.isDate || field.isDateRange {
-        let picker = DatePickerFactory.createElement(
-          id: fieldID,
-          name: field.name,
-          placeholder: field.isDateRange ? field.label : "Select a date",
-          fullWidth: true,
-          class: "filter-bar-value-input",
-          range: field.isDateRange,
-          hydrator: datePickerHydration
-        )
-        row.appendChild(picker)
-      } else if field.isTimeRange {
-        let input = TimeInputFactory.createElement(
-          id: fieldID,
-          name: field.name,
-          placeholder: field.label,
-          range: true,
-          fullWidth: true,
-          class: "filter-bar-value-input",
-          hydrator: timeInputHydration
-        )
-        row.appendChild(input)
-      } else if field.isNumberRange {
-        row.appendChild(numberRangeInput(id: fieldID, entry: field, value: ""))
-      } else if field.isCombobox {
-        let input = ComboboxFactory.createElement(
-          id: fieldID, name: field.name, label: field.label,
-          options: optionsForField(field.key), value: "", searchURL: field.searchURL, class: "filter-bar-value-input")
-        row.appendChild(input)
-      } else if field.isText {
-        let input = TextInputFactory.createElement(
-          id: fieldID,
-          name: field.name,
-          placeholder: field.placeholder,
-          fullWidth: true,
-          class: "filter-bar-value-input",
-          hydrator: textInputHydration
-        )
-        row.appendChild(input)
-      } else {
-        let options = optionsForField(field.key)
-        let valueDropdown = DropdownFactory.createElement(
-          id: fieldID,
-          name: field.name,
-          options: options,
-          placeholder: field.label,
-          class: "filter-bar-value-select",
-          fullWidth: true,
-          hydrator: dropdownHydration
-        )
-        row.appendChild(valueDropdown)
-      }
+      // Col 2: value input (hydrated after row insertion)
+      let valueControl = buildValueControl(id: fieldID, entry: field, value: "")
+      row.appendChild(valueControl)
 
       // Col 3–4: remove button spanning both cols
       let btn = ButtonViewFactory.createElement(
@@ -846,24 +1006,30 @@
         weight: .subtle,
         size: .large,
         type: .button,
-        ariaLabel: "Remove filter",
+        ariaLabel: FilterBarAria.removeLabel(for: field.label),
         class: "filter-bar-remove-btn"
       )
       row.appendChild(btn)
 
-      return row
+      return (row: row, picker: picker, valueControl: valueControl)
     }
 
-    /// A number range's two inputs, each bound as a text input is (a
-    /// number input's wheel scrolls the page, not its value).
+    /// A number range's detached element; hydrated after DOM insertion via
+    /// `hydrateNumberRangeInput(_:)`.
     private func numberRangeInput(id: String, entry: SchemaEntry, value: String) -> DOM.Element {
-      let element = NumberRangeInputFactory.createElement(
-        id: id, name: entry.name, value: value, label: entry.label, fullWidth: true,
-        class: "filter-bar-value-input", hydrator: numberRangeInputHydration)
+      NumberRangeInputFactory.createElement(
+        id: id, name: entry.name, value: value, label: entry.label,
+        ariaLabel: FilterBarAria.valueLabel(for: entry.label), fullWidth: true,
+        class: "filter-bar-value-input", hydrator: nil)
+    }
+
+    /// Hydrates a mounted number range and its two inner text inputs (a number
+    /// input's wheel scrolls the page, not its value).
+    private func hydrateNumberRangeInput(_ element: DOM.Element) {
+      numberRangeInputHydration.hydrate(element: element)
       for input in element.querySelectorAll(".text-input-view") {
         textInputHydration.hydrate(element: input)
       }
-      return element
     }
 
     // MARK: - Helpers

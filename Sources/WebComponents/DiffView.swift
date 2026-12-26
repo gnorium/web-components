@@ -80,14 +80,30 @@ public struct DiffView: HTMLContent {
   /// draws none.
   let label: String
   let `class`: String
+  /// Optional vertical CSS writing mode (`"vertical-rl"` or `"vertical-lr"`)
+  /// applied strictly to `.diff-box > .diff-lines` so labels stay horizontal.
+  let writingMode: String?
 
   /// The one label every diff is given, a line's and a box's alike.
   public static let defaultLabel = "Diff:"
 
-  public init(_ mode: Mode, label: String = DiffView.defaultLabel, class: String = "") {
+  public init(
+    _ mode: Mode,
+    label: String = DiffView.defaultLabel,
+    class: String = "",
+    writingMode: String? = nil
+  ) {
     self.mode = mode
     self.label = label
     self.`class` = `class`
+    self.writingMode = writingMode
+  }
+
+  private var normalizedVerticalWritingMode: String? {
+    guard let writingMode else { return nil }
+    if stringEquals(writingMode, "vertical-rl") { return "vertical-rl" }
+    if stringEquals(writingMode, "vertical-lr") { return "vertical-lr" }
+    return nil
   }
 
   /// A page that builds one in the browser links its sheet here, while the
@@ -182,20 +198,23 @@ public struct DiffView: HTMLContent {
       // green in the new. The continuous text of 2026-11-09 misread "where is arrow".
       isLine = true
       modeName = "text"
-      let pair = DiffEngine.refine(old: old, new: new)
+      let hasOld = !stringIsEmpty(old)
+      let hasNew = !stringIsEmpty(new)
+      let pair: (old: [DiffSegment], new: [DiffSegment]) =
+        (hasOld && hasNew) ? DiffEngine.refine(old: old, new: new) : ([], [])
       body = span {
-        if !stringIsEmpty(old) {
-          span { segmentNodes(stringIsEmpty(new) ? [.changed(old)] : pair.old) }
+        if hasOld {
+          span { segmentNodes(hasNew ? pair.old : [.changed(old)]) }
             .class("diff-old")
             .dir("auto")
         }
-        if !stringIsEmpty(old) && !stringIsEmpty(new) {
+        if hasOld && hasNew {
           span { "→" }
             .class("diff-arrow")
             .ariaHidden(true)
         }
-        if !stringIsEmpty(new) {
-          span { segmentNodes(stringIsEmpty(old) ? [.changed(new)] : pair.new) }
+        if hasNew {
+          span { segmentNodes(hasOld ? pair.new : [.changed(new)]) }
             .class("diff-new")
             .dir("auto")
         }
@@ -205,20 +224,23 @@ public struct DiffView: HTMLContent {
     case .outline(let old, let new):
       isLine = true
       modeName = "outline"
-      let pair = DiffEngine.outline(old: old, new: new)
+      let hasOld = !stringIsEmpty(old)
+      let hasNew = !stringIsEmpty(new)
+      let pair: (old: [DiffSegment], new: [DiffSegment]) =
+        (hasOld && hasNew) ? DiffEngine.outline(old: old, new: new) : ([], [])
       body = span {
-        if !stringIsEmpty(old) {
-          span { segmentNodes(stringIsEmpty(new) ? [.changed(old)] : pair.old) }
+        if hasOld {
+          span { segmentNodes(hasNew ? pair.old : [.changed(old)]) }
             .class("diff-old")
             .dir("auto")
         }
-        if !stringIsEmpty(old) && !stringIsEmpty(new) {
+        if hasOld && hasNew {
           span { "→" }
             .class("diff-arrow")
             .ariaHidden(true)
         }
-        if !stringIsEmpty(new) {
-          span { segmentNodes(stringIsEmpty(old) ? [.changed(new)] : pair.new) }
+        if hasNew {
+          span { segmentNodes(hasOld ? pair.new : [.changed(new)]) }
             .class("diff-new")
             .dir("auto")
         }
@@ -300,13 +322,10 @@ public struct DiffView: HTMLContent {
               }
             }
             let starts = line.content.tokens.reduce(into: [0]) { $0.append($0.last! + $1.text.unicodeScalars.count) }
-            let regionChanged: Bool = {
-              if case .region? = line.note { return true }
-              return false
-            }()
+            let regionChanged = line.hasNote(.region)
             // One parted from its pair by the kind of break before it shows
             // the break; a look-alike says which characters on hover.
-            if case .breakKind? = line.note {
+            if line.hasNote(.breakKind) {
               span { line.content.opensBlock ? "¶ " : "↵ " }
                 .class("diff-break")
                 .title(line.content.opensBlock ? "Paragraph break" : "Line break")
@@ -340,14 +359,20 @@ public struct DiffView: HTMLContent {
                     }
                   }
                 case .figure:
-                  span {
+                  let figureTitle = (own.contains(true) || regionChanged) ? Self.title(of: line, token.text) : ""
+                  let figureSpan = span {
                     if regionChanged {
-                      "[Figure: \(token.text)—region changed]"
+                      token.text.isEmpty ? "[Figure—region changed]" : "[Figure: \(token.text)—region changed]"
                     } else {
                       token.text.isEmpty ? "[Figure]" : "[Figure: \(token.text)]"
                     }
                   }
                   .class(own.contains(true) || regionChanged ? "diff-figure diff-changed" : "diff-figure")
+                  if !figureTitle.isEmpty {
+                    figureSpan.title(figureTitle)
+                  } else {
+                    figureSpan
+                  }
                 }
               }
             }
@@ -361,6 +386,7 @@ public struct DiffView: HTMLContent {
     #endif
     }
 
+    let verticalWritingMode = normalizedVerticalWritingMode
     let rootClass = stringIsEmpty(`class`) ? "diff-view" : stringJoin(["diff-view", `class`], separator: " ")
     return div {
       if !stringIsEmpty(label) {
@@ -370,8 +396,14 @@ public struct DiffView: HTMLContent {
       if isLine {
         body
       } else {
-        div { body }
-          .class("diff-box")
+        if let verticalWritingMode {
+          div { body }
+            .class("diff-box")
+            .data("writing-mode", verticalWritingMode)
+        } else {
+          div { body }
+            .class("diff-box")
+        }
       }
     }
     .class(rootClass)
@@ -437,6 +469,35 @@ public struct DiffView: HTMLContent {
         display(.flex)
         flexDirection(.column)
         minWidth(0)
+      }
+      selector("& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines") {
+        CSS.Property("writing-mode", "vertical-rl")
+      }
+      selector("& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines") {
+        CSS.Property("writing-mode", "vertical-lr")
+      }
+      selector(
+        "& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines",
+        "& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines"
+      ) {
+        CSS.Property("block-size", "max-content")
+        CSS.Property("min-block-size", "100%")
+        CSS.Property("max-inline-size", size256.value)
+        boxSizing(.borderBox)
+      }
+      selector(
+        "& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines > .diff-row",
+        "& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines > .diff-row"
+      ) {
+        minHeight(0)
+        CSS.Property("min-block-size", lineHeightSmall22.value)
+      }
+      selector(
+        "& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines > .diff-row > .diff-sign",
+        "& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines > .diff-row > .diff-sign"
+      ) {
+        width(.auto)
+        CSS.Property("inline-size", "1ch")
       }
       descendant(".diff-row") {
         display(.flex)
@@ -737,7 +798,35 @@ extension DiffView {
   /// unchanged runs while leaving `.diff-changed` spans uncolored so solid
   /// red/green highlights always carry crisp `colorOnSolid` foregrounds.
   static func syntaxSegmentNodes(_ segments: [DiffSegment], language: CodeSyntax.Language) -> [DOM.Node] {
+    var totalBytes = 0
+    var hasUnchanged = false
+    for segment in segments {
+      switch segment {
+      case .unchanged(let text):
+        hasUnchanged = true
+        totalBytes += text.utf8.count
+      case .changed(let text):
+        totalBytes += text.utf8.count
+      }
+    }
+    // Skip syntax tokenization and UTF-16 copies when no unchanged segment
+    // exists (including coarse-fallback oversized lines) or when the line
+    // exceeds `DiffEngine.maxRefinementLineBytes` (`F08`).
+    if !hasUnchanged || totalBytes > DiffEngine.maxRefinementLineBytes {
+      var direct: [DOM.Node] = []
+      direct.reserveCapacity(segments.count)
+      for segment in segments {
+        switch segment {
+        case .unchanged(let text):
+          direct.append(DOM.Text(text))
+        case .changed(let text):
+          direct.append(Self.changed(text))
+        }
+      }
+      return direct
+    }
     var byteBuffer: [UInt8] = []
+    byteBuffer.reserveCapacity(totalBytes)
     for segment in segments {
       switch segment {
       case .unchanged(let text), .changed(let text):
@@ -818,16 +907,25 @@ extension DiffView {
       return out
     }
 
-    /// What a changed run says on hover: which characters a look-alike is,
-    /// that only the spacing changed.
+    /// What a changed run says on hover: all active invisible/structural notes
+    /// (look-alike code points, spacing, figure region, and break kind, `F26`).
     static func title(of line: DiffEngine.Line<DiffEngine.RenderedLine>, _ text: String) -> String {
-      switch line.note {
-      case .lookalike?:
-        return "Look-alike characters: "
-          + text.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: " ")
-      case .spacing?: return "Spacing changed"
-      default: return ""
+      var parts: [String] = []
+      if line.hasNote(.lookalike) {
+        parts.append(
+          "Look-alike characters: "
+            + text.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: " "))
       }
+      if line.hasNote(.spacing) {
+        parts.append("Spacing changed")
+      }
+      if line.hasNote(.region) {
+        parts.append("Figure region changed")
+      }
+      if line.hasNote(.breakKind) {
+        parts.append(line.content.opensBlock ? "Paragraph break" : "Line break")
+      }
+      return parts.joined(separator: "; ")
     }
   }
 #endif
@@ -857,6 +955,17 @@ extension DiffView {
   /// draws it, changes no count. A rewrite of every line (a re-derived
   /// page) would otherwise be refined in full just to be counted.
   public static func lineCount(old: String, new: String) -> (added: Int, removed: Int) {
+    func countLines(_ text: String) -> Int {
+      if text.utf8.isEmpty { return 0 }
+      var count = 1
+      for b in text.utf8 where b == 0x0A { count += 1 }
+      return count
+    }
+    if old.utf8.isEmpty { return (added: countLines(new), removed: 0) }
+    if new.utf8.isEmpty { return (added: 0, removed: countLines(old)) }
+    if old.utf8.count == new.utf8.count && old.utf8.elementsEqual(new.utf8) {
+      return (added: 0, removed: 0)
+    }
     // No text is no lines, as the diff splits it (`DiffEngine.lines`).
     func lines(_ text: String) -> [[UInt8]] {
       if text.utf8.isEmpty { return [] }

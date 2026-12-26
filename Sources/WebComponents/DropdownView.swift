@@ -71,6 +71,40 @@ struct DropdownRemoteSearchState {
   }
 }
 
+/// Pure WASM-safe helper for updating space-separated `aria-describedby` token
+/// lists on required `DropdownView` triggers without clobbering unrelated IDs.
+public enum DropdownValidationARIA {
+  public static func updatingDescribedBy(
+    _ existing: String?,
+    token: String,
+    include: Bool
+  ) -> String? {
+    let normalizedToken = stringTrim(token)
+    var tokens: [String] = []
+    var hasToken = false
+    if case .some(let raw) = existing {
+      for part in stringSplit(raw, separator: " ") {
+        let trimmed = stringTrim(part)
+        guard !stringIsEmpty(trimmed) else { continue }
+        if !stringIsEmpty(normalizedToken) && stringEquals(trimmed, normalizedToken) {
+          if include && !hasToken {
+            tokens.append(normalizedToken)
+            hasToken = true
+          }
+          continue
+        }
+        if !tokens.contains(where: { stringEquals($0, trimmed) }) {
+          tokens.append(trimmed)
+        }
+      }
+    }
+    if include && !hasToken && !stringIsEmpty(normalizedToken) {
+      tokens.append(normalizedToken)
+    }
+    return tokens.isEmpty ? nil : stringJoin(tokens, separator: " ")
+  }
+}
+
 // DropdownView is available in both SERVER and CLIENT so DropdownFactory can render +
 // hydrate it dynamically (no hand-built replicas). Build() must stay embedded-safe:
 // use stringIsEmpty()/stringEquals() instead of String.isEmpty / String.==.
@@ -158,6 +192,10 @@ public struct DropdownView: HTMLContent {
   let id: String
   let name: String
   let labelText: String
+  /// Visually hidden label rendered when `labelText` is empty so the trigger
+  /// and listbox retain a stable accessible name (for example, filter bar
+  /// pickers and value selectors).
+  let hiddenLabel: String?
   let options: [DropdownOption]
   let placeholder: String
   let selectedValue: String?
@@ -223,6 +261,7 @@ public struct DropdownView: HTMLContent {
     id: String,
     name: String,
     label: String,
+    hiddenLabel: String? = nil,
     optional: Bool = false,
     optionalFlag: String = "(optional)",
     labelMarks: [DOM.Node] = [],
@@ -254,6 +293,7 @@ public struct DropdownView: HTMLContent {
     self.id = id
     self.name = name
     self.labelText = label
+    self.hiddenLabel = hiddenLabel
     self.options = options
     self.placeholder = placeholder
     self.selectedValue = selectedValue
@@ -309,10 +349,25 @@ public struct DropdownView: HTMLContent {
   }
 
   public func build() -> DOM.Node {
-    let requiredMessage = "\(stringIsEmpty(labelText) ? "A value" : labelText) is required."
+    let hasVisibleLabel = !stringIsEmpty(labelText)
+    let resolvedHiddenLabel: String?
+    if !hasVisibleLabel, let hidden = hiddenLabel, !stringIsEmpty(hidden) {
+      resolvedHiddenLabel = hidden
+    } else {
+      resolvedHiddenLabel = nil
+    }
+    let hasHiddenLabel: Bool
+    if let _ = resolvedHiddenLabel {
+      hasHiddenLabel = true
+    } else {
+      hasHiddenLabel = false
+    }
+    let hasLabelElement = hasVisibleLabel || hasHiddenLabel
+    let requiredSubject = hasVisibleLabel ? labelText : (resolvedHiddenLabel ?? "A value")
+    let requiredMessage = "\(requiredSubject) is required."
     div {
       // Label
-      if !stringIsEmpty(labelText) {
+      if hasVisibleLabel {
         label {
           span { labelText }
             .class("dropdown-label-text")
@@ -334,6 +389,10 @@ public struct DropdownView: HTMLContent {
         .id("\(id)-label")
         .for("\(id)-trigger")
         .class("dropdown-label")
+      } else if let hiddenText = resolvedHiddenLabel {
+        span { hiddenText }
+          .id("\(id)-label")
+          .class("visually-hidden")
       }
 
       // Dropdown container
@@ -436,7 +495,7 @@ public struct DropdownView: HTMLContent {
           .ariaExpanded(false)
         if !disabled { triggerButton = triggerButton.ariaControls("\(id)-options") }
         div {
-          if !stringIsEmpty(labelText) {
+          if hasLabelElement {
             triggerButton.ariaLabelledby(stringJoin([id, "-label ", id, "-value"], separator: ""))
           } else {
             triggerButton
@@ -451,6 +510,7 @@ public struct DropdownView: HTMLContent {
         // The same message every field draws (FieldValidationMessageView).
         if required {
           div { FieldValidationMessageView(status: .error, message: requiredMessage) }
+            .id(stringJoin([id, "-required-message"], separator: ""))
             .class("dropdown-required-message")
             .role(.alert)
         }
@@ -542,7 +602,7 @@ public struct DropdownView: HTMLContent {
           .id("\(id)-options")
           .class("dropdown-options-list")
           .role(.listbox)
-          .ariaLabelledby(stringIsEmpty(labelText) ? "\(id)-trigger" : "\(id)-label")
+          .ariaLabelledby(hasLabelElement ? "\(id)-label" : "\(id)-trigger")
           .data("dropdown-options-list", true)
           if multiple {
             list.ariaMultiselectable(true)
@@ -685,6 +745,17 @@ public struct DropdownView: HTMLContent {
         display(.flex)
         alignItems(.center)
         gap(spacing8)
+      }
+      descendant(".visually-hidden") {
+        position(.absolute)
+        width(px(1))
+        height(px(1))
+        margin(px(-1))
+        padding(0)
+        overflow(.hidden)
+        clip(rect(0, 0, 0, 0))
+        whiteSpace(.nowrap)
+        borderWidth(0)
       }
       descendant(".dropdown-label-text") {
         fontFamily(typographyFontSans)
@@ -1048,7 +1119,7 @@ public struct DropdownView: HTMLContent {
     init(container: DOM.Element, dropdownID: String) {
       self.dropdownID = dropdownID
       self.container = container
-      self.everConnected = container.isConnected
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: container.isConnected)
       trigger = container.querySelector("[data-dropdown-trigger=\"true\"]")
       menu = container.querySelector("[data-dropdown-menu=\"true\"]")
       status = menu?.querySelector(":scope > .options-status-view")
@@ -1117,7 +1188,7 @@ public struct DropdownView: HTMLContent {
           guard !multiple, !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) else { return }
           self.option(value) { [self] found in
             // Still its value once found: a choice made meanwhile stands.
-            guard self.isChosen(value) else { return }
+            guard !self.lifecycle.disposed, self.isChosen(value) else { return }
             self.show([found])
             self.markChosen()
           }
@@ -1142,7 +1213,7 @@ public struct DropdownView: HTMLContent {
       guard !stringIsEmpty(value) else { return }
       if !stringIsEmpty(listURL), stringIsEmpty(searchURL) {
         SharedLists.take(listURL) { [self] answer in
-          guard let answer else { return }
+          guard !self.lifecycle.disposed, let answer else { return }
           if !stringIsEmpty(self.listURL) {
             self.listURL = ""
             self.adopt(list: answer)
@@ -1157,7 +1228,7 @@ public struct DropdownView: HTMLContent {
       let answer = document.createElement(.div)
       answer.loadFragment(url) { [self] ok in
         defer { answer.forgetIfDetached() }
-        guard ok else { return }
+        guard !self.lifecycle.disposed, ok else { return }
         // Listed meanwhile (its list, or a search, came in): that one.
         if let option = self.listed(value) {
           then(option)
@@ -1295,93 +1366,151 @@ public struct DropdownView: HTMLContent {
       }
     }
 
-    /// Enforces `required` for this dropdown on its form's submit.
-    ///
-    private var requiredForm: DOM.Element?
-    private var requiredSubmitHandle: Int32 = -1
-    private var everConnected: Bool = false
+    private var lifecycle: FilterControlLifecycle
 
-    fileprivate func detachRequiredValidation() {
-      if let form = requiredForm, requiredSubmitHandle >= 0 {
-        form.removeEventListener(.submit, requiredSubmitHandle)
-      }
-      requiredForm = nil
-      requiredSubmitHandle = -1
+    fileprivate var requiredMessageID: String {
+      stringJoin([dropdownID, "-required-message"], separator: "")
+    }
+
+    fileprivate func triggerButton() -> DOM.Element? {
+      trigger?.querySelector("button") ?? trigger
     }
 
     fileprivate func shouldPrune() -> Bool {
-      if isConnected {
-        everConnected = true
-        return false
-      }
-      if everConnected {
-        detachRequiredValidation()
-        return true
-      }
-      return false
+      lifecycle.shouldPrune(isConnected: isConnected)
     }
 
-    /// Server-side guards stay—they are the real protection. This only makes
-    /// the failure visible where the reader can fix it.
-    private func bindRequiredValidation() {
-      guard let input = hiddenInput as? HTML.HTMLInputElement,
-        input.hasAttribute("required"),
-        let _ = container,
-        // Its form, as the platform's `form` property says: the one its
-        // `form` attribute names, else the one it stands in.
-        let form = FieldValidationHydration.owner(of: input)
-      else { return }
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      if rootID == target.id { return true }
+      guard let container else { return false }
+      return container.id == target.id || target.contains(container)
+    }
 
-      detachRequiredValidation()
-      requiredForm = form
-      requiredSubmitHandle = form.addEventListener(.submit) { [self] (event: Event) in
-        guard self.isConnected else {
-          self.detachRequiredValidation()
-          return
-        }
-        // What the menu shows chosen is what posts: a hidden value that
-        // lost its choice is put back from the option marked chosen.
-        if let field = self.hiddenInput as? HTML.HTMLInputElement, stringIsEmpty(field.value), !self.multiple {
-          for option in self.ownOptions + self.resultOptions
-          where stringEquals(option.getAttribute(data("selected")) ?? "", "true") {
-            field.value = option.getAttribute(data("value")) ?? ""
-            break
-          }
-        }
-        // Only a submit the reader made is checked. The page dispatches one
-        // itself only to have the form's lists and statements written out
-        // (a draft carried to an amendment, the outline's work form), and
-        // marking an empty dropdown red there flashed on the way out.
-        guard event.isTrusted else { return }
-        guard let field = self.hiddenInput as? HTML.HTMLInputElement,
-          let container = self.container
-        else { return }
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      if searchTimer != 0 {
+        clearTimeout(searchTimer)
+        searchTimer = 0
+      }
+      _ = remoteSearch.begin(query: "")
+      isOpen = false
+      Self.opened.removeAll { $0.number == number }
+      menu?.setAttribute(data("open"), false)
+      trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
+      searchInput?.setAttribute(.ariaExpanded, "false")
+      _ = container?.classList.remove("is-open")
+      highlightIndex = -1
+      syncActiveDescendant()
+      container?.removeAttribute("data-dropdown-hydrated")
+    }
+
+    /// Synchronizes visual error styling (`data-invalid`) and assistive-tech
+    /// error semantics (`aria-invalid` + `aria-describedby`) on the trigger.
+    fileprivate func setInvalid(_ invalid: Bool) {
+      if let container {
         let mark = container.closest(".dropdown-view") ?? container
-        // A dropdown the reader cannot see cannot be filled in: the
-        // translation chain's language sits required inside a hidden group
-        // on every non-translation, and blocked every submit with no
-        // visible reason. Hidden means not asked.
-        let hidden = mark.getBoundingClientRect().map { $0.height <= 0 } ?? true
-        if hidden {
-          mark.removeAttribute("data-invalid")
-          return
-        }
-        if stringIsEmpty(field.value) {
-          event.preventDefault()
-          event.stopPropagation()
+        if invalid {
           mark.setAttribute("data-invalid", "true")
-          mark.scrollIntoView()
-          (self.trigger?.querySelector("button") ?? self.trigger)?.focus()
         } else {
           mark.removeAttribute("data-invalid")
         }
       }
+      if let button = triggerButton() {
+        if invalid {
+          button.setAttribute("aria-invalid", "true")
+        } else {
+          button.removeAttribute("aria-invalid")
+        }
+        let updated = DropdownValidationARIA.updatingDescribedBy(
+          button.getAttribute("aria-describedby"),
+          token: requiredMessageID,
+          include: invalid
+        )
+        if case .some(let value) = updated {
+          button.setAttribute("aria-describedby", value)
+        } else {
+          button.removeAttribute("aria-describedby")
+        }
+      }
+    }
+
+    /// Restores a lost single-select hidden value from the option currently
+    /// marked chosen before synthetic or user-initiated submission reads it.
+    fileprivate func restoreSelectedHiddenValueIfNeeded(for form: DOM.Element) {
+      guard isConnected,
+        let field = hiddenInput as? HTML.HTMLInputElement,
+        field.hasAttribute("required"),
+        FieldValidationHydration.owner(of: field)?.id == form.id
+      else { return }
+      if stringIsEmpty(field.value), !multiple {
+        for option in ownOptions + resultOptions
+        where stringEquals(option.getAttribute(data("selected")) ?? "", "true") {
+          field.value = option.getAttribute(data("value")) ?? ""
+          break
+        }
+      }
+    }
+
+    /// Validates this required dropdown for `form`, updating its invalid state
+    /// and ARIA attributes. Returns `true` when valid or not applicable, and
+    /// `false` when visible, required, and empty.
+    ///
+    /// Server-side guards stay—they are the real protection. This only makes
+    /// the failure visible and announced where the reader can fix it.
+    fileprivate func validateRequiredForForm(_ form: DOM.Element) -> Bool {
+      guard isConnected,
+        let field = hiddenInput as? HTML.HTMLInputElement,
+        field.hasAttribute("required"),
+        FieldValidationHydration.owner(of: field)?.id == form.id,
+        let container
+      else { return true }
+      if field.hasAttribute("disabled") {
+        setInvalid(false)
+        return true
+      }
+      // What the menu shows chosen is what posts: a hidden value that
+      // lost its choice is put back from the option marked chosen.
+      if stringIsEmpty(field.value), !multiple {
+        for option in ownOptions + resultOptions
+        where stringEquals(option.getAttribute(data("selected")) ?? "", "true") {
+          field.value = option.getAttribute(data("value")) ?? ""
+          break
+        }
+      }
+      let mark = container.closest(".dropdown-view") ?? container
+      // A dropdown the reader cannot see cannot be filled in: the
+      // translation chain's language sits required inside a hidden group
+      // on every non-translation, and blocked every submit with no
+      // visible reason. Hidden means not asked.
+      let hidden = mark.getBoundingClientRect().map { $0.height <= 0 } ?? true
+      if hidden {
+        setInvalid(false)
+        return true
+      }
+      if stringIsEmpty(field.value) {
+        setInvalid(true)
+        return false
+      }
+      setInvalid(false)
+      return true
+    }
+
+    fileprivate func focusInvalidTrigger() {
+      if let container {
+        let mark = container.closest(".dropdown-view") ?? container
+        mark.scrollIntoView()
+      }
+      triggerButton()?.focus()
     }
 
     private func bindEvents() {
       guard let trigger, searchInput != nil else { return }
 
-      bindRequiredValidation()
+      DropdownHydration.ensureRequiredSubmitValidation()
 
       // Toggle dropdown on trigger click. A link in the value it shows (a
       // citation's claim, leading to its field) is a link: a click on its
@@ -1539,7 +1668,12 @@ public struct DropdownView: HTMLContent {
       }
     }
 
+    private func activeOptionsList() -> DOM.Element? {
+      showingResults ? (resultsList ?? optionsList) : optionsList
+    }
+
     private func openDropdown() {
+      lifecycle.noteConnected(isConnected)
       takeList()
       applyExclusions()
       isOpen = true
@@ -1552,8 +1686,16 @@ public struct DropdownView: HTMLContent {
       highlightIndex = -1
       syncActiveDescendant()
       // Typing goes to the menu's search at once, not to the field that had
-      // the focus before the trigger was clicked. The page stays where it is.
+      // the focus before the trigger was clicked; reveal the open menu and
+      // search input onscreen while keeping below-field placement.
       searchInput?.focus(DOM.FocusOptions(preventScroll: true))
+      if let menu {
+        ScrollPort.revealManagedSurface(
+          surface: menu,
+          scrollable: activeOptionsList(),
+          focusTarget: searchInput
+        )
+      }
     }
 
     /// What a dropdown's root hears as its open menu closes
@@ -1574,6 +1716,8 @@ public struct DropdownView: HTMLContent {
       isOpen = false
       Self.opened.removeAll { $0.number == number }
       menu?.setAttribute(data("open"), false)
+      ScrollPort.resetManagedSurface(scrollable: optionsList)
+      ScrollPort.resetManagedSurface(scrollable: resultsList)
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
       searchInput?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
@@ -1658,14 +1802,16 @@ public struct DropdownView: HTMLContent {
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
-        guard self.isConnected, self.isOpen, asked == self.remoteSearch.sequence else { return }
+        guard !self.lifecycle.disposed, self.isConnected, self.isOpen, asked == self.remoteSearch.sequence else {
+          return
+        }
         let currentQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
         guard stringEquals(currentQuery, query) else { return }
         // The answer is a dropdown: loaded aside, its options taken.
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
-          guard self.isConnected, asked == self.remoteSearch.sequence else { return }
+          guard !self.lifecycle.disposed, self.isConnected, asked == self.remoteSearch.sequence else { return }
           let liveQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
           if ok {
             guard self.isOpen, self.remoteSearch.accept(query: query, sequence: asked, liveQuery: liveQuery) else {
@@ -1838,6 +1984,7 @@ public struct DropdownView: HTMLContent {
       listFailed = false
       showStatus()
       SharedLists.take(listURL) { [self] answer in
+        guard !self.lifecycle.disposed else { return }
         self.listAsked = false
         if let answer {
           self.listURL = ""
@@ -1919,9 +2066,7 @@ public struct DropdownView: HTMLContent {
       }
       if !removed { values.append(value) }
       (hiddenInput as? HTML.HTMLInputElement)?.value = stringJoin(values, separator: ",")
-      if let container {
-        (container.closest(".dropdown-view") ?? container).removeAttribute("data-invalid")
-      }
+      setInvalid(false)
       var chosen: [DOM.Element] = []
       for value in values {
         for opt in ownOptions + resultOptions where stringEquals(opt.getAttribute(data("value")) ?? "", value) {
@@ -1990,9 +2135,7 @@ public struct DropdownView: HTMLContent {
       // Update hidden input
       (hiddenInput as? HTML.HTMLInputElement)?.value = value
       // A choice clears the error the submit guard put there.
-      if let container {
-        (container.closest(".dropdown-view") ?? container).removeAttribute("data-invalid")
-      }
+      setInvalid(false)
 
       show([option])
       markChosen()
@@ -2064,19 +2207,19 @@ public struct DropdownView: HTMLContent {
         syncActiveDescendant()
         return
       }
-      highlightIndex = candidate
-      allOptions[highlightIndex].setAttribute(data("highlighted"), true)
+      highlightOption(at: candidate)
+    }
+
+    private func highlightOption(at index: Int) {
+      highlightIndex = index
+      let option = allOptions[index]
+      option.setAttribute(data("highlighted"), true)
       syncActiveDescendant()
-      if let list = allOptions[highlightIndex].parentElement {
-        let optionTop = allOptions[highlightIndex].offsetTop - list.offsetTop
-        let optionBottom = optionTop + allOptions[highlightIndex].offsetHeight
-        let listScrollTop = list.scrollTop
-        let listBottom = listScrollTop + Double(list.clientHeight)
-        if optionTop < listScrollTop {
-          list.scrollTop = optionTop
-        } else if optionBottom > listBottom {
-          list.scrollTop = optionBottom - Double(list.clientHeight)
-        }
+      let list = option.parentElement ?? activeOptionsList()
+      if let menu {
+        ScrollPort.revealManagedSurface(surface: menu, scrollable: list, focusTarget: option)
+      } else if let list {
+        ScrollPort.reveal(option, in: list)
       }
     }
 
@@ -2195,18 +2338,117 @@ public struct DropdownView: HTMLContent {
     public static func hydrateIfPresent() {
       guard document.querySelector(".dropdown-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { $0.shouldPrune() }
+        Self.prune()
         instance.hydrateAllDropdowns()
       } else {
         instance = DropdownHydration()
       }
     }
 
+    private static nonisolated(unsafe) var submitValidationBound = false
+
+    /// Registers one coordinated document-level `.submit` listener that
+    /// validates every required dropdown owned by the submitted form in DOM
+    /// order, marking all visible empty required dropdowns invalid and
+    /// focusing only the first invalid trigger once.
+    fileprivate static func ensureRequiredSubmitValidation() {
+      guard !submitValidationBound else { return }
+      submitValidationBound = true
+      _ = document.addEventListener(
+        .submit,
+        { event in
+          guard let form = event.target, stringEquals(form.tagName, "FORM") else { return }
+          Self.prune()
+          let live = (instance?.instances ?? []) + fragments
+          guard !live.isEmpty else { return }
+
+          let orderedViews: [DOM.Element]
+          if let formID = form.getAttribute("id"),
+            !stringIsEmpty(formID),
+            document.querySelector("input[type=\"hidden\"][form]") != nil
+          {
+            orderedViews = document.querySelectorAll(".dropdown-view")
+          } else {
+            orderedViews = form.querySelectorAll(".dropdown-view")
+          }
+
+          var orderedInstances: [DropdownInstance] = []
+          for view in orderedViews {
+            if let dropdown = live.first(where: { $0.rootID == view.id }) {
+              orderedInstances.append(dropdown)
+            }
+          }
+
+          for dropdown in orderedInstances {
+            dropdown.restoreSelectedHiddenValueIfNeeded(for: form)
+          }
+
+          // Only a submit the reader made is checked. The page dispatches one
+          // itself only to have the form's lists and statements written out
+          // (a draft carried to an amendment, the outline's work form), and
+          // marking an empty dropdown red there flashed on the way out.
+          guard event.isTrusted, !event.defaultPrevented else { return }
+
+          var firstInvalid: DropdownInstance?
+          for dropdown in orderedInstances {
+            if !dropdown.validateRequiredForForm(form), firstInvalid == nil {
+              firstInvalid = dropdown
+            }
+          }
+
+          if let first = firstInvalid {
+            event.preventDefault()
+            event.stopPropagation()
+            first.focusInvalidTrigger()
+          }
+        },
+        capture: true)
+    }
+
+    private static func pruneList(_ list: [DropdownInstance]) -> [DropdownInstance] {
+      var kept: [DropdownInstance] = []
+      kept.reserveCapacity(list.count)
+      for dropdown in list {
+        if dropdown.shouldPrune() {
+          dropdown.dispose()
+        } else {
+          kept.append(dropdown)
+        }
+      }
+      return kept
+    }
+
+    private static func disposeMatching(in list: [DropdownInstance], root: DOM.Element) -> [DropdownInstance] {
+      var kept: [DropdownInstance] = []
+      kept.reserveCapacity(list.count)
+      for dropdown in list {
+        if dropdown.shouldDispose(in: root) {
+          dropdown.dispose()
+        } else {
+          kept.append(dropdown)
+        }
+      }
+      return kept
+    }
+
     private static func prune() {
-      instance?.instances.removeAll { $0.shouldPrune() }
-      fragments.removeAll { $0.shouldPrune() }
-      searching.removeAll { $0.shouldPrune() }
-      DropdownInstance.opened.removeAll { $0.shouldPrune() }
+      if let hydration = instance {
+        hydration.instances = pruneList(hydration.instances)
+      }
+      fragments = pruneList(fragments)
+      searching = pruneList(searching)
+      DropdownInstance.opened = pruneList(DropdownInstance.opened)
+    }
+
+    /// Disposes any dropdown instances at or inside `root` (and prunes already
+    /// disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      if let hydration = instance {
+        hydration.instances = disposeMatching(in: hydration.instances, root: root)
+      }
+      fragments = disposeMatching(in: fragments, root: root)
+      searching = disposeMatching(in: searching, root: root)
+      DropdownInstance.opened = disposeMatching(in: DropdownInstance.opened, root: root)
     }
 
     /// The dropdowns a fragment brought in after the page was hydrated, and
@@ -2244,16 +2486,20 @@ public struct DropdownView: HTMLContent {
     }
 
     public func hydrate(element: DOM.Element) {
-      if element.hasAttribute("data-dropdown-hydrated") { return }
+      let container =
+        element.hasAttribute("data-dropdown-container")
+        ? element
+        : (element.querySelector("[data-dropdown-container=\"true\"]") ?? element)
+      if container.hasAttribute("data-dropdown-hydrated") { return }
       Self.prune()
 
-      guard let trigger = element.querySelector("[data-dropdown-trigger=\"true\"]"),
+      guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
         let dropdownID = trigger.getAttribute("data-dropdown-id")
       else { return }
 
-      let instance = DropdownInstance(container: element, dropdownID: dropdownID)
+      let instance = DropdownInstance(container: container, dropdownID: dropdownID)
       instances.append(instance)
-      element.setAttribute(data("dropdown-hydrated"), true)
+      container.setAttribute(data("dropdown-hydrated"), true)
     }
 
     public func hydrateDropdown(dropdownID: String) {
@@ -2285,6 +2531,7 @@ public struct DropdownView: HTMLContent {
       id: String,
       name: String,
       label: String = "",
+      hiddenLabel: String? = nil,
       optional: Bool = false,
       options: [DropdownView.DropdownOption],
       placeholder: String = "Select an option",
@@ -2303,6 +2550,7 @@ public struct DropdownView: HTMLContent {
         id: id,
         name: name,
         label: label,
+        hiddenLabel: hiddenLabel,
         optional: optional,
         options: options,
         placeholder: placeholder,

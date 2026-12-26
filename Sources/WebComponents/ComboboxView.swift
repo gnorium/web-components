@@ -6,6 +6,12 @@ import EmbeddedSwiftUtilities
 import HTMLBuilder
 import WebTypes
 
+#if SERVER
+  import Foundation
+#elseif CLIENT
+  import WebAPIs
+#endif
+
 /// A Combobox is a text input with a list of suggestions below it (the
 /// WAI-ARIA combobox pattern, list autocomplete): one field in which the
 /// reader types, the suggestions narrowing as they type. Choosing one takes
@@ -423,9 +429,71 @@ public struct ComboboxView: HTMLContent {
     }
   }
 
+  /// Unicode-normalized, case-folded search key for human-language combobox
+  /// matching (`F36`). Server builds fold via NFC + Unicode lowercasing + NFC;
+  /// embedded WASM builds delegate to the browser's `string_caseFold` bridge
+  /// (`WebAPIs.stringCaseFold`) so `_swift_stdlib_getNormData` is never referenced.
+  public static func searchKey(_ text: String) -> String {
+    #if SERVER
+      return text
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .precomposedStringWithCanonicalMapping
+        .lowercased()
+        .precomposedStringWithCanonicalMapping
+    #elseif CLIENT
+      let trimmed = stringTrim(text)
+      if stringIsEmpty(trimmed) { return "" }
+      return WebAPIs.stringCaseFold(trimmed)
+    #else
+      return stringLowercased(stringTrim(text))
+    #endif
+  }
+
+  /// Whether a suggestion with `display`, optional `altDisplay`, and optional
+  /// `context` matches `query` under Unicode NFC case-folded substring matching.
+  /// An empty or whitespace-only query matches every suggestion.
+  public static func matches(
+    query: String,
+    display: String,
+    altDisplay: String? = nil,
+    context: String? = nil
+  ) -> Bool {
+    let foldedNeedle = searchKey(query)
+    if stringIsEmpty(foldedNeedle) { return true }
+    if stringContains(searchKey(display), foldedNeedle) { return true }
+    if let altDisplay {
+      let foldedAlt = searchKey(altDisplay)
+      if !stringIsEmpty(foldedAlt) && stringContains(foldedAlt, foldedNeedle) {
+        return true
+      }
+    }
+    if let context {
+      let foldedContext = searchKey(context)
+      if !stringIsEmpty(foldedContext) && stringContains(foldedContext, foldedNeedle) {
+        return true
+      }
+    }
+    return false
+  }
+
+  /// Resolves a typed string against local `options`: when the trimmed typed
+  /// text equals an option's display text under Unicode NFC case-folding, returns
+  /// that option's underlying `value` (keeping original display text and
+  /// underlying identifiers separate); otherwise returns the trimmed typed text.
+  public static func resolveValue(typed text: String, options: [Option]) -> String {
+    let trimmed = stringTrim(text)
+    let foldedTyped = searchKey(trimmed)
+    for option in options {
+      if stringEquals(searchKey(option.display), foldedTyped) {
+        return option.value
+      }
+    }
+    return trimmed
+  }
+
   /// One suggestion of the list, `id` its element's id.
   public static func option(_ option: Option, id: String, chosen: Bool) -> DOM.Node {
-    li {
+    var item = li {
       span {
         if !option.contextSegments.isEmpty {
           BreadcrumbLabelView(contexts: option.contextSegments, text: option.display)
@@ -466,14 +534,36 @@ public struct ComboboxView: HTMLContent {
     .data("combobox-option", true)
     .data("value", option.value)
     .data("display", option.display)
-    .data("kind", option.kind)
-    .data("context", option.context ?? "")
-    .data("context-segments", stringJoin(option.contextSegments, separator: "\u{1F}"))
-    .data("meta-segments", stringJoin(option.metaSegments, separator: "\u{1F}"))
-    .data("alt-display", option.altDisplay ?? "")
-    .data("depth", option.depth.map { intToString($0) } ?? "")
-    .data("chosen", chosen)
-    .data("hidden", false)
+    .data("display-fold", searchKey(option.display))
+
+    item = item
+      .data("kind", option.kind)
+      .data("context", option.context ?? "")
+      .data("context-segments", stringJoin(option.contextSegments, separator: "\u{1F}"))
+      .data("meta-segments", stringJoin(option.metaSegments, separator: "\u{1F}"))
+      .data("alt-display", option.altDisplay ?? "")
+      .data("depth", option.depth.map { intToString($0) } ?? "")
+      .data("chosen", chosen)
+      .data("hidden", false)
+
+    if let context = option.context {
+      let foldedContext = searchKey(context)
+      if !stringIsEmpty(foldedContext) {
+        item = item.data("context-fold", foldedContext)
+      }
+    } else if !option.contextSegments.isEmpty {
+      let foldedSegments = searchKey(stringJoin(option.contextSegments, separator: " "))
+      if !stringIsEmpty(foldedSegments) {
+        item = item.data("context-fold", foldedSegments)
+      }
+    }
+    if let alt = option.altDisplay {
+      let foldedAlt = searchKey(alt)
+      if !stringIsEmpty(foldedAlt) {
+        item = item.data("alt-display-fold", foldedAlt)
+      }
+    }
+    return item
   }
 }
 
@@ -512,12 +602,10 @@ public struct ComboboxView: HTMLContent {
 #endif
 
 #if CLIENT
-  import WebAPIs
-
   /// One combobox on the page: its field, its list, what it posts.
   private final class ComboboxInstance: @unchecked Sendable {
     fileprivate let root: DOM.Element
-    fileprivate var everConnected: Bool
+    private var lifecycle: FilterControlLifecycle
     private let field: DOM.Element
     private let hidden: DOM.Element
     private let menu: DOM.Element
@@ -558,7 +646,7 @@ public struct ComboboxView: HTMLContent {
         let listbox = root.querySelector("[data-combobox-listbox='true']")
       else { return nil }
       self.root = root
-      self.everConnected = root.isConnected
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: root.isConnected)
       self.field = field
       self.hidden = hidden
       self.menu = menu
@@ -611,6 +699,38 @@ public struct ComboboxView: HTMLContent {
         return option.getAttribute(data("display")) ?? value
       }
       return value
+    }
+
+    fileprivate var isConnected: Bool { root.isConnected }
+
+    fileprivate func shouldPrune() -> Bool {
+      lifecycle.shouldPrune(isConnected: isConnected)
+    }
+
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      root.id == target.id || target.contains(root)
+    }
+
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      cancelSearch()
+      close()
+      Self.opened.removeAll { $0.number == number }
+      for option in results {
+        option.remove()
+        option.forgetIfDetached()
+      }
+      if let oldNote = resultNote {
+        oldNote.remove()
+        oldNote.forgetIfDetached()
+      }
+      results = []
+      resultNote = nil
+      root.removeAttribute(data("hydrated"))
     }
 
     /// Comboboxes whose menu is open now; at most one in practice.
@@ -731,14 +851,35 @@ public struct ComboboxView: HTMLContent {
       }
     }
 
-    /// A typed text is the suggestion it names, letter case aside; any
-    /// other is itself, trimmed.
+    /// Reads a pre-folded `data-*-fold` attribute when present and non-empty,
+    /// lazily folding the raw attribute via `ComboboxView.searchKey` for
+    /// dynamically fetched or client-injected options lacking pre-folded keys.
+    private static func foldedAttribute(
+      _ foldedKey: String,
+      fallback rawKey: String,
+      on option: DOM.Element
+    ) -> String {
+      if let folded = option.getAttribute(data(foldedKey)), !stringIsEmpty(folded) {
+        return folded
+      }
+      if let raw = option.getAttribute(data(rawKey)) {
+        let trimmed = stringTrim(raw)
+        if !stringIsEmpty(trimmed) {
+          return ComboboxView.searchKey(trimmed)
+        }
+      }
+      return ""
+    }
+
+    /// A typed text is the suggestion it names, letter case and canonical
+    /// normalization aside (Unicode NFC case-folding); any other is itself,
+    /// trimmed.
     private static func valueOf(_ text: String, among options: [DOM.Element]) -> String {
       let typed = stringTrim(text)
-      let lowered = stringLowercased(typed)
+      let foldedTyped = ComboboxView.searchKey(typed)
       for option in options {
-        let display = option.getAttribute(data("display")) ?? ""
-        if stringEquals(stringLowercased(display), lowered) {
+        let optionFold = foldedAttribute("display-fold", fallback: "display", on: option)
+        if stringEquals(optionFold, foldedTyped) {
           return option.getAttribute(data("value")) ?? typed
         }
       }
@@ -746,13 +887,26 @@ public struct ComboboxView: HTMLContent {
     }
 
     private func filter(_ query: String) {
-      let needle = stringTrim(query)
+      let foldedNeedle = ComboboxView.searchKey(query)
+      let matchAll = stringIsEmpty(foldedNeedle)
       for option in shown {
-        let matches =
-          stringIsEmpty(needle)
-          || stringContainsCaseInsensitive(option.getAttribute(data("display")) ?? "", needle)
-          || stringContainsCaseInsensitive(option.getAttribute(data("alt-display")) ?? "", needle)
-          || stringContainsCaseInsensitive(option.getAttribute(data("context")) ?? "", needle)
+        let matches: Bool
+        if matchAll {
+          matches = true
+        } else {
+          let displayFold = Self.foldedAttribute("display-fold", fallback: "display", on: option)
+          if stringContains(displayFold, foldedNeedle) {
+            matches = true
+          } else {
+            let altFold = Self.foldedAttribute("alt-display-fold", fallback: "alt-display", on: option)
+            if !stringIsEmpty(altFold) && stringContains(altFold, foldedNeedle) {
+              matches = true
+            } else {
+              let contextFold = Self.foldedAttribute("context-fold", fallback: "context", on: option)
+              matches = !stringIsEmpty(contextFold) && stringContains(contextFold, foldedNeedle)
+            }
+          }
+        }
         option.setAttribute(data("hidden"), !matches)
       }
     }
@@ -851,6 +1005,7 @@ public struct ComboboxView: HTMLContent {
     /// them to show.
     private func reveal() {
       guard visibleCount() > 0 || resultNote != nil || searchBusy || searchFailed else { return }
+      lifecycle.noteConnected(isConnected)
       pressed = ""
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
@@ -986,12 +1141,16 @@ public struct ComboboxView: HTMLContent {
         [searchURL, stringContains(searchURL, "?") ? "&q=" : "?q=", encodeURIComponent(query)], separator: "")
       searchTimer = setTimeout(250) { [self] in
         self.searchTimer = 0
-        guard self.root.isConnected, asked == self.searchState.sequence, self.isOpen else { return }
+        guard !self.lifecycle.disposed, self.root.isConnected, asked == self.searchState.sequence, self.isOpen else {
+          return
+        }
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
-          // Overtaken by a later query or dismissed while in flight.
-          guard self.root.isConnected, asked == self.searchState.sequence, self.isOpen else { return }
+          // Overtaken by a later query, disposed, or dismissed while in flight.
+          guard !self.lifecycle.disposed, self.root.isConnected, asked == self.searchState.sequence, self.isOpen else {
+            return
+          }
           self.searchBusy = false
           let current = stringTrim(self.text)
           if ok, self.searchState.receive(query: query, sequence: asked, currentQuery: current) {
@@ -1099,17 +1258,19 @@ public struct ComboboxView: HTMLContent {
   }
 
   /// A combobox built on the client—a filter bar's row added or switched to
-  /// a combobox field—bound as it is made.
+  /// a combobox field—bound as it is made unless `deferHydration` is true.
   public enum ComboboxFactory {
     public static func createElement(
       id: String, name: String, label: String, options: [ComboboxView.Option], value: String, searchURL: String,
-      class: String = ""
+      class: String = "", deferHydration: Bool = false
     ) -> DOM.Element {
       let element = renderDetachedElement(ComboboxView(
         id: id, name: name, ariaLabel: label, options: options, selectedValue: value, placeholder: label,
         searchURL: stringIsEmpty(searchURL) ? nil : searchURL, class: `class`
       ).render())
-      ComboboxHydration.hydrate(element: element)
+      if !deferHydration {
+        ComboboxHydration.hydrate(element: element)
+      }
       return element
     }
   }
@@ -1126,15 +1287,13 @@ public struct ComboboxView: HTMLContent {
     }
 
     private static func prune() {
-      for instance in instances where instance.root.isConnected {
-        instance.everConnected = true
-      }
       var keptInstances: [ComboboxInstance] = []
       var keptBound: [Int32] = []
       keptInstances.reserveCapacity(instances.count)
       keptBound.reserveCapacity(bound.count)
       for instance in instances {
-        if instance.everConnected && !instance.root.isConnected {
+        if instance.shouldPrune() {
+          instance.dispose()
           continue
         }
         keptInstances.append(instance)
@@ -1142,7 +1301,45 @@ public struct ComboboxView: HTMLContent {
       }
       instances = keptInstances
       bound = keptBound
-      ComboboxInstance.opened.removeAll { $0.everConnected && !$0.root.isConnected }
+      var keptOpened: [ComboboxInstance] = []
+      keptOpened.reserveCapacity(ComboboxInstance.opened.count)
+      for opened in ComboboxInstance.opened {
+        if opened.shouldPrune() {
+          opened.dispose()
+        } else {
+          keptOpened.append(opened)
+        }
+      }
+      ComboboxInstance.opened = keptOpened
+    }
+
+    /// Disposes any combobox instances at or inside `root` (and prunes already
+    /// disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      var keptInstances: [ComboboxInstance] = []
+      var keptBound: [Int32] = []
+      keptInstances.reserveCapacity(instances.count)
+      keptBound.reserveCapacity(bound.count)
+      for instance in instances {
+        if instance.shouldDispose(in: root) {
+          instance.dispose()
+          continue
+        }
+        keptInstances.append(instance)
+        keptBound.append(instance.root.id)
+      }
+      instances = keptInstances
+      bound = keptBound
+      var keptOpened: [ComboboxInstance] = []
+      keptOpened.reserveCapacity(ComboboxInstance.opened.count)
+      for opened in ComboboxInstance.opened {
+        if opened.shouldDispose(in: root) {
+          opened.dispose()
+        } else {
+          keptOpened.append(opened)
+        }
+      }
+      ComboboxInstance.opened = keptOpened
     }
 
     /// Every combobox inside `root` not bound yet (disabled and template rows skipped).

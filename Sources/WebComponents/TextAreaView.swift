@@ -57,6 +57,9 @@ public struct TextAreaView: HTMLContent {
   /// Its accessible name where no label is drawn: a field that stands
   /// in a heading.
   let ariaLabel: String?
+  /// IDs of elements describing this textarea (descriptions, help text, or
+  /// server-rendered validation messages).
+  let ariaDescribedby: String?
   let `class`: String
   /// Whether the label carries the lighter "(optional)" aside after its
   /// text, as LabelView draws it: not part of the label text.
@@ -105,7 +108,8 @@ public struct TextAreaView: HTMLContent {
     fullWidth: Bool = true,
     form: String? = nil,
     ariaLabel: String? = nil,
-    class: String = ""
+    class: String = "",
+    ariaDescribedby: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -130,6 +134,7 @@ public struct TextAreaView: HTMLContent {
     self.fullWidth = fullWidth
     self.form = form
     self.ariaLabel = ariaLabel
+    self.ariaDescribedby = ariaDescribedby
     self.`class` = `class`
     self.optional = optional
     self.optionalFlag = optionalFlag
@@ -159,6 +164,12 @@ public struct TextAreaView: HTMLContent {
     // Named for assistive technology where no label is drawn.
     if let ariaLabel {
       textAreaInput = textAreaInput.ariaLabel(ariaLabel)
+    }
+    if status.isError {
+      textAreaInput = textAreaInput.ariaInvalid(true)
+    }
+    if let mergedDescribedBy = FieldValidationARIA.mergedDescribedBy([ariaDescribedby]) {
+      textAreaInput = textAreaInput.ariaDescribedby(mergedDescribedBy)
     }
 
     var hasStartIcon = false
@@ -397,10 +408,24 @@ public struct TextAreaView: HTMLContent {
         color(colorPlaceholder).important()
         customProperty("-webkit-text-fill-color", colorPlaceholder).important()
       }
-      selector("&:not(.text-area-disabled):not(.text-area-read-only) .text-area-input:focus") {
+      selector("&:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-read-only):not(.text-area-error) .text-area-input:focus") {
         borderColor(borderColorBlueFocus).important()
         outline(borderWidthBase, .solid, borderColorBlueFocus).important()
         outlineOffset(px(0)).important()
+      }
+      // Every enabled focusable textarea—including read-only fields—shows a
+      // clear keyboard focus ring.
+      selector("&:not(.text-area-disabled):not(:has(.text-area-input:disabled)):not(.text-area-error) .text-area-input:focus-visible") {
+        borderColor(borderColorBlueFocus).important()
+        outline(borderWidthBase, .solid, borderColorBlueFocus).important()
+        outlineOffset(px(0)).important()
+      }
+      // Error textareas keep their red border while adding a separated blue
+      // keyboard focus ring so both states remain perceivable together.
+      selector("&.text-area-error:not(.text-area-disabled):not(:has(.text-area-input:disabled)) .text-area-input:focus-visible") {
+        borderColor(borderColorRed).important()
+        outline(borderWidthThick, .solid, borderColorBlueFocus).important()
+        outlineOffset(px(2)).important()
       }
       // No hover state: a field's border says where the field is, and focus
       // says where the keyboard is. A third state between them only makes the

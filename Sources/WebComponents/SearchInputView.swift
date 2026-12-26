@@ -463,6 +463,11 @@ public struct SearchInputView: HTMLContent {
           self.handleSubmit()
         }
       }
+
+      _ = searchInputElement.addEventListener("search-reset") { [self] (event: Event) in
+        let detail = jsonStringLiteral(event.detail) ?? event.detail
+        self.resetInput(blur: stringEquals(detail, "blur"))
+      }
     }
 
     private func handleInput() {
@@ -517,6 +522,19 @@ public struct SearchInputView: HTMLContent {
       input.focus()
       handleInput()
       input.dispatchEvent(CustomEvent(type: "input", detail: ""))
+    }
+
+    private func resetInput(blur: Bool) {
+      guard let input = inputElement else { return }
+      (input as? HTML.HTMLInputElement)?.value = ""
+      if let clear = clearButton {
+        (clear as? HTML.HTMLButtonElement)?.disabled = true
+      }
+      if blur {
+        input.blur()
+      }
+      let event = CustomEvent(type: "update:modelValue", detail: "")
+      searchInputElement.dispatchEvent(event)
     }
 
     private func handleSubmit() {

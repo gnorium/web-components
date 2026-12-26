@@ -113,6 +113,60 @@ struct TypeaheadSearchState {
   mutating func clearSelection() {
     selectedIndex = -1
   }
+
+  mutating func reset() {
+    currentQuery = ""
+    inputGeneration += 1
+    selectedIndex = -1
+    resultsQuery = nil
+    resultsGeneration = -1
+  }
+}
+
+/// Explicit search status states rendered in `.typeahead-search-status`
+/// outside the `[role="listbox"]` results menu (never as pseudo-options).
+enum TypeaheadSearchStatus: Sendable, Equatable {
+  case idle
+  case pending
+  case results(Int)
+  case empty
+  case error
+
+  static func == (lhs: TypeaheadSearchStatus, rhs: TypeaheadSearchStatus) -> Bool {
+    switch (lhs, rhs) {
+    case (.idle, .idle), (.pending, .pending), (.empty, .empty), (.error, .error):
+      return true
+    case (.results(let a), .results(let b)):
+      return a == b
+    default:
+      return false
+    }
+  }
+
+  var dataStatus: String {
+    switch self {
+    case .idle: return "idle"
+    case .pending: return "pending"
+    case .results: return "results"
+    case .empty: return "empty"
+    case .error: return "error"
+    }
+  }
+
+  var message: String {
+    switch self {
+    case .idle:
+      return ""
+    case .pending:
+      return "Searching…"
+    case .results(let count):
+      return count == 1 ? "1 result" : stringJoin([intToString(count), " results"], separator: "")
+    case .empty:
+      return "No matching results."
+    case .error:
+      return "Search failed."
+    }
+  }
 }
 
 #if SERVER
@@ -261,6 +315,14 @@ struct TypeaheadSearchState {
           .ariaLabel("Search results")
           .data("open", false)
           .hidden(!showMenu)
+
+          div {}
+            .id("\(id)-status")
+            .class("typeahead-search-status")
+            .role(.status)
+            .ariaLive(.polite)
+            .setAttribute("aria-atomic", "true")
+            .data("status", TypeaheadSearchStatus.idle.dataStatus)
         }
         .id(id)
         .action(formAction)
@@ -322,6 +384,37 @@ struct TypeaheadSearchState {
         descendant(".typeahead-search-menu[hidden]") {
           display(.none)
         }
+        descendant(".typeahead-search-status") {
+          display(.flex)
+          alignItems(.center)
+          justifyContent(.flexStart)
+          flexWrap(.wrap)
+          gap(spacing12)
+          padding(spacing8)
+          fontFamily(typographyFontSans)
+          fontSize(fontSizeMedium16)
+          lineHeight(lineHeightSmall22)
+          color(colorSubtle)
+        }
+        descendant(".typeahead-search-status[data-status='error']") {
+          color(colorRed)
+        }
+        // Keep the live status region mounted in the accessibility tree while
+        // occupying zero visual space in idle and loaded-results states.
+        selector(
+          "& .typeahead-search-status[data-status='idle']",
+          "& .typeahead-search-status[data-status='results']"
+        ) {
+          position(.absolute)
+          width(px(1))
+          height(px(1))
+          margin(px(-1))
+          padding(0)
+          overflow(.hidden)
+          clip(rect(px(0), px(0), px(0), px(0)))
+          whiteSpace(.nowrap)
+          borderWidth(0)
+        }
         descendant(".typeahead-search-pending") {
           padding(spacing12)
           color(colorSubtle)
@@ -364,6 +457,7 @@ struct TypeaheadSearchState {
     private var inputElement: DOM.Element?
     private var inputViewElement: DOM.Element?
     private var menuElement: DOM.Element?
+    private var statusElement: DOM.Element?
     private var menuItems: [DOM.Element] = []
     private var debounceTimer: Int32?
     private var state: TypeaheadSearchState
@@ -375,6 +469,7 @@ struct TypeaheadSearchState {
       self.inputElement = typeaheadSearch.querySelector(".search-input")
       self.inputViewElement = typeaheadSearch.querySelector(".search-input-view")
       self.menuElement = typeaheadSearch.querySelector(".typeahead-search-menu")
+      self.statusElement = typeaheadSearch.querySelector(".typeahead-search-status")
       if let attr = typeaheadSearch.getAttribute(data("highlight-query")) {
         self.highlightQuery = stringEquals(attr, "true")
       }
@@ -418,6 +513,19 @@ struct TypeaheadSearchState {
       menuItems = []
       updateMenuItemStates()
       hideMenu()
+    }
+
+    private func clearStatus() {
+      if statusElement == nil {
+        statusElement = typeaheadSearchElement.querySelector(".typeahead-search-status")
+      }
+      guard let status = statusElement else { return }
+      let children = status.querySelectorAll(":scope > *")
+      status.innerHTML = ""
+      for child in children {
+        child.forgetIfDetached()
+      }
+      status.setAttribute(data("status"), TypeaheadSearchStatus.idle.dataStatus)
     }
 
     private func bindEvents() {
@@ -469,6 +577,37 @@ struct TypeaheadSearchState {
       // Listen for menu updates from manual DOM manipulation (e.g. via SearchMenuView)
       _ = typeaheadSearchElement.addEventListener("typeahead-menu-updated") { [self] (event: Event) in
         self.handleMenuUpdate(event: event)
+      }
+
+      // Unified reset from parent overlays (e.g. SearchMenuView close)
+      _ = typeaheadSearchElement.addEventListener("search-reset") { [self] (event: Event) in
+        self.handleReset(event: event)
+      }
+    }
+
+    private func handleReset(event: Event) {
+      if let timer = debounceTimer {
+        clearTimeout(timer)
+        debounceTimer = nil
+      }
+      state.reset()
+      typeaheadSearchElement.setAttribute(data("input-generation"), intToString(state.inputGeneration))
+      clearRenderedResults()
+      clearStatus()
+
+      let detail = jsonStringLiteral(event.detail) ?? event.detail
+      let shouldBlur = stringEquals(detail, "blur")
+      if let view = inputViewElement, event.target?.id != view.id {
+        if stringEquals(view.getAttribute(data("standalone")) ?? "true", "true") {
+          view.dispatchEvent(CustomEvent(type: "search-reset", detail: detail))
+        } else {
+          (inputElement as? HTML.HTMLInputElement)?.value = ""
+          (view.querySelector(".search-input-clear-button") as? HTML.HTMLButtonElement)?.disabled = true
+          if shouldBlur { inputElement?.blur() }
+        }
+      } else if inputViewElement == nil {
+        (inputElement as? HTML.HTMLInputElement)?.value = ""
+        if shouldBlur { inputElement?.blur() }
       }
     }
 
@@ -563,6 +702,7 @@ struct TypeaheadSearchState {
       let scheduledGeneration = state.inputGeneration
       typeaheadSearchElement.setAttribute(data("input-generation"), intToString(scheduledGeneration))
       clearRenderedResults()
+      clearStatus()
       typeaheadSearchElement.dispatchEvent(CustomEvent(type: "typeahead-input-changed", detail: newValue))
 
       // Clear immediately when input is emptied (backspace or Clear button)

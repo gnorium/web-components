@@ -1,3 +1,108 @@
+import EmbeddedSwiftUtilities
+
+/// Action to take after `observeIntersection` for a code block element.
+/// Pure and WASM-safe (compiled for both `#if SERVER` and `#if CLIENT`).
+public enum CodeBlockObserverAction: Sendable {
+  case observe
+  case highlightImmediately
+}
+
+/// A fenced code block as rendered Markdown shows it, wherever Markdown is
+/// read—a session's output, a prompt (user, 2026-10-07): a header with
+/// the fence's language and a copy button over the code, highlighted.
+/// `MarkdownView` writes every fence as one; `CodeBlockHydration` binds
+/// its button and highlights it, and frames a fence the client rendered.
+public struct CodeBlockView: Sendable {
+  let language: String
+  /// The code, escaped already: the Markdown renderer's.
+  let codeHTML: String
+
+  public init(language: String, codeHTML: String) {
+    self.language = language
+    self.codeHTML = codeHTML
+  }
+
+  /// Returns `false` for structured non-fence `<pre>` elements (Mermaid, Raw
+  /// chat-template transcripts, locution Markdown source, tool-call/tools JSON,
+  /// prompt source blocks, or any `<pre>` carrying skip/raw/code-syntax data
+  /// markers) so `CodeBlockHydration.hydrate(in:)` never wraps them in
+  /// `.code-block-view`.
+  public static func shouldFramePre(
+    className: String,
+    hasCodeSyntaxAttr: Bool = false,
+    hasRawSourceAttr: Bool = false,
+    hasRawLiveAttr: Bool = false,
+    hasCallSourceAttr: Bool = false,
+    hasSkipAttr: Bool = false
+  ) -> Bool {
+    if hasCodeSyntaxAttr || hasRawSourceAttr || hasRawLiveAttr || hasCallSourceAttr || hasSkipAttr {
+      return false
+    }
+    if stringContains(className, "mermaid")
+      || stringContains(className, "code-view")
+      || stringContains(className, "chat-template-raw-view")
+      || stringContains(className, "computorium-session-output-raw")
+      || stringContains(className, "computorium-session-output-thinking-source")
+      || stringContains(className, "locution-body-raw")
+      || stringContains(className, "computorium-session-tool-call-json")
+      || stringContains(className, "computorium-session-tools-json")
+      || stringContains(className, "computorium-session-compaction-stub-json")
+      || stringContains(className, "computorium-session-compaction-prompt")
+      || stringContains(className, "computorium-session-prompt-body")
+      || stringContains(className, "computorium-session-template-text")
+      || stringContains(className, "computorium-session-input-statement")
+      || stringContains(className, "prompt-text-source")
+      || stringContains(className, "prompt-preview-file-content")
+      || stringContains(className, "tool-field-block")
+    {
+      return false
+    }
+    return true
+  }
+
+  /// Copy button + polite status outcome for a clipboard write completion.
+  /// Pure and WASM-safe (compiled for both `#if SERVER` and `#if CLIENT`).
+  public struct CopyOutcome: Sendable {
+    public let isCopied: Bool
+    public let buttonAriaLabel: String
+    public let statusMessage: String
+    public let shouldSelectCode: Bool
+
+    public init(isCopied: Bool, buttonAriaLabel: String, statusMessage: String, shouldSelectCode: Bool) {
+      self.isCopied = isCopied
+      self.buttonAriaLabel = buttonAriaLabel
+      self.statusMessage = statusMessage
+      self.shouldSelectCode = shouldSelectCode
+    }
+  }
+
+  /// Resolves the UI state and polite status announcement from a clipboard
+  /// write completion outcome (`true` on verified copy, `false` on failure).
+  public static func copyOutcome(succeeded: Bool) -> CopyOutcome {
+    if succeeded {
+      return CopyOutcome(
+        isCopied: true,
+        buttonAriaLabel: "Copied",
+        statusMessage: "Copied.",
+        shouldSelectCode: false
+      )
+    }
+    return CopyOutcome(
+      isCopied: false,
+      buttonAriaLabel: "Copy code",
+      statusMessage: "Could not copy automatically. Text selected to copy manually.",
+      shouldSelectCode: true
+    )
+  }
+
+  /// Resolves how `CodeBlockHydration.highlightSoon` handles the handle returned
+  /// by `observeIntersection`: failed handles (`< 0`) must never be stored in
+  /// `observers` and instead trigger immediate highlighting.
+  public static func observerAction(for handle: Int32) -> CodeBlockObserverAction {
+    handle >= 0 ? .observe : .highlightImmediately
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import DesignTokens
@@ -5,20 +110,10 @@
   import HTMLBuilder
   import WebTypes
 
-  /// A fenced code block as rendered Markdown shows it, wherever Markdown is
-  /// read—a session's output, a prompt (user, 2026-10-07): a header with
-  /// the fence's language and a copy button over the code, highlighted.
-  /// `MarkdownView` writes every fence as one; `CodeBlockHydration` binds
-  /// its button and highlights it, and frames a fence the client rendered.
-  public struct CodeBlockView: HTMLContent {
-    let language: String
-    /// The code, escaped already: the Markdown renderer's.
-    let codeHTML: String
+  extension CodeBlockObserverAction: Equatable {}
+  extension CodeBlockView.CopyOutcome: Equatable {}
 
-    public init(language: String, codeHTML: String) {
-      self.language = language
-      self.codeHTML = codeHTML
-    }
+  extension CodeBlockView: HTMLContent {
 
     public func build() -> DOM.Node {
       div {
@@ -36,11 +131,17 @@
           .ariaLabel("Copy code")
         }
         .class("code-block-header")
+        span {}
+          .class("code-block-copy-status")
+          .role(.status)
+          .ariaLive(.polite)
+          .addingAttribute("aria-atomic", "true")
         pre { code { HTMLText(content: codeHTML, isRaw: true) }.class("language-\(language)") }
       }
       .class("code-block-view")
       .style {
         selector("&") {
+          position(.relative)
           width(perc(100))
           maxWidth(perc(100))
           alignSelf(.stretch)
@@ -113,6 +214,17 @@
         descendant(".code-block-copy:hover") {
           backgroundColor(backgroundColorInteractiveSubtleHover).important()
           color(colorBase).important()
+        }
+        descendant(".code-block-copy-status") {
+          position(.absolute)
+          width(px(1))
+          height(px(1))
+          margin(px(-1))
+          padding(0)
+          overflow(.hidden)
+          clip(rect(0, 0, 0, 0))
+          whiteSpace(.nowrap)
+          borderWidth(0)
         }
         descendant("pre") {
           margin(0).important()
@@ -196,14 +308,41 @@
       }
     }
 
+    /// Binds copy buttons on already-framed `.code-block-view` blocks inside
+    /// `container` without wrapping bare `<pre>` elements (such as Raw transcripts,
+    /// Markdown source blocks, or tool-call JSON).
+    public static func hydrateExisting(in container: DOM.Element) {
+      if container.classList.contains("code-block-view") {
+        if let pre = container.querySelector("pre"),
+          let button = container.querySelector(".code-block-copy")
+        {
+          bind(button, pre: pre)
+        }
+      }
+      for block in container.querySelectorAll(".code-block-view") {
+        if let pre = block.querySelector("pre"), let button = block.querySelector(".code-block-copy") {
+          bind(button, pre: pre)
+        }
+      }
+    }
+
     /// A container of rendered Markdown: its bare fences framed, every block bound.
     public static func hydrate(in container: DOM.Element) {
       for pre in container.querySelectorAll("pre") {
-        if stringContains(pre.className, "mermaid") { continue }
         if let parent = pre.parentElement, stringContains(parent.className, "code-block-view") {
           if let button = parent.querySelector(".code-block-copy") { bind(button, pre: pre) }
           continue
         }
+        guard
+          CodeBlockView.shouldFramePre(
+            className: pre.className,
+            hasCodeSyntaxAttr: pre.hasAttribute("data-code-syntax"),
+            hasRawSourceAttr: pre.hasAttribute("data-raw-source"),
+            hasRawLiveAttr: pre.hasAttribute("data-raw-live"),
+            hasCallSourceAttr: pre.hasAttribute("data-call-source"),
+            hasSkipAttr: pre.hasAttribute("data-code-block-skip")
+              || pre.closest("[data-code-block-skip]") != nil)
+        else { continue }
 
         let wrapper = document.createElement(.div)
         wrapper.classList.add("code-block-view")
@@ -233,8 +372,15 @@
         header.appendChild(language)
         header.appendChild(button)
 
+        let status = document.createElement(.span)
+        status.classList.add("code-block-copy-status")
+        status.setAttribute("role", "status")
+        status.setAttribute("aria-live", "polite")
+        status.setAttribute("aria-atomic", "true")
+
         pre.parentElement?.insertBefore(wrapper, pre)
         wrapper.appendChild(header)
+        wrapper.appendChild(status)
         wrapper.appendChild(pre)
 
         bind(button, pre: pre)
@@ -263,12 +409,24 @@
         pump()
         return
       }
-      waiting.append(code)
       let margin = stringJoin([intToString(Int(window.innerHeight)), "px 0px"], separator: "")
-      observers[code.id] = code.observeIntersection(rootMargin: margin) { near in
+      let handle = code.observeIntersection(rootMargin: margin) { near in
         if near { highlight(code) }
       }
-      pump()
+      switch CodeBlockView.observerAction(for: handle) {
+      case .observe:
+        if code.hasAttribute("data-highlighted") || !code.isConnected {
+          code.unobserveIntersection(handle)
+          return
+        }
+        observers[code.id] = handle
+        if !waiting.contains(where: { $0.id == code.id }) {
+          waiting.append(code)
+        }
+        pump()
+      case .highlightImmediately:
+        highlight(code)
+      }
     }
 
     /// Whether `code` has a box on screen or within a screen of it.
@@ -287,7 +445,9 @@
     /// `code` highlighted, once, and no longer waited for.
     static func highlight(_ code: DOM.Element) {
       if let handle = observers[code.id] {
-        code.unobserveIntersection(handle)
+        if handle >= 0 {
+          code.unobserveIntersection(handle)
+        }
         observers[code.id] = nil
       }
       waiting.removeAll { $0.id == code.id }
@@ -363,6 +523,23 @@
       return stringIsEmpty(language) ? "text" : language
     }
 
+    nonisolated(unsafe) static var copyGenerations: [Int32: Int] = [:]
+    nonisolated(unsafe) static var copyResetTimers: [Int32: Int32] = [:]
+
+    private static func ensureCopyStatus(for button: DOM.Element) -> DOM.Element? {
+      guard let block = button.closest(".code-block-view") else { return nil }
+      if let existing = block.querySelector(".code-block-copy-status") {
+        return existing
+      }
+      let status = document.createElement(.span)
+      status.classList.add("code-block-copy-status")
+      status.setAttribute("role", "status")
+      status.setAttribute("aria-live", "polite")
+      status.setAttribute("aria-atomic", "true")
+      block.appendChild(status)
+      return status
+    }
+
     /// Its copy button bound and its code highlighted, once (`highlightSoon`).
     private static func bind(_ button: DOM.Element, pre: DOM.Element) {
       if stringEquals(button.getAttribute(data("copy-bound")) ?? "", "true") { return }
@@ -375,12 +552,39 @@
         event.stopPropagation()
         event.preventDefault()
         let code = pre.querySelector("code") ?? pre
-        button.classList.add("is-copied")
-        button.setAttribute("aria-label", "Copied")
-        window.navigator.clipboard.writeText(from: code)
-        _ = window.setTimeout(2000) {
-          button.classList.remove("is-copied")
-          button.setAttribute("aria-label", "Copy code")
+        let status = ensureCopyStatus(for: button)
+        let buttonID = button.id
+        let generation = (copyGenerations[buttonID] ?? 0) + 1
+        copyGenerations[buttonID] = generation
+        if let existingTimer = copyResetTimers[buttonID] {
+          window.clearTimeout(existingTimer)
+          copyResetTimers[buttonID] = nil
+        }
+        // Clear any prior live-region text before the async clipboard attempt
+        // so repeated clicks announce cleanly.
+        status?.textContent = ""
+        window.navigator.clipboard.writeText(from: code) { success in
+          guard copyGenerations[buttonID] == generation else { return }
+          let outcome = CodeBlockView.copyOutcome(succeeded: success)
+          if outcome.isCopied {
+            button.classList.add("is-copied")
+            button.setAttribute("aria-label", outcome.buttonAriaLabel)
+            status?.textContent = outcome.statusMessage
+            let timerID = window.setTimeout(2000) {
+              guard copyGenerations[buttonID] == generation else { return }
+              copyResetTimers[buttonID] = nil
+              button.classList.remove("is-copied")
+              button.setAttribute("aria-label", "Copy code")
+            }
+            copyResetTimers[buttonID] = timerID
+          } else {
+            button.classList.remove("is-copied")
+            button.setAttribute("aria-label", outcome.buttonAriaLabel)
+            if outcome.shouldSelectCode {
+              _ = window.navigator.clipboard.selectText(in: code)
+            }
+            status?.textContent = outcome.statusMessage
+          }
         }
       }
     }

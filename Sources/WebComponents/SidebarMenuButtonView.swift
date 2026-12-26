@@ -1,3 +1,19 @@
+/// Responsive naming and expansion state for the navbar sidebar control:
+/// desktop (`>= 1025px`) toggles the inline sidebar (`"Toggle sidebar"`),
+/// while narrower viewports open the slide-over drawer (`"Open menu"`).
+enum SidebarMenuButtonControl {
+  static let desktopLabel = "Toggle sidebar"
+  static let mobileLabel = "Open menu"
+
+  static func ariaLabel(isDesktop: Bool) -> String {
+    isDesktop ? desktopLabel : mobileLabel
+  }
+
+  static func ariaExpanded(isDesktop: Bool, sidebarCollapsed: Bool, slideMenuOpen: Bool) -> Bool {
+    isDesktop ? !sidebarCollapsed : slideMenuOpen
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -27,7 +43,7 @@
             }, size: ButtonView.ButtonSize.large.iconSize),
           weight: weight,
           size: .large,
-          ariaLabel: "Open menu",
+          ariaLabel: SidebarMenuButtonControl.mobileLabel,
           class: "navbar-sidebar-btn sidebar-menu-btn",
           data: [("sidebar-menu", "true")]
         )
@@ -102,8 +118,12 @@
         guard let sidebar = document.querySelector(".sidebar-view") else { return }
         let sidebarID = desktopSidebarID(for: sidebar)
         let collapsed = sidebar.classList.contains("sidebar-collapsed")
+        button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: true))
         button.setAttribute("aria-controls", sidebarID)
-        button.setAttribute(.ariaExpanded, !collapsed)
+        button.setAttribute(
+          .ariaExpanded,
+          SidebarMenuButtonControl.ariaExpanded(
+            isDesktop: true, sidebarCollapsed: collapsed, slideMenuOpen: false))
         if collapsed {
           sidebar.setAttribute("inert", "")
           button.classList.add("sidebar-btn-collapsed")
@@ -112,6 +132,7 @@
           button.classList.remove("sidebar-btn-collapsed")
         }
       } else {
+        button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: false))
         button.setAttribute("aria-controls", "navbar-slide-menu")
         let isOpen: Bool
         if let slideWrapper = document.querySelector(".navbar-slide-wrapper") {
@@ -119,7 +140,10 @@
         } else {
           isOpen = false
         }
-        button.setAttribute(.ariaExpanded, isOpen)
+        button.setAttribute(
+          .ariaExpanded,
+          SidebarMenuButtonControl.ariaExpanded(
+            isDesktop: false, sidebarCollapsed: false, slideMenuOpen: isOpen))
       }
     }
 
@@ -136,6 +160,7 @@
     private func toggleDesktopSidebar() {
       guard let sidebar = document.querySelector(".sidebar-view") else { return }
       let sidebarID = desktopSidebarID(for: sidebar)
+      button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: true))
       button.setAttribute("aria-controls", sidebarID)
       let collapsed = sidebar.classList.contains("sidebar-collapsed")
       if collapsed {
@@ -157,6 +182,7 @@
       guard let slideWrapper = document.querySelector(".navbar-slide-wrapper") else { return }
       let isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
       let slideMenu = document.querySelector("#navbar-slide-menu")
+      button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: false))
       button.setAttribute("aria-controls", "navbar-slide-menu")
       if !isOpen {
         document.dispatchEvent(CustomEvent(type: "slide-menu-opened", detail: "{}"))

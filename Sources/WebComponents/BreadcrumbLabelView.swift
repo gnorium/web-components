@@ -42,13 +42,15 @@ public struct BreadcrumbLabelView: HTMLContent {
     // copying and for a screen reader, which skips the chevron.
     span {
       for segment in contexts where !stringIsEmpty(segment) {
-        span { segment }
+        bdi { segment }
+          .dir("auto")
           .class("breadcrumb-label-context")
         "\u{00A0}"
         BreadcrumbSeparatorView()
         " "
       }
-      span { text }
+      bdi { text }
+        .dir("auto")
         .class("breadcrumb-label-text")
     }
     .class(stringIsEmpty(`class`) ? "breadcrumb-label-view" : "breadcrumb-label-view \(`class`)")

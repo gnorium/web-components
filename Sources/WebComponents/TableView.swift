@@ -242,12 +242,81 @@ public struct TableView: HTMLContent {
     where stringEquals(name, "class") && stringEquals(value, "table-cell-compact") {
       return ""
     }
-    var parts: [String] = []
+    var out: [UInt8] = []
     for child in element.children {
       let text = plainText(of: child)
-      if !stringIsEmpty(text) { parts.append(text) }
+      if stringIsEmpty(text) { continue }
+      let bytes = text.utf8
+      if let prev = out.last, let next = bytes.first {
+        let prevSpace = prev == 0x20 || prev == 0x09 || prev == 0x0A || prev == 0x0D
+        let nextSpace = next == 0x20 || next == 0x09 || next == 0x0A || next == 0x0D
+        let nextPunct = next == 0x2C || next == 0x2E || next == 0x3A || next == 0x3B
+          || next == 0x21 || next == 0x3F || next == 0x29 || next == 0x5D
+        if !prevSpace && !nextSpace && !nextPunct {
+          out.append(0x20)
+        }
+      }
+      out.append(contentsOf: bytes)
     }
-    return stringJoin(parts, separator: " ")
+    return String(decoding: out, as: UTF8.self)
+  }
+
+  /// Resolves the accessible label for a row's selection checkbox or radio control:
+  /// explicit `selectionLabel` when non-empty, else `"Select \(firstCellText)"`
+  /// when non-empty, else `"Select row \(rowID)"` when non-empty, else `"Select row"`.
+  public static func resolvedSelectionLabel(
+    explicit: String?,
+    firstCellText: String,
+    rowID: String
+  ) -> String {
+    if let explicit {
+      let trimmed = stringTrim(explicit)
+      if !stringIsEmpty(trimmed) { return trimmed }
+    }
+    let trimmedCell = stringTrim(firstCellText)
+    if !stringIsEmpty(trimmedCell) {
+      return stringJoin(["Select ", trimmedCell], separator: "")
+    }
+    let trimmedID = stringTrim(rowID)
+    if !stringIsEmpty(trimmedID) {
+      return stringJoin(["Select row ", trimmedID], separator: "")
+    }
+    return "Select row"
+  }
+
+  /// Resolves the concise identifying text stored in `data-row-label` on `<tr>`
+  /// when the caller did not supply a custom `("row-label", ...)` data attribute.
+  public static func resolvedRowLabel(
+    explicitSelectionLabel: String?,
+    firstCellText: String,
+    rowID: String
+  ) -> String? {
+    let trimmedCell = stringTrim(firstCellText)
+    if !stringIsEmpty(trimmedCell) { return trimmedCell }
+    if let explicitSelectionLabel {
+      let trimmedExplicit = stringTrim(explicitSelectionLabel)
+      if !stringIsEmpty(trimmedExplicit) { return trimmedExplicit }
+    }
+    let trimmedID = stringTrim(rowID)
+    if !stringIsEmpty(trimmedID) { return trimmedID }
+    return nil
+  }
+
+  /// Whether `TableInstance` owns a `.pagination-view` for client-side paging.
+  /// Only pagers explicitly marked `data-pager-kind="table-client"` inside a
+  /// client-paginated table (`data-paginate="true"`, `data-paginate-server="false"`)
+  /// whose nearest enclosing `.table-view` matches the owning table are claimed.
+  public static func ownsClientPager(
+    tablePaginates: Bool,
+    tableIsServerPaginated: Bool,
+    pagerKind: String,
+    closestTableID: Int32?,
+    owningTableID: Int32
+  ) -> Bool {
+    guard tablePaginates && !tableIsServerPaginated else { return false }
+    guard stringEquals(pagerKind, "table-client") else { return false }
+    guard let closestTableID else { return false }
+    return closestTableID == owningTableID
   }
 
   public struct Row: Sendable {
@@ -259,6 +328,7 @@ public struct TableView: HTMLContent {
     public let customClass: String
     public let dataAttributes: [AttributePair]
     public let groupToggleLabel: String?
+    public let selectionLabel: String?
 
     public init(
       id: String? = nil,
@@ -268,7 +338,8 @@ public struct TableView: HTMLContent {
       url: String? = nil,
       customClass: String = "",
       dataAttributes: [AttributePair] = [],
-      groupToggleLabel: String? = nil
+      groupToggleLabel: String? = nil,
+      selectionLabel: String? = nil
     ) {
       self.id = id
       self.cells = cells
@@ -278,6 +349,7 @@ public struct TableView: HTMLContent {
       self.customClass = customClass
       self.dataAttributes = dataAttributes
       self.groupToggleLabel = groupToggleLabel
+      self.selectionLabel = selectionLabel
     }
 
     #if SERVER
@@ -289,7 +361,8 @@ public struct TableView: HTMLContent {
         url: String? = nil,
         customClass: String = "",
         dataAttributes: [AttributePair] = [],
-        groupToggleLabel: String? = nil
+        groupToggleLabel: String? = nil,
+        selectionLabel: String? = nil
       ) {
         var nodePairs: [NodePair] = []
         for (key, value) in cells {
@@ -303,7 +376,8 @@ public struct TableView: HTMLContent {
           url: url,
           customClass: customClass,
           dataAttributes: dataAttributes,
-          groupToggleLabel: groupToggleLabel
+          groupToggleLabel: groupToggleLabel,
+          selectionLabel: selectionLabel
         )
       }
 
@@ -315,7 +389,8 @@ public struct TableView: HTMLContent {
         url: String? = nil,
         customClass: String = "",
         dataAttributes: [AttributePair] = [],
-        groupToggleLabel: String? = nil
+        groupToggleLabel: String? = nil,
+        selectionLabel: String? = nil
       ) {
         var nodePairs: [NodePair] = []
         for (key, value) in cells {
@@ -329,11 +404,16 @@ public struct TableView: HTMLContent {
           url: url,
           customClass: customClass,
           dataAttributes: dataAttributes,
-          groupToggleLabel: groupToggleLabel
+          groupToggleLabel: groupToggleLabel,
+          selectionLabel: selectionLabel
         )
       }
 
-      public init(_ view: TableRowView, groupToggleLabel: String? = nil) {
+      public init(
+        _ view: TableRowView,
+        groupToggleLabel: String? = nil,
+        selectionLabel: String? = nil
+      ) {
         var nodePairs: [NodePair] = []
         for cell in view.cells {
           nodePairs.append(NodePair(cell.columnID ?? "unknown", cell.build()))
@@ -346,7 +426,8 @@ public struct TableView: HTMLContent {
           url: nil,
           customClass: view.class,
           dataAttributes: view.data,
-          groupToggleLabel: groupToggleLabel
+          groupToggleLabel: groupToggleLabel,
+          selectionLabel: selectionLabel
         )
       }
     #endif
@@ -531,6 +612,7 @@ public struct TableView: HTMLContent {
     let computedTotalPages =
       totalPages
       ?? (topLevelCount == 0 ? 1 : (topLevelCount + paginationSizeDefault - 1) / paginationSizeDefault)
+    let safeTotalPages = max(1, computedTotalPages)
 
     let startRange: Int
     let endRange: Int
@@ -541,16 +623,14 @@ public struct TableView: HTMLContent {
       startRange = data.isEmpty ? 0 : 1
       endRange = data.isEmpty ? 0 : min(paginationSizeDefault, computedTotalItems)
     }
-    let sRange = formatNumberWithCommas(startRange)
-    let eRange = formatNumberWithCommas(endRange)
-    let tItems = formatNumberWithCommas(computedTotalItems)
-    let paginationInfo = "Showing results \(sRange)–\(eRange) of \(tItems)"
+    let paginationInfo = PaginationFooterView.showingResultsInfo(
+      start: startRange, end: endRange, total: computedTotalItems)
     let idPrefix = Self.nextInstancePrefix()
     let previousURL: String
     let nextURL: String
     if let serverQuery {
-      previousURL = serverQuery.url(sort: sort, page: computedCurrentPage - 1)
-      nextURL = serverQuery.url(sort: sort, page: computedCurrentPage + 1)
+      previousURL = serverQuery.url(sort: sort, page: max(1, min(computedCurrentPage - 1, safeTotalPages)))
+      nextURL = serverQuery.url(sort: sort, page: min(computedCurrentPage + 1, safeTotalPages))
     } else {
       previousURL = "#"
       nextURL = "#"
@@ -574,18 +654,17 @@ public struct TableView: HTMLContent {
       if paginate && (paginationPosition == .top || paginationPosition == .both) {
         PaginationFooterView(
           info: paginationInfo,
-          pagination: serverQuery == nil || computedTotalPages > 1
-            ? PaginationView(
-              currentPage: computedCurrentPage,
-              totalPages: computedTotalPages,
-              previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
-              nextUrl: serverQuery != nil && computedCurrentPage < computedTotalPages ? nextURL : nil,
-              size: paginationControlSize,
-              kind: serverQuery == nil ? "table-client" : "",
-              previousDisabled: computedCurrentPage <= 1,
-              nextDisabled: computedCurrentPage >= computedTotalPages,
-              class: "table-pagination-controls"
-            ) : nil,
+          pagination: PaginationView(
+            currentPage: computedCurrentPage,
+            totalPages: safeTotalPages,
+            previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
+            nextUrl: serverQuery != nil && computedCurrentPage < safeTotalPages ? nextURL : nil,
+            size: paginationControlSize,
+            kind: serverQuery == nil ? "table-client" : "",
+            previousDisabled: computedCurrentPage <= 1,
+            nextDisabled: computedCurrentPage >= safeTotalPages,
+            class: "table-pagination-controls"
+          ),
           class: "table-pagination-top"
         )
       }
@@ -808,6 +887,23 @@ public struct TableView: HTMLContent {
                       hasUrl = true
                     }
 
+                    let firstColumnPlainText: String = {
+                      if let firstCol = columns.first,
+                        let firstCell = row.cells.first(where: { stringEquals($0.key, firstCol.id) })?.value
+                      {
+                        return stringTrim(TableView.plainText(of: firstCell))
+                      }
+                      if let firstCell = row.cells.first?.value {
+                        return stringTrim(TableView.plainText(of: firstCell))
+                      }
+                      return ""
+                    }()
+                    let rowSelectionLabel = TableView.resolvedSelectionLabel(
+                      explicit: row.selectionLabel,
+                      firstCellText: firstColumnPlainText,
+                      rowID: rowID
+                    )
+
                     var trNode = tr {
                       // Row selection (checkbox for multiple, radio for single)
                       if let mode = selectionMode {
@@ -822,7 +918,7 @@ public struct TableView: HTMLContent {
                                 inline: true,
                                 hideLabel: true
                               ) {
-                                "Select row"
+                                rowSelectionLabel
                               }
                             } else {
                               RadioView(
@@ -832,7 +928,7 @@ public struct TableView: HTMLContent {
                                 checked: isSelected,
                                 hideLabel: true
                               ) {
-                                "Select row"
+                                rowSelectionLabel
                               }
                             }
                           }
@@ -949,8 +1045,21 @@ public struct TableView: HTMLContent {
                       )
 
                     // Apply custom data attributes
+                    var hasCustomRowLabel = false
                     for pair in row.dataAttributes {
+                      if stringEquals(pair.key, "row-label") {
+                        hasCustomRowLabel = true
+                      }
                       trNode = trNode.data(pair.key, pair.value)
+                    }
+                    if !hasCustomRowLabel,
+                      let autoRowLabel = TableView.resolvedRowLabel(
+                        explicitSelectionLabel: row.selectionLabel,
+                        firstCellText: firstColumnPlainText,
+                        rowID: rowID
+                      )
+                    {
+                      trNode = trNode.data("row-label", autoRowLabel)
                     }
 
                     trNode
@@ -986,18 +1095,17 @@ public struct TableView: HTMLContent {
       if paginate && (paginationPosition == .bottom || paginationPosition == .both) {
         PaginationFooterView(
           info: paginationInfo,
-          pagination: serverQuery == nil || computedTotalPages > 1
-            ? PaginationView(
-              currentPage: computedCurrentPage,
-              totalPages: computedTotalPages,
-              previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
-              nextUrl: serverQuery != nil && computedCurrentPage < computedTotalPages ? nextURL : nil,
-              size: paginationControlSize,
-              kind: serverQuery == nil ? "table-client" : "",
-              previousDisabled: computedCurrentPage <= 1,
-              nextDisabled: computedCurrentPage >= computedTotalPages,
-              class: "table-pagination-controls"
-            ) : nil,
+          pagination: PaginationView(
+            currentPage: computedCurrentPage,
+            totalPages: safeTotalPages,
+            previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
+            nextUrl: serverQuery != nil && computedCurrentPage < safeTotalPages ? nextURL : nil,
+            size: paginationControlSize,
+            kind: serverQuery == nil ? "table-client" : "",
+            previousDisabled: computedCurrentPage <= 1,
+            nextDisabled: computedCurrentPage >= safeTotalPages,
+            class: "table-pagination-controls"
+          ),
           class: "table-pagination-bottom"
         )
       }
@@ -1032,7 +1140,7 @@ public struct TableView: HTMLContent {
       selector("&.table-empty .table-sort-button", "&.table-pending .table-sort-button") { cursor(.default).important() }
       selector("&.table-empty .table-sort-button:hover", "&.table-pending .table-sort-button:hover", "&.table-empty .table-sort-button:active", "&.table-pending .table-sort-button:active") { color(.inherit).important() }
       selector("&.table-empty .table-sort-button:hover .table-sort-icon", "&.table-pending .table-sort-button:hover .table-sort-icon") { color(.inherit).important() }
-      selector("&.table-empty .table-pagination", "&.table-pending .table-pagination") {
+      selector("&.table-pending .table-pagination") {
         opacity(0.5)
         pointerEvents(.none)
       }
@@ -1279,16 +1387,35 @@ public struct TableView: HTMLContent {
         "&:not(.table-empty):not(.table-pending) .table-tbody tr.table-row-link:active:not(:has(.table-selection-container:hover, .table-selection-container:active, .table-group-toggle:hover, .table-group-toggle:active, .animated-right-down-chevron-view:hover, .animated-right-down-chevron-view:active, .animated-chevron-container:hover, .animated-chevron-container:active, .animated-chevron:hover, .animated-chevron:active, .lemma-history-toggle:hover, .lemma-history-toggle:active, .table-subrow-toggle:hover, .table-subrow-toggle:active))"
       ) { backgroundColor(backgroundColorStripeActive).important() }
       selector("& .table-table-borders-vertical td:last-child", "& .table-table-borders-vertical th:last-child") { borderInlineEnd(.none) }
-      selector("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table th > div:not(.table-resizer)", "& .table-table th > button:not(.table-group-toggle)", "& .table-table td > span", "& .table-table th > span") {
-        whiteSpace(.nowrap).important()
-        textOverflow(.clip).important()
+      // Owned cell content clips and fades without overriding component-owned
+      // flex controls (`.table-selection-container`, `.table-sort-button`,
+      // `.table-group-toggle`, `.table-resizer`).
+      descendant(".table-cell-content") {
+        whiteSpace(.nowrap)
+        textOverflow(.clip)
+        display(.block)
+        width(perc(100))
+      }
+      // Low-specificity fallback for custom `tbody` cells that place bare
+      // `<div>`/`<span>` directly inside `<td>`. Because `:where(...)` adds
+      // zero specificity, component-owned flex controls always win.
+      selector(
+        ":where(& .table-table td > div:not(.table-resizer):not(.table-empty-state-content):not(.table-selection-container))",
+        ":where(& .table-table td > span:not(.table-group-indent))"
+      ) {
+        whiteSpace(.nowrap)
+        textOverflow(.clip)
         display(.block)
         width(perc(100))
       }
       // A value too long for its column fades out at each edge that hides
       // some of it and scrolls sideways, and on a phone a tap on it shows the
       // whole of it (EdgeFadeView.swift).
-      edgeFadeView("& .table-table td > div:not(.table-resizer):not(.table-empty-state-content)", "& .table-table td > span")
+      edgeFadeView(
+        "& .table-cell-content",
+        ":where(& .table-table td > div:not(.table-resizer):not(.table-empty-state-content):not(.table-selection-container))",
+        ":where(& .table-table td > span:not(.table-group-indent))"
+      )
       // Draw a single rectangular focus outline around a cell link (rather
       // than fragmented per-line inline outlines when expanded/focused).
       selector("& .table-table td > .table-cell-content > a.link-view:only-child") {
@@ -1299,20 +1426,27 @@ public struct TableView: HTMLContent {
       // own (a table laid out by its content sizes the column by the heading
       // alone) and fill whatever the column has.
       selector(
-        "& .table-table td[data-fits-header='true'] > div:not(.table-resizer)",
-        "& .table-table td[data-fits-header='true'] > span"
+        "& .table-table td[data-fits-header='true'] > .table-cell-content",
+        ":where(& .table-table td[data-fits-header='true'] > div:not(.table-resizer):not(.table-selection-container))",
+        ":where(& .table-table td[data-fits-header='true'] > span:not(.table-group-indent))"
       ) {
         width(0).important()
         minWidth(perc(100)).important()
       }
       // A column width is a starting size for its values. Its heading is the
-      // only name a reader has for those values, so the heading may enlarge the
-      // column but must never be abbreviated.
-      selector("& .table-table th > div:not(.table-resizer)", "& .table-table th > button:not(.table-group-toggle)", "& .table-table th > span") {
-        width(.maxContent).important()
-        whiteSpace(.nowrap).important()
-        textOverflow(.clip).important()
-        overflow(.visible).important()
+      // only name a reader has for those values, so custom header content may
+      // enlarge the column without abbreviation while leaving owned flex
+      // controls (`.table-sort-button`, `.table-group-toggle`,
+      // `.table-selection-container`) in control of their own layout.
+      selector(
+        ":where(& .table-table th > div:not(.table-resizer):not(.table-selection-container))",
+        ":where(& .table-table th > button:not(.table-group-toggle):not(.table-sort-button))",
+        ":where(& .table-table th > span)"
+      ) {
+        width(.maxContent)
+        whiteSpace(.nowrap)
+        textOverflow(.clip)
+        overflow(.visible)
       }
       descendant(".table-thead") {
         backgroundColor(backgroundColorNeutralSubtle)
@@ -1371,8 +1505,44 @@ public struct TableView: HTMLContent {
         maxHeight(.none)
         overflow(.visible)
       }
-      selector("& [data-align='center']") { textAlign(.center) }
-      selector("& [data-align='end']", "& [data-align='number']") { textAlign(.end) }
+      selector(
+        "& .table-thead th[data-align='center']",
+        "& .table-tbody th[data-align='center']",
+        "& .table-tfoot th[data-align='center']",
+        "& .table-tbody td[data-align='center']",
+        "& .table-tfoot td[data-align='center']",
+        "& [data-align='center']"
+      ) { textAlign(.center) }
+      selector(
+        "& .table-thead th[data-align='end']",
+        "& .table-tbody th[data-align='end']",
+        "& .table-tfoot th[data-align='end']",
+        "& .table-tbody td[data-align='end']",
+        "& .table-tfoot td[data-align='end']",
+        "& [data-align='end']"
+      ) { textAlign(.end) }
+      selector(
+        "& .table-thead th[data-align='number']",
+        "& .table-tbody th[data-align='number']",
+        "& .table-tfoot th[data-align='number']",
+        "& .table-tbody td[data-align='number']",
+        "& .table-tfoot td[data-align='number']",
+        "& [data-align='number']"
+      ) { textAlign(.end) }
+      selector(
+        "& .table-thead th[data-align='end'] > .table-sort-button",
+        "& .table-thead th[data-align='number'] > .table-sort-button",
+        "& .table-thead th[data-align='end'] > .table-header-label",
+        "& .table-thead th[data-align='number'] > .table-header-label"
+      ) {
+        marginInlineStart(.auto)
+      }
+      selector(
+        "& .table-thead th[data-align='center'] > .table-sort-button",
+        "& .table-thead th[data-align='center'] > .table-header-label"
+      ) {
+        marginInline(.auto)
+      }
       // Every digit one width, so dates, times and counts line up down a
       // column without padding the text: "2:48 PM" under "10:53 PM".
       selector("& th", "& td") { fontVariantNumeric(.tabularNums) }
@@ -1454,9 +1624,7 @@ public struct TableView: HTMLContent {
         display(.flex)
         alignItems(.center)
         flexShrink(1)
-        height(px(26))
         gap(spacing8)
-        width(perc(100))
         padding(0)
         backgroundColor(backgroundColorTransparent)
         border(.none)
@@ -1567,9 +1735,25 @@ public struct TableView: HTMLContent {
         display(.inlineBlock)
         width(spacing24)
       }
-      descendant(".table-cell-content") {
-        width(perc(100))
-        display(.block)
+      // On coarse/touch pointers, expand the column resizer's invisible hit
+      // area to the full 44px header height and up to the 40px touch-target
+      // token (capped proportionally on narrow columns and capped at 12px on
+      // the 44px selection column so Select All stays cleanly tappable), while
+      // keeping the visible 1px bar anchored on the column edge via
+      // `background-clip: content-box`.
+      media("(pointer: coarse)") {
+        descendant(".table-resizer") {
+          top(0)
+          bottom(0)
+          paddingTop(spacing8)
+          paddingBottom(spacing8)
+          CSS.Property("padding-inline-start", "min(calc(\(minSizeInteractiveTouch.value) - 1px), 35%)")
+          paddingInlineEnd(0)
+        }
+        descendant(".table-selection-header .table-resizer") {
+          paddingInlineStart(spacing12)
+          paddingInlineEnd(0)
+        }
       }
     }
     .style(prefix: false) {
@@ -1670,6 +1854,9 @@ public struct TableView: HTMLContent {
     private var rowInputs: [DOM.Element] = []
     private var sortButtons: [DOM.Element] = []
     private var groupHeaders: [DOM.Element] = []
+    private var ownedClientPagers: [DOM.Element] = []
+    private var ownedClientInfoEls: [DOM.Element] = []
+    private var hasOwnedClientPager: Bool = false
     private var paginationPrevBtns: [DOM.Element] = []
     private var paginationNextBtns: [DOM.Element] = []
     private var paginationPageInputs: [DOM.Element] = []
@@ -2165,9 +2352,43 @@ public struct TableView: HTMLContent {
       // Hydrate all animated chevrons
       AnimatedUpDownChevronFactory.hydrateAll(in: table)
 
-      paginationPrevBtns = Array(table.querySelectorAll(".pagination-prev"))
-      paginationNextBtns = Array(table.querySelectorAll(".pagination-next"))
-      paginationPageInputs = Array(table.querySelectorAll(".page-box"))
+      let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
+      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
+      ownedClientPagers = []
+      ownedClientInfoEls = []
+      paginationPrevBtns = []
+      paginationNextBtns = []
+      paginationPageInputs = []
+
+      if isPaginated && !isServerPaginated {
+        for pager in table.querySelectorAll(".pagination-view[data-pager-kind='table-client']") {
+          let pagerKind = pager.getAttribute(data("pager-kind")) ?? ""
+          guard TableView.ownsClientPager(
+            tablePaginates: isPaginated,
+            tableIsServerPaginated: isServerPaginated,
+            pagerKind: pagerKind,
+            closestTableID: pager.closest(".table-view")?.id,
+            owningTableID: self.table.id
+          ) else { continue }
+          ownedClientPagers.append(pager)
+          for btn in pager.querySelectorAll(".pagination-prev") {
+            paginationPrevBtns.append(btn)
+          }
+          for btn in pager.querySelectorAll(".pagination-next") {
+            paginationNextBtns.append(btn)
+          }
+          for input in pager.querySelectorAll(".page-box") {
+            paginationPageInputs.append(input)
+          }
+          if let footer = pager.closest(".pagination-footer-view"),
+            footer.closest(".table-view")?.id == self.table.id,
+            let info = footer.querySelector(".pagination-info")
+          {
+            ownedClientInfoEls.append(info)
+          }
+        }
+      }
+      hasOwnedClientPager = !ownedClientPagers.isEmpty
 
       let sortColumn = table.getAttribute(data("sort-column")) ?? ""
       let sortOrder = table.getAttribute(data("sort-order")) ?? ""
@@ -2180,7 +2401,6 @@ public struct TableView: HTMLContent {
       bindEvents()
       refreshRows()
 
-      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
       if !isServerPaginated {
         if hasInitialSort {
           // Apply initial sort by setting the opposite direction first so toggleSort
@@ -2189,7 +2409,9 @@ public struct TableView: HTMLContent {
           currentSort = (sortColumn, opposite)
           toggleSort(columnID: sortColumn)
         }
-        self.goToPage(currentPage)
+        if hasOwnedClientPager {
+          self.goToPage(currentPage)
+        }
       }
     }
 
@@ -2249,10 +2471,8 @@ public struct TableView: HTMLContent {
         }
       }
 
-      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
-
-      if !isServerPaginated {
-        // Pagination buttons
+      if hasOwnedClientPager {
+        // Pagination buttons (strictly scoped to owned [data-pager-kind='table-client'])
         for prevBtn in paginationPrevBtns {
           _ = prevBtn.addEventListener(.click) { [self] (event: Event) in
             event.preventDefault()
@@ -3043,8 +3263,7 @@ public struct TableView: HTMLContent {
       let sortData = "\(columnID):\(directionStr)"
       let event = CustomEvent(type: "table-sort-change", detail: sortData)
       self.table.dispatchEvent(event)
-      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
-      if !isServerPaginated {
+      if hasOwnedClientPager {
         self.goToPage(1)
       } else {
         TableInstance.updateZebraStriping(for: self.table)
@@ -3052,6 +3271,7 @@ public struct TableView: HTMLContent {
     }
 
     private func goToPage(_ page: Int) {
+      guard hasOwnedClientPager else { return }
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
       let sizeStr = table.getAttribute(data("pagination-size")) ?? ""
       let pageSize = max(1, parseInt(sizeStr) ?? PaginationView.perPage)
@@ -3148,11 +3368,11 @@ public struct TableView: HTMLContent {
           }
         }
 
-        // Update pagination info text: Showing results X–Y of Z
-        let infoEls = table.querySelectorAll(".pagination-info")
+        // Update owned pagination info text: Showing results X–Y of Z
         let showingStart = displayTotal == 0 ? 0 : startIdx + 1
-        let infoText = "Showing results \(showingStart)–\(endIdx) of \(displayTotal)"
-        for infoEl in infoEls {
+        let infoText = PaginationFooterView.showingResultsInfo(
+          start: showingStart, end: endIdx, total: displayTotal)
+        for infoEl in ownedClientInfoEls {
           infoEl.textContent = infoText
         }
       }

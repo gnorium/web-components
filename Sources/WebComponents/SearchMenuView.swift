@@ -32,6 +32,120 @@ struct SearchMenuQuery {
   }
 }
 
+struct SearchMenuResponseItem: Sendable, Equatable {
+  let id: Int
+  let text: String
+  let subtext: String
+  /// Its voice names as text (`voiceNames`): a biblio-record's own, a
+  /// lexico-record's those of the work holding its earliest attestation; "—" for none.
+  let voiceNames: String
+  /// Its type (Book, Noun…); "" when it has none.
+  let type: String
+  /// The record's own path, as the answer gives it: every result
+  /// carries one (`SearchResultDTO.url`).
+  let url: String
+  let homograph: Int
+  let color: String
+
+  static func == (lhs: SearchMenuResponseItem, rhs: SearchMenuResponseItem) -> Bool {
+    lhs.id == rhs.id
+      && stringEquals(lhs.text, rhs.text)
+      && stringEquals(lhs.subtext, rhs.subtext)
+      && stringEquals(lhs.voiceNames, rhs.voiceNames)
+      && stringEquals(lhs.type, rhs.type)
+      && stringEquals(lhs.url, rhs.url)
+      && lhs.homograph == rhs.homograph
+      && stringEquals(lhs.color, rhs.color)
+  }
+}
+
+/// Strict RFC 8259 search response parser distinguishing malformed or error
+/// payloads (`nil`) from valid empty result sets (`[]`).
+enum SearchMenuResponse {
+  static func parse(
+    _ json: String,
+    textKey: String = "title",
+    subtextKey: String = "subtitle",
+    voiceNamesKey: String = "voiceNames",
+    homographKey: String = "homograph",
+    colorKey: String = "color"
+  ) -> [SearchMenuResponseItem]? {
+    let trimmed = stringTrim(json)
+    guard !stringIsEmpty(trimmed) else { return nil }
+
+    let allStrs: [String]
+    if stringStartsWith(trimmed, "{") {
+      guard case .success(let members) = parseJSONObjectMembers(trimmed) else {
+        return nil
+      }
+      var exactStrs: [String] = []
+      var partialStrs: [String] = []
+      var foundResultArray = false
+      for (memberKey, rawValue) in members {
+        if stringEquals(memberKey, "exact") {
+          guard case .success(let elements) = parseJSONArrayElements(rawValue) else {
+            return nil
+          }
+          exactStrs = elements
+          foundResultArray = true
+        } else if stringEquals(memberKey, "partial") {
+          guard case .success(let elements) = parseJSONArrayElements(rawValue) else {
+            return nil
+          }
+          partialStrs = elements
+          foundResultArray = true
+        }
+      }
+      guard foundResultArray else { return nil }
+      allStrs = exactStrs + partialStrs
+    } else if stringStartsWith(trimmed, "[") {
+      guard case .success(let elements) = parseJSONArrayElements(trimmed) else {
+        return nil
+      }
+      allStrs = elements
+    } else {
+      return nil
+    }
+
+    var results: [SearchMenuResponseItem] = []
+    for str in allStrs {
+      let fields = jsonTopLevelFields(str)
+      var textValue = ""
+      var subtextValue = ""
+      var voiceNamesValue = ""
+      var homographStr = ""
+      var idStr = ""
+      var colorValue = ""
+      var typeValue = ""
+      var urlValue = ""
+      for (key, value) in fields {
+        if stringEquals(key, textKey) { textValue = value }
+        if stringEquals(key, subtextKey) { subtextValue = value }
+        if stringEquals(key, voiceNamesKey) { voiceNamesValue = value }
+        if stringEquals(key, homographKey) { homographStr = value }
+        if stringEquals(key, "id") { idStr = value }
+        if stringEquals(key, colorKey) { colorValue = value }
+        if stringEquals(key, "class") { typeValue = value }
+        if stringEquals(key, "url") { urlValue = value }
+      }
+      if !stringIsEmpty(textValue) {
+        results.append(
+          SearchMenuResponseItem(
+            id: parseInt(idStr) ?? 0,
+            text: textValue,
+            subtext: subtextValue,
+            voiceNames: voiceNamesValue,
+            type: typeValue,
+            url: urlValue,
+            homograph: parseInt(homographStr) ?? 0,
+            color: stringIsEmpty(colorValue) ? "blue" : colorValue
+          ))
+      }
+    }
+    return results
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -175,6 +289,34 @@ struct SearchMenuQuery {
       // Its results are drawn on the client, each named by a
       // BreadcrumbLabelView: built here so the page links its style sheet.
       _ = RecordLabelView(context: "—", text: "", meta: "").build()
+      let searchPanelID = "\(id)-panel"
+      let initialActiveTab = tabs.first?.name ?? ""
+      var inputRow = div {
+        // Search input at top
+        TypeaheadSearchView(
+          id: id,
+          formAction: resultUrlBase,
+          highlightQuery: true,
+          showThumbnail: false,
+          autoExpandWidth: false,
+          showEmptyQueryResults: false,
+          placeholder: placeholder,
+          searchIcon: true,
+          class: "search-menu-typeahead"
+        )
+        CloseButtonView(
+          ariaLabel: "Close search",
+          size: .large,
+          class: "search-menu-close"
+        )
+      }
+      .class("search-menu-input-row")
+      if !tabs.isEmpty {
+        inputRow = inputRow
+          .id(searchPanelID)
+          .role("tabpanel")
+          .ariaLabelledby("search-menu-tab-\(initialActiveTab)")
+      }
       // Full-screen search menu - iOS-style
       return div {
         // Backdrop with blur effect
@@ -191,34 +333,16 @@ struct SearchMenuQuery {
           if !tabs.isEmpty {
             TabsView(
               tabs: tabs.map { TabView(name: $0.name, label: $0.label) {} },
-              activeTab: tabs.first?.name ?? "",
+              activeTab: initialActiveTab,
               variant: .solid,
               class: "search-menu-tabs",
               fullWidth: true,
               localStorageKey: localStorageKey,
-              idPrefix: "search-menu-"
+              idPrefix: "search-menu-",
+              controlsID: searchPanelID
             )
           }
-            div {
-              // Search input at top
-              TypeaheadSearchView(
-                id: id,
-                formAction: resultUrlBase,
-                highlightQuery: true,
-                showThumbnail: false,
-                autoExpandWidth: false,
-                showEmptyQueryResults: false,
-                placeholder: placeholder,
-                searchIcon: true,
-                class: "search-menu-typeahead"
-              )
-              CloseButtonView(
-                ariaLabel: "Close search",
-                size: .large,
-                class: "search-menu-close"
-              )
-            }
-            .class("search-menu-input-row")
+            inputRow
 
               // Footer with keyboard hints
               div {
@@ -253,6 +377,16 @@ struct SearchMenuQuery {
                   .class("keyboard-hint-group")
                 }
                 .class("keyboard-hint-container")
+
+                ButtonView(
+                  label: KeyboardShortcuts.SearchShortcutMode.slash.buttonText,
+                  buttonColor: .gray,
+                  weight: .subtle,
+                  size: .medium,
+                  ariaLabel: KeyboardShortcuts.SearchShortcutMode.slash.ariaLabel,
+                  class: "search-menu-shortcut-toggle",
+                  data: [("shortcut-mode", KeyboardShortcuts.SearchShortcutMode.slash.storageValue)]
+                )
               }
               .class("search-menu-footer")
             }
@@ -345,9 +479,10 @@ struct SearchMenuQuery {
         descendant(".search-menu-footer") {
           display(.none)
           alignItems(.center)
-          justifyContent(.flexStart)
+          justifyContent(.spaceBetween)
+          flexWrap(.wrap)
+          gap(spacing12)
           padding(0)
-          media(minWidth(minWidthBreakpointTablet)) { display(.flex) }
         }
         descendant(".keyboard-hint-container") {
           display(.flex)
@@ -405,7 +540,36 @@ struct SearchMenuQuery {
           "&[data-state='open'] [data-search-menu-container='true']"
         ) { pointerEvents(.auto) }
         descendant("[data-search-menu-container='true']") { transform(translateY(perc(-100))) }
-        descendant(".search-menu-footer") { display(.none) }
+        descendant(".search-menu-retry") {
+          display(.inlineFlex)
+          alignItems(.center)
+          justifyContent(.center)
+          padding(spacing8)
+          boxSizing(.borderBox)
+          fontFamily(typographyFontSans)
+          fontSize(fontSizeMedium16)
+          fontWeight(fontWeightSemiBold)
+          lineHeight(lineHeightSmall22)
+          color(colorBlue)
+          backgroundColor(backgroundColorTransparent)
+          border(borderWidthBase, .solid, borderColorBlue)
+          borderRadius(borderRadiusPill)
+          cursor(cursorBaseHover)
+          whiteSpace(.nowrap)
+          transition(transitionPropertyBase, transitionDurationBase, transitionTimingFunctionSystem)
+          pseudoClass(.hover) {
+            backgroundColor(backgroundColorBlueSubtle)
+          }
+          pseudoClass(.active) {
+            backgroundColor(backgroundColorBlueActive)
+            color(colorInverted)
+            borderColor(borderColorBlueActive)
+          }
+          pseudoClass(.focusVisible) {
+            outline(borderWidthThick, .solid, borderColorBlueFocus)
+            outlineOffset(borderWidthBase)
+          }
+        }
         descendant(".search-menu-results") {
           flexDirection(.column)
           gap(spacing8)
@@ -608,8 +772,118 @@ struct SearchMenuQuery {
     private var lastInvoker: DOM.Element? = nil
     private var searchSequence: Int = 0
     private var menuTransitionGeneration: Int = 0
+    private var shortcutMode: KeyboardShortcuts.SearchShortcutMode = .slash
+    private var shortcutModeInMemoryOnly: Bool = false
+    private var savedScrollX: Double = 0
+    private var savedScrollY: Double = 0
+    private var hasSavedScroll: Bool = false
 
     public init() {}
+
+    private func syncShortcutButton() {
+      guard let toggle = document.querySelector("[data-search-menu=\"true\"] .search-menu-shortcut-toggle")
+      else { return }
+      if let labelEl = toggle.querySelector(".button-label") {
+        labelEl.textContent = shortcutMode.buttonText
+      } else {
+        toggle.textContent = shortcutMode.buttonText
+      }
+      toggle.setAttribute(.ariaLabel, shortcutMode.ariaLabel)
+      toggle.setAttribute(data("shortcut-mode"), shortcutMode.storageValue)
+    }
+
+    private func setShortcutMode(
+      _ mode: KeyboardShortcuts.SearchShortcutMode, persist: Bool, notify: Bool
+    ) {
+      shortcutMode = mode
+      if persist {
+        let saved = localStorage.trySetItem(KeyboardShortcuts.storageKey, mode.storageValue)
+        shortcutModeInMemoryOnly = !saved
+      }
+      syncShortcutButton()
+      if notify {
+        document.dispatchEvent(
+          CustomEvent(type: KeyboardShortcuts.shortcutChangeEvent, detail: mode.storageValue))
+      }
+    }
+
+    private func currentShortcutMode() -> KeyboardShortcuts.SearchShortcutMode {
+      switch localStorage.tryGetItem(KeyboardShortcuts.storageKey) {
+      case .value(let raw):
+        let parsed = KeyboardShortcuts.parseSearchShortcutMode(raw)
+        if parsed != shortcutMode {
+          setShortcutMode(parsed, persist: false, notify: false)
+        }
+        return parsed
+      case .missing:
+        if !shortcutModeInMemoryOnly && shortcutMode != .slash {
+          setShortcutMode(.slash, persist: false, notify: false)
+        }
+        return shortcutMode
+      case .unavailable:
+        return shortcutMode
+      }
+    }
+
+    private func ensureStatusElement(in typeahead: DOM.Element) -> DOM.Element {
+      if let existing = typeahead.querySelector(".typeahead-search-status") {
+        return existing
+      }
+      let status = document.createElement(.div)
+      let formID = typeahead.querySelector(".typeahead-search-form")?.getAttribute("id") ?? ""
+      if !stringIsEmpty(formID) {
+        status.setAttribute("id", stringJoin([formID, "-status"], separator: ""))
+      }
+      status.className = "typeahead-search-status"
+      status.setAttribute("role", "status")
+      status.setAttribute("aria-live", "polite")
+      status.setAttribute("aria-atomic", "true")
+      status.setAttribute(data("status"), TypeaheadSearchStatus.idle.dataStatus)
+      if let form = typeahead.querySelector(".typeahead-search-form") {
+        form.appendChild(status)
+      } else {
+        typeahead.appendChild(status)
+      }
+      return status
+    }
+
+    private func setSearchStatus(_ status: TypeaheadSearchStatus, in typeahead: DOM.Element) {
+      let statusEl = ensureStatusElement(in: typeahead)
+      let oldChildren = statusEl.querySelectorAll(":scope > *")
+      statusEl.innerHTML = ""
+      for child in oldChildren {
+        child.forgetIfDetached()
+      }
+      statusEl.setAttribute(data("status"), status.dataStatus)
+
+      switch status {
+      case .idle:
+        break
+      case .pending, .results, .empty:
+        statusEl.textContent = status.message
+      case .error:
+        let messageSpan = document.createElement(.span)
+        messageSpan.className = "typeahead-search-status-text"
+        messageSpan.textContent = status.message
+        statusEl.appendChild(messageSpan)
+
+        let retryButton = document.createElement(.button)
+        retryButton.setAttribute("type", "button")
+        retryButton.className = "search-menu-retry"
+        retryButton.textContent = "Retry"
+        statusEl.appendChild(retryButton)
+      }
+    }
+
+    private func clearResultsMenu(in typeahead: DOM.Element) {
+      if let existing = typeahead.querySelector(".typeahead-search-menu") {
+        existing.innerHTML = ""
+        existing.removeAttribute(data("results-query"))
+        existing.removeAttribute(data("results-generation"))
+        setResultsMenuOpen(existing, false)
+      }
+      typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
+    }
 
     private func setResultsMenuOpen(_ menu: DOM.Element, _ open: Bool) {
       if open {
@@ -649,6 +923,31 @@ struct SearchMenuQuery {
         }
       }
 
+      switch localStorage.tryGetItem(KeyboardShortcuts.storageKey) {
+      case .value(let raw):
+        setShortcutMode(KeyboardShortcuts.parseSearchShortcutMode(raw), persist: false, notify: false)
+      case .missing, .unavailable:
+        setShortcutMode(.slash, persist: false, notify: false)
+      }
+
+      if let shortcutToggle = document.querySelector(
+        "[data-search-menu=\"true\"] .search-menu-shortcut-toggle"
+      ) {
+        _ = shortcutToggle.addEventListener(.click) { [self] event in
+          event.preventDefault()
+          let nextMode = self.currentShortcutMode().next
+          self.setShortcutMode(nextMode, persist: true, notify: true)
+        }
+      }
+
+      _ = document.addEventListener("search-shortcut-change") { [self] event in
+        let raw = decodeSearchDetail(event.detail)
+        let parsed = KeyboardShortcuts.parseSearchShortcutMode(raw)
+        if parsed != self.shortcutMode {
+          self.setShortcutMode(parsed, persist: false, notify: false)
+        }
+      }
+
       let typeaheadElements = document.querySelectorAll(".search-menu-typeahead")
       for typeahead in typeaheadElements {
         hydrateTypeahead(typeahead)
@@ -656,14 +955,19 @@ struct SearchMenuQuery {
 
       document.addEventListener(.keydown) { [self] event in
         let key = event.key
-        
-        // Open menu with unmodified '/' shortcut
-        if stringEquals(key, "/") && !self.isMenuOpen && !event.defaultPrevented && !event.metaKey && !event.ctrlKey
-          && !event.altKey && !SheetMotion.hasBlockingTopLayerOverlay()
-        {
-          if !KeyboardShortcuts.isEditable(event.target)
-            && !KeyboardShortcuts.isEditable(document.activeElement)
-          {
+
+        // Open menu using user-configured global shortcut (default: '/' or Cmd/Ctrl+K)
+        if !self.isMenuOpen && !event.defaultPrevented && !SheetMotion.hasBlockingTopLayerOverlay() {
+          let isEditable = KeyboardShortcuts.isEditable(event.target)
+            || KeyboardShortcuts.isEditable(document.activeElement)
+          if KeyboardShortcuts.shouldOpenSearch(
+            key: key,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            mode: self.currentShortcutMode(),
+            isEditable: isEditable
+          ) {
             event.preventDefault()
             self.openMenu()
           }
@@ -752,6 +1056,10 @@ struct SearchMenuQuery {
         _ = container.dataset["resultVoiceNamesKey"] = self.resultVoiceNamesKey
         _ = container.dataset["resultHomographKey"] = self.resultHomographKey
         _ = container.dataset["resultColorKey"] = self.resultColorKey
+
+        if let panel = container.querySelector("[role='tabpanel']") {
+          panel.setAttribute("aria-labelledby", stringJoin(["search-menu-tab-", tabName], separator: ""))
+        }
       }
 
       // Single shared handler for both pointer and keyboard (ArrowLeft/ArrowRight/Home/End)
@@ -773,16 +1081,12 @@ struct SearchMenuQuery {
 
             if tabChanged {
               self.searchSequence += 1
-              if let menu = typeahead.querySelector(".typeahead-search-menu") {
-                menu.innerHTML = ""
-                menu.removeAttribute(data("results-query"))
-                menu.removeAttribute(data("results-generation"))
-                self.setResultsMenuOpen(menu, false)
-              }
-              typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
+              self.clearResultsMenu(in: typeahead)
               let query = input.value
               if self.isMenuOpen && !stringIsEmpty(query) {
                 self.performSearch(query: query, typeahead: typeahead)
+              } else {
+                self.setSearchStatus(.idle, in: typeahead)
               }
             }
           }
@@ -856,9 +1160,26 @@ struct SearchMenuQuery {
         }
       }
 
-      // Synchronously invalidate in-flight requests as soon as the user edits the input
+      // Synchronously invalidate in-flight requests and clear status on input edit
       typeahead.addEventListener("typeahead-input-changed") { [self] _ in
         self.searchSequence += 1
+        self.setSearchStatus(.idle, in: typeahead)
+      }
+
+      // Retry failed search requests via delegated click on `.search-menu-retry`
+      _ = typeahead.addEventListener(.click) { [self] (event: Event) in
+        guard let target = event.target, target.closest(".search-menu-retry") != nil else { return }
+        event.preventDefault()
+        event.stopPropagation()
+        if let input = typeahead.querySelector("input") {
+          input.focus(DOM.FocusOptions(preventScroll: true))
+        }
+        let liveQuery = (typeahead.querySelector("input") as? HTML.HTMLInputElement)?.value ?? ""
+        guard !stringIsEmpty(liveQuery) else {
+          self.setSearchStatus(.idle, in: typeahead)
+          return
+        }
+        self.performSearch(query: liveQuery, typeahead: typeahead)
       }
 
       // Listen for custom 'typeahead-input' event from TypeaheadSearchInstance
@@ -867,13 +1188,8 @@ struct SearchMenuQuery {
 
         guard !stringIsEmpty(query) else {
           self.searchSequence += 1
-          if let menu = typeahead.querySelector(".typeahead-search-menu") {
-            menu.innerHTML = ""
-            menu.removeAttribute(data("results-query"))
-            menu.removeAttribute(data("results-generation"))
-            self.setResultsMenuOpen(menu, false)
-          }
-          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
+          self.clearResultsMenu(in: typeahead)
+          self.setSearchStatus(.idle, in: typeahead)
           return
         }
 
@@ -905,22 +1221,6 @@ struct SearchMenuQuery {
       }
     }
 
-    private struct SearchResultItem: Sendable {
-      let id: Int
-      let text: String
-      let subtext: String
-      /// Its voice names as text (`voiceNames`): a biblio-record's own, a
-      /// lexico-record's those of the work holding its earliest attestation; "—" for none.
-      let voiceNames: String
-      /// Its type (Book, Noun…); "" when it has none.
-      let type: String
-      /// The record's own path, as the answer gives it: every result
-      /// carries one (`SearchResultDTO.url`).
-      let url: String
-      let homograph: Int
-      let color: String
-    }
-
     private func performSearch(query: String, typeahead: DOM.Element) {
       guard isMenuOpen else { return }
       // Preserve the exact live query for response validation and result tagging;
@@ -932,6 +1232,7 @@ struct SearchMenuQuery {
       let url = stringJoin([searchEndpoint, "?", searchField, "=", encodedQuery], separator: "")
       searchSequence += 1
       let sequence = searchSequence
+      setSearchStatus(.pending, in: typeahead)
 
       typeahead.fetch(url) { [self] (jsonString: String?) in
         guard sequence == self.searchSequence && self.isMenuOpen else { return }
@@ -940,8 +1241,8 @@ struct SearchMenuQuery {
         let liveGeneration = typeahead.getAttribute(data("input-generation")) ?? ""
         guard stringEquals(liveGeneration, inputGeneration) else { return }
         guard let json = jsonString, let results = self.parseSearchResponse(json) else {
-          self.updateTypeaheadMenu(
-            typeahead: typeahead, results: [], query: originalQuery, generation: inputGeneration)
+          self.clearResultsMenu(in: typeahead)
+          self.setSearchStatus(.error, in: typeahead)
           return
         }
 
@@ -966,16 +1267,11 @@ struct SearchMenuQuery {
     }
 
     private func updateTypeaheadMenu(
-      typeahead: DOM.Element, results: [SearchResultItem], query: String, generation: String
+      typeahead: DOM.Element, results: [SearchMenuResponseItem], query: String, generation: String
     ) {
       if results.isEmpty {
-        if let existing = typeahead.querySelector(".typeahead-search-menu") {
-          existing.innerHTML = ""
-          existing.removeAttribute(data("results-query"))
-          existing.removeAttribute(data("results-generation"))
-          setResultsMenuOpen(existing, false)
-        }
-        typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
+        clearResultsMenu(in: typeahead)
+        setSearchStatus(.empty, in: typeahead)
         return
       }
 
@@ -1067,6 +1363,7 @@ struct SearchMenuQuery {
 
       // Dispatch event for TypeaheadSearchInstance to re-scan menu items
       typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: query))
+      setSearchStatus(.results(limitedResults.count), in: typeahead)
 
       // Lock body scroll when dropdown is shown
       if !results.isEmpty {
@@ -1074,56 +1371,15 @@ struct SearchMenuQuery {
       }
     }
 
-    private func parseSearchResponse(_ json: String) -> [SearchResultItem]? {
-      let jsonString = json
-
-      // Manual JSONFormattable Parsing to avoid Foundation dependency in Wasm
-      var results: [SearchResultItem] = []
-
-      let exactStrs = searchResultArray(in: jsonString, key: "exact")
-      let partialStrs = searchResultArray(in: jsonString, key: "partial")
-
-      var allStrs = exactStrs + partialStrs
-      
-      // If no exact/partial arrays found, try parsing as a simple array of objects
-      if allStrs.isEmpty {
-        let trimmed = stringTrim(jsonString)
-        if stringStartsWith(trimmed, "[") && stringEndsWith(trimmed, "]") {
-          let content = stringSubstring(trimmed, from: 1, to: cStringLength(trimmed) - 1)
-          allStrs = searchResultObjects(in: content)
-        }
-      }
-
-      for str in allStrs {
-        let textValue = searchResultValue(in: str, key: resultTextKey)
-        let subtextValue = searchResultValue(in: str, key: resultSubtextKey)
-        let voiceNamesValue = searchResultValue(in: str, key: resultVoiceNamesKey)
-
-        // Its homograph number where its address is numbered; 0 for none.
-        let homographStr = searchResultValue(in: str, key: resultHomographKey)
-        let homograph = parseInt(homographStr) ?? 0
-        let idStr = searchResultValue(in: str, key: "id")
-        let id = parseInt(idStr) ?? 0
-
-        let colorValue = searchResultValue(in: str, key: resultColorKey)
-        let color = stringIsEmpty(colorValue) ? "blue" : colorValue
-
-        if !stringIsEmpty(textValue) {
-          results.append(
-            SearchResultItem(
-              id: id,
-              text: textValue,
-              subtext: subtextValue,
-              voiceNames: voiceNamesValue,
-              type: searchResultValue(in: str, key: "class"),
-              url: searchResultValue(in: str, key: "url"),
-              homograph: homograph,
-              color: color
-            ))
-        }
-      }
-
-      return results
+    private func parseSearchResponse(_ json: String) -> [SearchMenuResponseItem]? {
+      SearchMenuResponse.parse(
+        json,
+        textKey: resultTextKey,
+        subtextKey: resultSubtextKey,
+        voiceNamesKey: resultVoiceNamesKey,
+        homographKey: resultHomographKey,
+        colorKey: resultColorKey
+      )
     }
 
     private func toggleMenu() {
@@ -1190,10 +1446,17 @@ struct SearchMenuQuery {
     }
 
     private func openMenu() {
-      // Remember the invoker so dismissing Search restores focus instead of dropping it on <body>.
+      // Remember the scroll position and invoker so dismissing Search restores
+      // reading position and focus without snapping back to the top of the page.
+      if !isMenuOpen {
+        savedScrollX = window.scrollX
+        savedScrollY = window.scrollY
+        hasSavedScroll = true
+      }
       if let active = document.activeElement, active.closest("[data-search-menu='true']") == nil {
         lastInvoker = active
       }
+      _ = currentShortcutMode()
       // Signal ellipsis menu to close (NavbarHydration listens)
       document.dispatchEvent(CustomEvent(type: "search-menu-opened", detail: "{}"))
 
@@ -1256,30 +1519,35 @@ struct SearchMenuQuery {
           _ = menu.dataset["state"] = "closed"
         }
 
-        // Re-enable body scroll
+        // Re-enable body scroll before restoring saved scroll coordinates.
         setBodySearchMenuOpen(false)
 
-        // Clear search input
-        if let input = menu.querySelector("input") {
+        // Unified reset synchronizes input value, Clear button, pending timers,
+        // request generation, listbox results, and status region.
+        if let typeahead = menu.querySelector(".search-menu-typeahead") {
+          typeahead.dispatchEvent(CustomEvent(type: "search-reset", detail: "blur"))
+        } else if let input = menu.querySelector("input") {
           (input as? HTML.HTMLInputElement)?.value = ""
           input.blur()
         }
+      } else {
+        setBodySearchMenuOpen(false)
+      }
 
-        // Clear any search results
-        if let resultsMenu = menu.querySelector(".typeahead-search-menu") {
-          resultsMenu.innerHTML = ""
-          resultsMenu.removeAttribute(data("results-query"))
-          resultsMenu.removeAttribute(data("results-generation"))
-          setResultsMenuOpen(resultsMenu, false)
-        }
-        if let typeahead = menu.querySelector(".search-menu-typeahead") {
-          typeahead.dispatchEvent(CustomEvent(type: "typeahead-menu-updated", detail: ""))
-        }
+      if hasSavedScroll {
+        let scrollX = savedScrollX
+        let scrollY = savedScrollY
+        hasSavedScroll = false
+        savedScrollX = 0
+        savedScrollY = 0
+        window.scrollTo(scrollX, scrollY, behavior: .auto)
       }
 
       if let invoker = lastInvoker {
         lastInvoker = nil
-        invoker.focus()
+        if invoker.isConnected && invoker.closest("[inert], [hidden]") == nil {
+          invoker.focus(DOM.FocusOptions(preventScroll: true))
+        }
       }
     }
   }

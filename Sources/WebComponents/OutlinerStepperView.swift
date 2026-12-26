@@ -431,8 +431,8 @@ import EmbeddedSwiftUtilities
       guard let hold else {
         trigger.setAttribute(data("tooltip-off"), "true")
         trigger.setAttribute(data("pins"), "false")
-        trigger.removeAttribute("tabindex")
         TooltipHydration.dismiss(trigger)
+        TooltipHydration.syncTrigger(trigger)
         return
       }
       if let link = TooltipHydration.bubble(of: trigger)?.querySelector("a") {
@@ -441,7 +441,7 @@ import EmbeddedSwiftUtilities
       }
       trigger.setAttribute(data("tooltip-off"), "false")
       trigger.setAttribute(data("pins"), "true")
-      trigger.setAttribute("tabindex", "0")
+      TooltipHydration.syncTrigger(trigger)
     }
 
     // MARK: - Marking

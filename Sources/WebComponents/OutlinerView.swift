@@ -835,16 +835,16 @@ public enum OutlineNumberAdvance {
             // Large: a thumb's size, as the button sizes give it.
             div {
               ButtonView(
-                icon: ArrowUpIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .quiet, size: .large,
+                icon: ArrowUpIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .plain, size: .large,
                 ariaLabel: "Shift up", data: [("outliner-action", "up")])
               ButtonView(
-                icon: ArrowDownIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .quiet, size: .large,
+                icon: ArrowDownIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .plain, size: .large,
                 ariaLabel: "Shift down", data: [("outliner-action", "down")])
               ButtonView(
-                icon: ArrowLeftIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .quiet, size: .large,
+                icon: ArrowLeftIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .plain, size: .large,
                 ariaLabel: "Outdent", data: [("outliner-action", "outdent")])
               ButtonView(
-                icon: ArrowRightIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .quiet, size: .large,
+                icon: ArrowRightIconView(size: ButtonView.ButtonSize.large.iconSize), weight: .plain, size: .large,
                 ariaLabel: "Indent", data: [("outliner-action", "indent")])
             }
             .class("outliner-toolbar-moves")

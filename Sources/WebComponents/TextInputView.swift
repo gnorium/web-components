@@ -84,6 +84,14 @@ public struct TextInputView: HTMLContent {
   /// More attributes on the input itself, by name: what a control built on
   /// the field says it is (ComboboxView's `role`, `aria-expanded`…).
   let inputAttributes: [(String, String)]
+  /// Accessible name when no visible label is drawn (for example, filter bar
+  /// value inputs); ignored when `label` is non-empty or `aria-label` is set
+  /// explicitly in `inputAttributes`.
+  let ariaLabel: String?
+  /// IDs of elements describing this input (help text, descriptions, or
+  /// server-rendered validation messages), merged cleanly with any
+  /// `aria-describedby` passed through `inputAttributes`.
+  let ariaDescribedby: String?
 
   public enum InputType: String, Sendable {
     case text
@@ -150,7 +158,9 @@ public struct TextInputView: HTMLContent {
     pattern: String? = nil,
     matches: String? = nil,
     messages: ConstraintMessages = ConstraintMessages(),
-    inputAttributes: [(String, String)] = []
+    inputAttributes: [(String, String)] = [],
+    ariaLabel: String? = nil,
+    ariaDescribedby: String? = nil
   ) {
     self.id = id
     self.name = name
@@ -190,6 +200,8 @@ public struct TextInputView: HTMLContent {
     self.optionalFlag = optionalFlag
     self.labelMarks = labelMarks
     self.inputAttributes = inputAttributes
+    self.ariaLabel = ariaLabel
+    self.ariaDescribedby = ariaDescribedby
   }
 
   public func build() -> DOM.Node {
@@ -251,8 +263,34 @@ public struct TextInputView: HTMLContent {
     for (name, message) in messages.dataAttributes {
       inputEl = inputEl.data(name, message)
     }
-    for (name, value) in inputAttributes {
-      inputEl = inputEl.addingAttribute(name, value)
+    var hasExplicitAriaInvalid = false
+    var hasExplicitAriaLabel = false
+    var describedByLists: [String?] = []
+    for (attrName, attrValue) in inputAttributes {
+      let loweredName = stringLowercased(attrName)
+      if stringEquals(loweredName, "aria-describedby") {
+        describedByLists.append(attrValue)
+      } else {
+        if stringEquals(loweredName, "aria-invalid") {
+          hasExplicitAriaInvalid = true
+        }
+        if stringEquals(loweredName, "aria-label") {
+          hasExplicitAriaLabel = true
+        }
+        inputEl = inputEl.addingAttribute(attrName, attrValue)
+      }
+    }
+    if stringIsEmpty(labelText), !hasExplicitAriaLabel, let ariaLabel, !stringIsEmpty(ariaLabel) {
+      inputEl = inputEl.ariaLabel(ariaLabel)
+    }
+    if let ariaDescribedby {
+      describedByLists.append(ariaDescribedby)
+    }
+    if let mergedDescribedBy = FieldValidationARIA.mergedDescribedBy(describedByLists) {
+      inputEl = inputEl.ariaDescribedby(mergedDescribedBy)
+    }
+    if status.isError && !hasExplicitAriaInvalid {
+      inputEl = inputEl.ariaInvalid(true)
     }
 
     var container = div {
@@ -605,8 +643,22 @@ public struct TextInputView: HTMLContent {
       // them.
       selector("&:not(.text-input-disabled):not(:has(.text-input-input:disabled)):not(.text-input-read-only):not(.text-input-error) .text-input-input:focus") {
         borderColor(borderColorBlue).important()
-        outline(borderWidthBase, .solid, borderColorBlue).important()
+        outline(borderWidthBase, .solid, borderColorBlueFocus).important()
         outlineOffset(px(0)).important()
+      }
+      // Every enabled focusable input—including read-only fields such as
+      // date-range endpoints and primary keys—shows a clear keyboard focus ring.
+      selector("&:not(.text-input-disabled):not(:has(.text-input-input:disabled)):not(.text-input-error) .text-input-input:focus-visible") {
+        borderColor(borderColorBlueFocus).important()
+        outline(borderWidthBase, .solid, borderColorBlueFocus).important()
+        outlineOffset(px(0)).important()
+      }
+      // Error inputs keep their red border while adding a separated blue
+      // keyboard focus ring so both states remain perceivable together.
+      selector("&.text-input-error:not(.text-input-disabled):not(:has(.text-input-input:disabled)) .text-input-input:focus-visible") {
+        borderColor(borderColorRed).important()
+        outline(borderWidthThick, .solid, borderColorBlueFocus).important()
+        outlineOffset(px(2)).important()
       }
       selector("& .text-input-start-icon", "& .text-input-end-icon") {
         position(.absolute)
@@ -713,11 +765,30 @@ public struct TextInputView: HTMLContent {
     private var input: DOM.Element?
     private var clearButton: DOM.Element?
     private var isClearable: Bool = false
+    private var lifecycle: FilterControlLifecycle
 
     fileprivate var isConnected: Bool { textInput.isConnected }
 
+    fileprivate func shouldPrune() -> Bool {
+      lifecycle.shouldPrune(isConnected: isConnected)
+    }
+
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      textInput.id == target.id || target.contains(textInput)
+    }
+
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      textInput.removeAttribute(data("text-input-hydrated"))
+    }
+
     init(textInput: DOM.Element) {
       self.textInput = textInput
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: textInput.isConnected)
 
       input = textInput.querySelector(".text-input-input")
       clearButton = textInput.querySelector(".text-input-clear-button")
@@ -806,10 +877,23 @@ public struct TextInputView: HTMLContent {
       hydrateAllTextInputs()
     }
 
+    private func pruneDisconnectedInstances() {
+      var kept: [TextInputInstance] = []
+      kept.reserveCapacity(instances.count)
+      for input in instances {
+        if input.shouldPrune() {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      instances = kept
+    }
+
     public static func hydrateIfPresent() {
       guard document.querySelector(".text-input-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { !$0.isConnected }
+        instance.pruneDisconnectedInstances()
         instance.hydrateAllTextInputs()
       } else {
         instance = TextInputHydration()
@@ -833,7 +917,7 @@ public struct TextInputView: HTMLContent {
     public func hydrate(element: DOM.Element) {
       if stringEquals(element.dataset["textInputHydrated"] ?? "", "true") { return }
       element.dataset["textInputHydrated"] = "true"
-      instances.removeAll { !$0.isConnected }
+      pruneDisconnectedInstances()
       let instance = TextInputInstance(textInput: element)
       instances.append(instance)
     }
@@ -845,6 +929,22 @@ public struct TextInputView: HTMLContent {
       for textInput in root.querySelectorAll(".text-input-view") {
         hydrator.hydrate(element: textInput)
       }
+    }
+
+    /// Disposes any text input instances at or inside `root` (and prunes
+    /// already disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      guard let hydration = instance else { return }
+      var kept: [TextInputInstance] = []
+      kept.reserveCapacity(hydration.instances.count)
+      for input in hydration.instances {
+        if input.shouldDispose(in: root) {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      hydration.instances = kept
     }
 
     private init(binding: Bool) {}
@@ -869,6 +969,7 @@ public struct TextInputView: HTMLContent {
       type: TextInputView.InputType = .text,
       fullWidth: Bool = true,
       class: String = "",
+      ariaLabel: String? = nil,
       hydrator: TextInputHydration? = nil
     ) -> DOM.Element {
       let view = TextInputView(
@@ -878,7 +979,8 @@ public struct TextInputView: HTMLContent {
         value: value,
         type: type,
         fullWidth: fullWidth,
-        class: `class`
+        class: `class`,
+        ariaLabel: ariaLabel
       )
       let element = renderDetachedElement(view.render())
       hydrator?.hydrate(element: element)

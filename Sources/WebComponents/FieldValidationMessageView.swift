@@ -146,6 +146,96 @@ public struct ConstraintMessages: Sendable {
   }
 }
 
+/// Pure, WASM-safe ARIA token helpers shared by `TextInputView`,
+/// `TextAreaView`, and `FieldValidationHydration`.
+public enum FieldValidationARIA {
+  /// Suffix appended to a control's ID to form its validation message ID.
+  public static let validationMessageSuffix = "-validation-message"
+
+  /// Merges one or more whitespace-separated ID lists into a single
+  /// space-separated `aria-describedby` attribute value, preserving first-seen
+  /// order and omitting empty or duplicate tokens. Returns `nil` when empty.
+  public static func mergedDescribedBy(_ lists: [String?]) -> String? {
+    var tokens: [String] = []
+    for entry in lists {
+      guard case .some(let raw) = entry else { continue }
+      let bytes = Array(raw.utf8)
+      var start = 0
+      var index = 0
+      while index <= bytes.count {
+        let isBreak =
+          index == bytes.count
+          || bytes[index] == 32
+          || bytes[index] == 9
+          || bytes[index] == 10
+          || bytes[index] == 13
+        if isBreak {
+          if index > start {
+            let token = String(decoding: bytes[start..<index], as: UTF8.self)
+            if !tokens.contains(where: { stringEquals($0, token) }) {
+              tokens.append(token)
+            }
+          }
+          start = index + 1
+        }
+        index += 1
+      }
+    }
+    return tokens.isEmpty ? nil : stringJoin(tokens, separator: " ")
+  }
+
+  /// Removes `token` from a whitespace-separated `aria-describedby` attribute
+  /// value while preserving all unrelated tokens (such as field description
+  /// and help-text IDs) in first-seen order. Returns `nil` when empty.
+  public static func removingDescribedByToken(_ existing: String?, token: String) -> String? {
+    guard case .some(let raw) = existing else { return nil }
+    let target = stringTrim(token)
+    var kept: [String] = []
+    let bytes = Array(raw.utf8)
+    var start = 0
+    var index = 0
+    while index <= bytes.count {
+      let isBreak =
+        index == bytes.count
+        || bytes[index] == 32
+        || bytes[index] == 9
+        || bytes[index] == 10
+        || bytes[index] == 13
+      if isBreak {
+        if index > start {
+          let part = String(decoding: bytes[start..<index], as: UTF8.self)
+          if (stringIsEmpty(target) || !stringEquals(part, target))
+            && !kept.contains(where: { stringEquals($0, part) })
+          {
+            kept.append(part)
+          }
+        }
+        start = index + 1
+      }
+      index += 1
+    }
+    return kept.isEmpty ? nil : stringJoin(kept, separator: " ")
+  }
+
+  /// Extracts the owning control ID from a `<controlID>-validation-message` ID,
+  /// returning `nil` when the ID does not follow the suffix convention or has
+  /// an empty control stem.
+  public static func controlID(forValidationMessageID messageID: String) -> String? {
+    guard stringEndsWith(messageID, validationMessageSuffix) else { return nil }
+    let stem = stringRemoveSuffix(messageID, validationMessageSuffix)
+    return stringIsEmpty(stem) ? nil : stem
+  }
+
+  /// Whether `tagName` identifies a native form control that can own
+  /// `aria-invalid` and `aria-describedby` for a field validation message.
+  public static func isFormControlTag(_ tagName: String) -> Bool {
+    let upper = stringUppercased(tagName)
+    return stringEquals(upper, "INPUT")
+      || stringEquals(upper, "TEXTAREA")
+      || stringEquals(upper, "SELECT")
+  }
+}
+
 #if CLIENT
   import WebAPIs
 
@@ -174,8 +264,13 @@ public struct ConstraintMessages: Sendable {
       "input[required], input[minlength], input[maxlength], input[pattern], input[type='email'], input[type='url'], input[data-matches], textarea[required], textarea[minlength], textarea[maxlength]"
 
     public static func hydrateIfPresent() {
-      guard let _ = document.querySelector("form[novalidate]") else { return }
-      guard instance == nil else { return }
+      let hasNoValidateForm = document.querySelector("form[novalidate]") != nil
+      let hasServerError = document.querySelector(".field-validation-message-view[data-status=\"error\"][id]") != nil
+      guard hasNoValidateForm || hasServerError else { return }
+      if let existing = instance {
+        existing.syncServerRenderedErrors()
+        return
+      }
       instance = FieldValidationHydration()
     }
 
@@ -198,9 +293,54 @@ public struct ConstraintMessages: Sendable {
       // Not on blur: a message drawn as a field loses focus moves the
       // button under the pointer, and the click that blurred it misses.
       _ = document.addEventListener(.input) { event in
-        guard let control = FieldValidationHydration.control(event.target) else { return }
-        guard let form = FieldValidationHydration.owner(of: control) else { return }
-        FieldValidationHydration.revalidateTouched(in: form)
+        if let control = FieldValidationHydration.control(event.target),
+          let form = FieldValidationHydration.owner(of: control)
+        {
+          FieldValidationHydration.revalidateTouched(in: form)
+          return
+        }
+        // An unconstrained control with a synced server-rendered error (such as
+        // `#edit-profile-password`) clears its own error as soon as the user edits it.
+        if let target = event.target,
+          FieldValidationARIA.isFormControlTag(target.tagName),
+          let _ = target.getAttribute("data-validation-touched"),
+          let form = FieldValidationHydration.owner(of: target),
+          let _ = form.getAttribute("novalidate")
+        {
+          if let message = FieldValidationHydration.message(for: target) {
+            FieldValidationHydration.show(message, on: target)
+          } else {
+            FieldValidationHydration.clear(target)
+            target.removeAttribute("data-validation-touched")
+          }
+        }
+      }
+
+      syncServerRenderedErrors()
+    }
+
+    /// Binds pre-rendered server validation error messages
+    /// (`.field-validation-message-view[data-status="error"][id]`) to their
+    /// owning form controls on hydration so assistive technology sees
+    /// `aria-invalid="true"` and `aria-describedby` without clobbering
+    /// unrelated tokens, and marks each control touched so user edits clear
+    /// the error once fixed.
+    func syncServerRenderedErrors() {
+      let messages = document.querySelectorAll(".field-validation-message-view[data-status=\"error\"][id]")
+      for message in messages {
+        guard let msgID = message.getAttribute("id"),
+          let controlID = FieldValidationARIA.controlID(forValidationMessageID: msgID),
+          let control = document.getElementById(controlID),
+          FieldValidationARIA.isFormControlTag(control.tagName)
+        else { continue }
+        _ = control.setAttribute("aria-invalid", "true")
+        if let merged = FieldValidationARIA.mergedDescribedBy([
+          control.getAttribute("aria-describedby"),
+          msgID,
+        ]) {
+          _ = control.setAttribute("aria-describedby", merged)
+        }
+        _ = control.setAttribute("data-validation-touched", "true")
       }
     }
 
@@ -416,16 +556,11 @@ public struct ConstraintMessages: Sendable {
       }
 
       _ = control.setAttribute("aria-invalid", "true")
-      let describedBy = control.getAttribute("aria-describedby") ?? ""
-      var tokens: [String] = []
-      var present = false
-      for token in stringSplit(describedBy, separator: " ") where !stringIsEmpty(token) {
-        tokens.append(token)
-        if stringEquals(token, id) { present = true }
-      }
-      if !present {
-        tokens.append(id)
-        _ = control.setAttribute("aria-describedby", stringJoin(tokens, separator: " "))
+      if let merged = FieldValidationARIA.mergedDescribedBy([
+        control.getAttribute("aria-describedby"),
+        id,
+      ]) {
+        _ = control.setAttribute("aria-describedby", merged)
       }
       setErrorState(true, on: control)
     }
@@ -442,16 +577,13 @@ public struct ConstraintMessages: Sendable {
         }
       }
       control.removeAttribute("aria-invalid")
-      if let describedBy = control.getAttribute("aria-describedby") {
-        var kept: [String] = []
-        for token in stringSplit(describedBy, separator: " ") where !stringEquals(token, id) && !stringIsEmpty(token) {
-          kept.append(token)
-        }
-        if kept.isEmpty {
-          control.removeAttribute("aria-describedby")
-        } else {
-          _ = control.setAttribute("aria-describedby", stringJoin(kept, separator: " "))
-        }
+      if let updated = FieldValidationARIA.removingDescribedByToken(
+        control.getAttribute("aria-describedby"),
+        token: id
+      ) {
+        _ = control.setAttribute("aria-describedby", updated)
+      } else {
+        control.removeAttribute("aria-describedby")
       }
       setErrorState(false, on: control)
     }

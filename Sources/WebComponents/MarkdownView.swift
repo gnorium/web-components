@@ -22,9 +22,14 @@
   /// typographic and horizontal-scroll table treatment.
   public struct MarkdownView: HTMLContent {
     let markdown: String
+    let imagePolicy: MarkdownRenderer.ImagePolicy
 
-    public init(_ markdown: String) {
+    public init(
+      _ markdown: String,
+      imagePolicy: MarkdownRenderer.ImagePolicy = .sameOriginOnly
+    ) {
       self.markdown = markdown
+      self.imagePolicy = imagePolicy
     }
 
     public func build() -> DOM.Node {
@@ -33,7 +38,7 @@
       _ = CodeBlockView(language: "", codeHTML: "").build()
       return div {
         HTMLText(
-          content: MarkdownRenderer.render(markdown) { language, code in
+          content: MarkdownRenderer.render(markdown, imagePolicy: imagePolicy) { language, code in
             CodeBlockView(language: language, codeHTML: code).render()
           }, isRaw: true)
       }

@@ -255,7 +255,7 @@ final class TEIPrintedLayoutTests: XCTestCase {
       """
     let nodes = elements(in: TEIView(teiXml: document).build())
     let page = try XCTUnwrap(classed("tei-page", in: nodes).first)
-    XCTAssertEqual(attribute("data-element-zones", of: page), "1:120 80 200 30")
+    XCTAssertEqual(attribute("data-element-zones", of: page), "1:120,80 320,80 320,110 120,110")
     let layer = try XCTUnwrap(nodes.first { attribute("data-layer", of: $0) == "rendering" })
     XCTAssertEqual(attribute("data-type-area", of: layer), "true")
     XCTAssertEqual(

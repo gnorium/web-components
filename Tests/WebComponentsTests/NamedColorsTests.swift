@@ -1,5 +1,7 @@
+import CSSBuilder
 import DesignTokens
 import Foundation
+import WebTypes
 import XCTest
 
 /// The named colors (user, 2026-10-11): twelve OKLCH hues 30° apart from
@@ -206,5 +208,255 @@ final class NamedColorsTests: XCTestCase {
       let values = order.map { NamedColors.apca(ramp[$0]!, on: page) }
       for (a, b) in zip(values, values.dropFirst()) { XCTAssertLessThan(a, b, "\(scheme) \(order.map { ramp[$0]! })") }
     }
+  }
+
+  // MARK: - Wave 47 WP-47A (F15 Guard, F16 Inverted Tokens, F17 Binary Input Border)
+
+  private static func customProperties(in css: String) -> [String: String] {
+    var result: [String: String] = [:]
+    for line in css.split(whereSeparator: \.isNewline) {
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      guard trimmed.hasPrefix("--"), trimmed.hasSuffix(";"), let colon = trimmed.firstIndex(of: ":") else {
+        continue
+      }
+      let name = String(trimmed[..<colon])
+      let value = trimmed[trimmed.index(after: colon)..<trimmed.index(before: trimmed.endIndex)]
+      result[name] = value.trimmingCharacters(in: .whitespaces)
+    }
+    return result
+  }
+
+  /// F15 regression guard: default light blue stays at APCA Lc 60 (`#0095EF`),
+  /// while increased-contrast light and both dark schemes meet WCAG 2 normal-text
+  /// contrast (>= 4.5:1) against the page.
+  func testBlueIncreasedContrastAndDarkSchemesMeetWCAGNormalText() {
+    XCTAssertEqual(NamedColors.namedLc, 60)
+    XCTAssertEqual(NamedColors.namedLcMoreContrast, 75)
+    XCTAssertEqual(NamedColors.clipHex(.blue, .light), "#0095EF")
+    for scheme in [NamedColors.Scheme.lightMoreContrast, .dark, .darkMoreContrast] {
+      XCTAssertGreaterThanOrEqual(
+        NamedColors.contrast(NamedColors.color(.blue, scheme), scheme.page),
+        4.5,
+        "\(scheme) blue must meet WCAG >= 4.5:1 on page"
+      )
+    }
+  }
+
+  /// F17 / Contract 2: `inputBinaryBorderGray` meets WCAG >= 3.0:1 against the
+  /// page and every table-row surface (stripe, stripe hover, stripe active) across
+  /// all four schemes, while keeping increased-contrast >= 6.9:1 on the page and
+  /// leaving `Neutral.allCases` and `--border` untouched.
+  func testInputBinaryBorderMeetsThreeToOneAcrossRowSurfaces() {
+    XCTAssertEqual(NamedColors.Neutral.allCases.count, 11)
+    for scheme in NamedColors.Scheme.allCases {
+      let gray = NamedColors.inputBinaryBorderGray(scheme)
+      let ramp = NamedColors.neutralRamp(scheme)
+      let page = scheme.isDark ? 0 : 255
+      let surfaces: [(String, Int)] = [
+        ("page", page),
+        ("fillSecondary", ramp[.fillSecondary]!),
+        ("fillTertiary", ramp[.fillTertiary]!),
+        ("fillGrayQuaternary", ramp[.fillGrayQuaternary]!),
+      ]
+      for (label, surface) in surfaces {
+        XCTAssertGreaterThanOrEqual(
+          NamedColors.wcag(gray, surface),
+          3.0,
+          "\(scheme) inputBinaryBorderGray (\(gray)) on \(label) (\(surface))"
+        )
+      }
+      if scheme.isMoreContrast {
+        XCTAssertGreaterThanOrEqual(
+          NamedColors.wcag(gray, page),
+          6.9,
+          "\(scheme) inputBinaryBorderGray on page"
+        )
+      }
+      let baseBorder = ramp[.border]!
+      if scheme.isDark {
+        XCTAssertGreaterThanOrEqual(gray, baseBorder, "\(scheme) at least as strong as base border")
+      } else {
+        XCTAssertLessThanOrEqual(gray, baseBorder, "\(scheme) at least as strong as base border")
+      }
+    }
+    // Tightest away-from-page gray in standard light: 134 meets >= 3:1 on fill 3 (234), 135 does not.
+    XCTAssertEqual(NamedColors.inputBinaryBorderGray(.light), 134)
+    XCTAssertLessThan(NamedColors.wcag(135, NamedColors.neutralRamp(.light)[.fillGrayQuaternary]!), 3.0)
+  }
+
+  /// F16 / Contract 1: `Scheme.inverted` pairs opposite polarity at the same
+  /// contrast level, yielding APCA Lc 60 / Lc 75 against the inverted surface
+  /// (`scheme.inverted.page`) for blue, orange, green, red, and gray, plus
+  /// WCAG >= 4.5:1 for blue on `.light`, `.lightMoreContrast`, and `.darkMoreContrast`.
+  func testInvertedSchemePairingMeetsAPCAAndWCAGOnInvertedSurfaces() {
+    XCTAssertEqual(NamedColors.Scheme.light.inverted, .dark)
+    XCTAssertEqual(NamedColors.Scheme.lightMoreContrast.inverted, .darkMoreContrast)
+    XCTAssertEqual(NamedColors.Scheme.dark.inverted, .light)
+    XCTAssertEqual(NamedColors.Scheme.darkMoreContrast.inverted, .lightMoreContrast)
+
+    let checkedNames: [NamedColors.Name] = [.blue, .orange, .green, .red, .gray]
+    for scheme in NamedColors.Scheme.allCases {
+      let inverted = scheme.inverted
+      XCTAssertEqual(inverted.inverted, scheme)
+      let invertedPage = inverted.isDark ? 0 : 255
+      let level = scheme.isMoreContrast ? NamedColors.namedLcMoreContrast : NamedColors.namedLc
+      for name in checkedNames {
+        let color = NamedColors.color(name, inverted)
+        if name == .gray {
+          let lc = abs(
+            NamedColors.APCA.lc(
+              text: NamedColors.rgb(color),
+              background: (invertedPage, invertedPage, invertedPage)
+            )
+          )
+          XCTAssertEqual(lc, level, accuracy: 1, "\(scheme) inverted gray")
+        } else {
+          XCTAssertEqual(
+            abs(NamedColors.lcP3(color, on: invertedPage)),
+            level,
+            accuracy: 0.1,
+            "\(scheme) inverted \(name)"
+          )
+        }
+      }
+    }
+
+    for scheme in [NamedColors.Scheme.light, .lightMoreContrast, .darkMoreContrast] {
+      let inverted = scheme.inverted
+      XCTAssertGreaterThanOrEqual(
+        NamedColors.contrast(NamedColors.color(.blue, inverted), inverted.page),
+        4.5,
+        "\(scheme) inverted blue WCAG on \(inverted) surface"
+      )
+    }
+  }
+
+  /// Contracts 1 & 2: Verify `NamedColorTokensCSS`, `NamedColorTokensP3CSS`,
+  /// `NeutralTokensCSS`, `AppliedTokensCSS`, and `WebConstants` emit and export
+  /// every inverted color and binary-input border token verbatim.
+  func testContract1AndContract2TokensEmittedInCSS() {
+    for scheme in NamedColors.Scheme.allCases {
+      let namedDecls = Self.customProperties(
+        in: CSSBuilder.render { pseudoClass(.root) { NamedColorTokensCSS(scheme) } }
+      )
+      for name in NamedColors.Name.allCases {
+        XCTAssertEqual(
+          namedDecls["--glyph-inverted-\(name.rawValue)"],
+          NamedColors.css(name, scheme.inverted),
+          "\(scheme) --glyph-inverted-\(name.rawValue)"
+        )
+      }
+
+      let p3Decls = Self.customProperties(
+        in: CSSBuilder.render { pseudoClass(.root) { NamedColorTokensP3CSS(scheme) } }
+      )
+      for hue in NamedColors.Hue.allCases {
+        XCTAssertEqual(
+          p3Decls["--glyph-inverted-\(hue.rawValue)"],
+          NamedColors.cssP3(hue: hue, scheme.inverted),
+          "\(scheme) P3 --glyph-inverted-\(hue.rawValue)"
+        )
+      }
+      XCTAssertNil(p3Decls["--glyph-inverted-gray"], "\(scheme) gray keeps achromatic sRGB value in P3")
+
+      let neutralDecls = Self.customProperties(
+        in: CSSBuilder.render { pseudoClass(.root) { NeutralTokensCSS(scheme) } }
+      )
+      let binaryGray = NamedColors.inputBinaryBorderGray(scheme)
+      XCTAssertEqual(
+        neutralDecls["--border-input-binary"],
+        NamedColors.css(NamedColors.oklch((binaryGray, binaryGray, binaryGray))),
+        "\(scheme) --border-input-binary"
+      )
+      XCTAssertEqual(
+        neutralDecls["--border"],
+        NamedColors.css(NamedColors.neutral(.border, scheme)),
+        "\(scheme) --border unchanged"
+      )
+      XCTAssertEqual(
+        neutralDecls["--border-secondary"],
+        NamedColors.css(NamedColors.neutral(.borderSecondary, scheme)),
+        "\(scheme) --border-secondary unchanged"
+      )
+    }
+
+    let appliedDecls = Self.customProperties(
+      in: CSSBuilder.render { pseudoClass(.root) { AppliedTokensCSS() } }
+    )
+    let expectedInvertedApplied: [(String, String, CSS.Color)] = [
+      ("--color-link-inverted", "var(--glyph-inverted-blue)", colorLinkInverted),
+      (
+        "--color-link-inverted-hover",
+        "color-mix(in oklab, var(--glyph-inverted-blue) 80%, var(--extreme-inverted))",
+        colorLinkInvertedHover
+      ),
+      (
+        "--color-link-inverted-active",
+        "color-mix(in oklab, var(--glyph-inverted-blue) 65%, var(--extreme-inverted))",
+        colorLinkInvertedActive
+      ),
+      ("--color-link-inverted-focus", "var(--glyph-inverted-blue)", colorLinkInvertedFocus),
+      ("--color-link-inverted-visited", "var(--glyph-inverted-orange)", colorLinkInvertedVisited),
+      (
+        "--color-link-inverted-visited-hover",
+        "color-mix(in oklab, var(--glyph-inverted-orange) 80%, var(--extreme-inverted))",
+        colorLinkInvertedVisitedHover
+      ),
+      (
+        "--color-link-inverted-visited-active",
+        "color-mix(in oklab, var(--glyph-inverted-orange) 65%, var(--extreme-inverted))",
+        colorLinkInvertedVisitedActive
+      ),
+      ("--color-green-inverted", "var(--glyph-inverted-green)", colorGreenInverted),
+      (
+        "--color-green-inverted-hover",
+        "color-mix(in oklab, var(--glyph-inverted-green) 80%, var(--extreme-inverted))",
+        colorGreenInvertedHover
+      ),
+      (
+        "--color-green-inverted-active",
+        "color-mix(in oklab, var(--glyph-inverted-green) 65%, var(--extreme-inverted))",
+        colorGreenInvertedActive
+      ),
+      ("--color-red-inverted", "var(--glyph-inverted-red)", colorRedInverted),
+      (
+        "--color-red-inverted-hover",
+        "color-mix(in oklab, var(--glyph-inverted-red) 80%, var(--extreme-inverted))",
+        colorRedInvertedHover
+      ),
+      (
+        "--color-red-inverted-active",
+        "color-mix(in oklab, var(--glyph-inverted-red) 65%, var(--extreme-inverted))",
+        colorRedInvertedActive
+      ),
+      ("--color-gray-inverted", "var(--glyph-inverted-gray)", colorGrayInverted),
+      (
+        "--color-gray-inverted-hover",
+        "color-mix(in oklab, var(--glyph-inverted-gray) 80%, var(--extreme-inverted))",
+        colorGrayInvertedHover
+      ),
+      (
+        "--color-gray-inverted-active",
+        "color-mix(in oklab, var(--glyph-inverted-gray) 65%, var(--extreme-inverted))",
+        colorGrayInvertedActive
+      ),
+    ]
+    for (token, expectedValue, constant) in expectedInvertedApplied {
+      XCTAssertEqual(appliedDecls[token], expectedValue, token)
+      XCTAssertEqual(constant.value, "var(\(token))", token)
+    }
+
+    XCTAssertEqual(borderInputBinary.value, "var(--border-input-binary)")
+    XCTAssertEqual(appliedDecls["--border-color-input-binary"], "var(--border-input-binary)")
+    XCTAssertEqual(
+      appliedDecls["--border-color-input-binary-hover"],
+      glyphColor(from: borderColorInputBinary, lShift: glyphLHoverOffset).value
+    )
+    XCTAssertEqual(
+      appliedDecls["--border-color-input-binary-active"],
+      glyphColor(from: borderColorInputBinary, lShift: glyphLActiveOffset).value
+    )
+    XCTAssertEqual(appliedDecls["--border-color-base"], "var(--border)")
+    XCTAssertEqual(appliedDecls["--border-color-subtle"], "var(--border-secondary)")
   }
 }

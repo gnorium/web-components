@@ -17,12 +17,27 @@ public struct PaginationFooterView: HTMLContent {
 
   /// - Parameters:
   ///   - info: The range text, already written.
-  ///   - pagination: The pager, or nil when there is no other page to go to.
+  ///   - pagination: The pager (for paged tables, always pass a `PaginationView`
+  ///     with disabled controls when there is only 1 page or 0 items so the
+  ///     footer stays persistent across filter states; `nil` remains supported
+  ///     for non-table lists without a pager).
   ///   - class: Extra classes on the row.
   public init(info: String, pagination: PaginationView?, class: String = "") {
     self.info = info
     self.pagination = pagination
     self.class = `class`
+  }
+
+  /// Standard range summary text for paged tables (e.g.
+  /// `"Showing results 0–0 of 0"` or `"Showing results 1–100 of 1,250"`).
+  public static func showingResultsInfo(start: Int, end: Int, total: Int) -> String {
+    let safeTotal = max(0, total)
+    let safeStart = safeTotal == 0 ? 0 : max(0, start)
+    let safeEnd = safeTotal == 0 ? 0 : max(safeStart, min(end, safeTotal))
+    let sRange = formatNumberWithCommas(safeStart)
+    let eRange = formatNumberWithCommas(safeEnd)
+    let tItems = formatNumberWithCommas(safeTotal)
+    return "Showing results \(sRange)–\(eRange) of \(tItems)"
   }
 
   public func build() -> DOM.Node {

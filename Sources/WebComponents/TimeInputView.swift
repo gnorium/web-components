@@ -35,6 +35,8 @@ public struct TimeInputView: HTMLContent {
   let placeholder: String
   let range: Bool
   let labelText: String
+  /// Accessible name used on the combobox trigger when `label` is empty.
+  let ariaLabel: String?
   let fullWidth: Bool
   let disabled: Bool
   let `class`: String
@@ -48,6 +50,7 @@ public struct TimeInputView: HTMLContent {
     placeholder: String = "Select a time",
     range: Bool = false,
     label: String = "",
+    ariaLabel: String? = nil,
     fullWidth: Bool = true,
     disabled: Bool = false,
     class: String = "",
@@ -59,6 +62,7 @@ public struct TimeInputView: HTMLContent {
     self.placeholder = placeholder
     self.range = range
     self.labelText = label
+    self.ariaLabel = ariaLabel
     self.fullWidth = fullWidth
     self.disabled = disabled
     self.`class` = `class`
@@ -114,6 +118,37 @@ public struct TimeInputView: HTMLContent {
       valueInput = valueInput.form(form)
     }
 
+    var triggerAttributes: [(String, String)] = [
+      ("role", "combobox"),
+      ("aria-haspopup", "dialog"),
+      ("aria-expanded", "false"),
+      ("aria-controls", "\(id)-popover"),
+    ]
+    if stringIsEmpty(labelText) {
+      let fallbackName: String
+      if let explicit = ariaLabel, !stringIsEmpty(explicit) {
+        fallbackName = explicit
+      } else if !stringIsEmpty(placeholder) {
+        fallbackName = placeholder
+      } else {
+        fallbackName = range ? "Choose times" : "Choose time"
+      }
+      triggerAttributes.append(("aria-label", fallbackName))
+    }
+
+    let toggleNode = ButtonView(
+      icon: IconView(icon: { s in ClockIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
+      weight: .plain,
+      size: .medium,
+      disabled: disabled,
+      ariaLabel: range ? "Choose times" : "Choose time",
+      class: "time-input-toggle"
+    ).build()
+    if let toggleElement = toggleNode as? DOM.Element {
+      toggleElement.attributes.append(("tabindex", "-1"))
+      toggleElement.attributes.append(("aria-hidden", "true"))
+    }
+
     return div {
       valueInput
 
@@ -127,17 +162,11 @@ public struct TimeInputView: HTMLContent {
         label: labelText,
         fullWidth: fullWidth,
         class: "time-input-field",
-        inputMode: HTML.InputMode.none
+        inputMode: HTML.InputMode.none,
+        inputAttributes: triggerAttributes
       )
 
-      ButtonView(
-        icon: IconView(icon: { s in ClockIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
-        weight: .plain,
-        size: .medium,
-        disabled: disabled,
-        ariaLabel: range ? "Choose times" : "Choose time",
-        class: "time-input-toggle"
-      )
+      toggleNode
 
       PopoverView(
         id: "\(id)-popover",
@@ -260,6 +289,8 @@ public struct TimeInputView: HTMLContent {
       }
       descendant(".time-input-popover .popover-body") {
         padding(spacing8).important()
+        overflowY(.auto)
+        CSS.Property("overscroll-behavior", "contain")
       }
       descendant(".time-input-popover .popover-footer") {
         padding(spacing8).important()
@@ -294,9 +325,11 @@ public struct TimeInputView: HTMLContent {
     private var start: TimeOfDay?
     private var end: TimeOfDay?
     private var isOpen = false
+    private var revealingProgrammatically = false
 
     init(root: DOM.Element) {
       self.root = root
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: root.isConnected)
       valueInput = root.querySelector(".time-input-value") as? HTML.HTMLInputElement
       field = root.querySelector(".time-input-field .text-input-input") as? HTML.HTMLInputElement
       toggle = root.querySelector(".time-input-toggle")
@@ -313,6 +346,7 @@ public struct TimeInputView: HTMLContent {
 
       root.setAttribute(data("hydrated"), true)
       if let field {
+        field.setAttribute("role", "combobox")
         field.setAttribute("aria-haspopup", "dialog")
         field.setAttribute("aria-expanded", "false")
         if let popover, let popoverID = popover.getAttribute("id") {
@@ -321,6 +355,7 @@ public struct TimeInputView: HTMLContent {
       }
       // The field is the keyboard's way in; the clock is the pointer's.
       toggle?.setAttribute("tabindex", "-1")
+      toggle?.setAttribute("aria-hidden", "true")
       bindEvents()
     }
 
@@ -380,6 +415,14 @@ public struct TimeInputView: HTMLContent {
             self.trapTab(event)
           }
         }
+        _ = popover.addEventListener("focusin") { [self] event in
+          guard self.isOpen, !self.revealingProgrammatically, let target = event.target else { return }
+          ScrollPort.revealManagedSurface(
+            surface: popover,
+            scrollable: target.closest(".time-input-column"),
+            focusTarget: target
+          )
+        }
       }
       // A tap or click anywhere else closes it, as the date picker's does.
       Self.listen()
@@ -393,15 +436,26 @@ public struct TimeInputView: HTMLContent {
       return Self.made
     }()
 
-    private var everConnected: Bool = false
+    private var lifecycle: FilterControlLifecycle
     fileprivate var isConnected: Bool { root.isConnected }
 
     fileprivate func shouldPrune() -> Bool {
-      if isConnected {
-        everConnected = true
-        return false
-      }
-      return everConnected
+      lifecycle.shouldPrune(isConnected: isConnected)
+    }
+
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      root.id == target.id || target.contains(root)
+    }
+
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      close(returnFocus: false)
+      Self.opened.removeAll { $0.number == number }
+      root.removeAttribute(data("hydrated"))
     }
 
     private static func listen() {
@@ -418,7 +472,29 @@ public struct TimeInputView: HTMLContent {
     }
 
     fileprivate static func pruneDisconnected() {
-      opened.removeAll { $0.shouldPrune() }
+      var kept: [TimeInputInstance] = []
+      kept.reserveCapacity(opened.count)
+      for input in opened {
+        if input.shouldPrune() {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      opened = kept
+    }
+
+    fileprivate static func disposeOpened(in target: DOM.Element) {
+      var kept: [TimeInputInstance] = []
+      kept.reserveCapacity(opened.count)
+      for input in opened {
+        if input.shouldDispose(in: target) {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      opened = kept
     }
 
     private func handleColumnKey(_ event: Event, column: DOM.Element) {
@@ -488,8 +564,14 @@ public struct TimeInputView: HTMLContent {
       if isEnd { end = time } else { start = time }
       commit()
       markAll()
+      revealingProgrammatically = true
       option.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
-      option.scrollIntoView(CSSOM.ScrollIntoViewOptions(block: .nearest))
+      revealingProgrammatically = false
+      if let popover {
+        ScrollPort.revealManagedSurface(surface: popover, scrollable: column, focusTarget: option)
+      } else {
+        ScrollPort.reveal(option, in: column)
+      }
     }
 
     /// The value and the field, from the times in force.
@@ -527,6 +609,7 @@ public struct TimeInputView: HTMLContent {
     private func open(fromKeyboard: Bool) {
       guard let popover else { return }
       if let _ = field?.getAttribute("disabled") { return }
+      lifecycle.noteConnected(isConnected)
       markAll()
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
@@ -534,12 +617,19 @@ public struct TimeInputView: HTMLContent {
       root.setAttribute(data("open"), true)
       field?.setAttribute("aria-expanded", "true")
       position()
-      // Each column brought round to its time.
-      for column in root.querySelectorAll(".time-input-column") {
-        column.querySelector("[tabindex=\"0\"]")?.scrollIntoView(CSSOM.ScrollIntoViewOptions(block: .nearest))
+      // Each column brought round to its time without scrolling outer clipped ancestors.
+      let columns = root.querySelectorAll(".time-input-column")
+      for column in columns {
+        if let selectedOption = column.querySelector("[tabindex=\"0\"]") {
+          ScrollPort.reveal(selectedOption, in: column)
+        }
       }
-      root.querySelector(".time-input-column [tabindex=\"0\"]")?
-        .focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
+      let firstColumn = columns.first
+      let focusOption = firstColumn?.querySelector("[tabindex=\"0\"]")
+      revealingProgrammatically = true
+      focusOption?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard))
+      revealingProgrammatically = false
+      ScrollPort.revealManagedSurface(surface: popover, scrollable: firstColumn, focusTarget: focusOption)
     }
 
     private func close(returnFocus: Bool) {
@@ -550,6 +640,9 @@ public struct TimeInputView: HTMLContent {
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
       popover?.style.setProperty("translate", "")
+      for column in root.querySelectorAll(".time-input-column") {
+        ScrollPort.resetManagedSurface(scrollable: column)
+      }
       if returnFocus {
         field?.focus(DOM.FocusOptions(preventScroll: true))
       }
@@ -576,11 +669,24 @@ public struct TimeInputView: HTMLContent {
       }
     }
 
+    private func pruneDisconnectedInstances() {
+      var kept: [TimeInputInstance] = []
+      kept.reserveCapacity(instances.count)
+      for input in instances {
+        if input.shouldPrune() {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      instances = kept
+      TimeInputInstance.pruneDisconnected()
+    }
+
     public static func hydrateIfPresent() {
       guard document.querySelector(".time-input-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { $0.shouldPrune() }
-        TimeInputInstance.pruneDisconnected()
+        instance.pruneDisconnectedInstances()
         for root in document.querySelectorAll(".time-input-view") {
           instance.hydrate(element: root)
         }
@@ -601,9 +707,26 @@ public struct TimeInputView: HTMLContent {
     /// Binds one input; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
-      instances.removeAll { $0.shouldPrune() }
-      TimeInputInstance.pruneDisconnected()
+      pruneDisconnectedInstances()
       instances.append(TimeInputInstance(root: element))
+    }
+
+    /// Disposes any time input instances at or inside `root` (and prunes already
+    /// disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      if let hydration = instance {
+        var kept: [TimeInputInstance] = []
+        kept.reserveCapacity(hydration.instances.count)
+        for input in hydration.instances {
+          if input.shouldDispose(in: root) {
+            input.dispose()
+          } else {
+            kept.append(input)
+          }
+        }
+        hydration.instances = kept
+      }
+      TimeInputInstance.disposeOpened(in: root)
     }
   }
 
@@ -614,6 +737,7 @@ public struct TimeInputView: HTMLContent {
       value: String = "",
       placeholder: String = "Select a time",
       range: Bool = false,
+      ariaLabel: String? = nil,
       fullWidth: Bool = true,
       class: String = "",
       hydrator: TimeInputHydration? = nil
@@ -624,6 +748,7 @@ public struct TimeInputView: HTMLContent {
         value: value,
         placeholder: placeholder,
         range: range,
+        ariaLabel: ariaLabel,
         fullWidth: fullWidth,
         class: `class`
       )

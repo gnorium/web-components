@@ -215,8 +215,10 @@ public enum TEISentenceSelection {
     /// Renders a single page's deferred scan-layout and word-zone carrier
     /// element (for on-demand `?part=zones` fetches).
     public static func zonesCarrierView(page: TEIPage) -> DOM.Node {
-      div {}
+      let snapshot = TEIPageSnapshot.token(of: page)
+      return div {}
         .class("tei-page-zones")
+        .data("page-snapshot", snapshot)
         .data("scan-layout", Self.scanLayoutData(of: page))
         .data("word-zones", Self.wordZonesData(of: page))
         .data("element-zones", Self.elementZonesData(of: page))
@@ -336,15 +338,31 @@ public enum TEISentenceSelection {
       }.joined(separator: ";")
     }
 
-    /// Each copy-evidence element on the page (`TEIRenderer.elementZones(of:)`)
-    /// and its bounding zone in the 0–1000 space over the image:
-    /// "element:x y w h" (x y its top-left corner, w h its size, rounded),
-    /// one a ";"; "" where the page has none.
+    /// Each physically anchored glossable element on the page
+    /// (`TEIRenderer.elementZones(of:)`: copy evidence, figures, and
+    /// `@facs`-anchored non-word elements) with its independent zone polygons
+    /// in the 0–1000 space over the image, rounded to hundredths:
+    /// `"element:x0,y0 x1,y1 ...|x0,y0 ..."` (polygons separated by `"|"`,
+    /// elements by `";"`); `""` where the page has none.
     static func elementZonesData(of page: TEIPage) -> String {
-      TEIRenderer.elementZones(of: page).map { entry in
-        let box = entry.zone.percent
-        let numbers = [box.x, box.y, box.width, box.height].map { String(Int(($0 * 10).rounded())) }
-        return "\(entry.element):" + numbers.joined(separator: " ")
+      elementZonesData(zones: TEIRenderer.elementZones(of: page))
+    }
+
+    static func elementZonesData(zones: [TEIElementZone]) -> String {
+      zones.compactMap { entry -> String? in
+        let encodedPolygons = entry.polygons.compactMap { fractions -> String? in
+          guard fractions.count >= 6, fractions.count % 2 == 0, fractions.allSatisfy(\.isFinite) else { return nil }
+          var pairs: [String] = []
+          pairs.reserveCapacity(fractions.count / 2)
+          for i in stride(from: 0, to: fractions.count, by: 2) {
+            let x = number((fractions[i] * 100_000).rounded() / 100)
+            let y = number((fractions[i + 1] * 100_000).rounded() / 100)
+            pairs.append("\(x),\(y)")
+          }
+          return pairs.joined(separator: " ")
+        }
+        guard !encodedPolygons.isEmpty else { return nil }
+        return "\(entry.element):\(encodedPolygons.joined(separator: "|"))"
       }.joined(separator: ";")
     }
 
@@ -592,7 +610,7 @@ public enum TEISentenceSelection {
       return out
     }
 
-    private func inlineContent(_ line: TEILine, facsimileURL: String, tabStop: TEIWordPlace? = nil) -> DOM.Node {
+    private func inlineContent(_ line: TEILine, facsimileURL: String, tabStop: GlossTabStop? = nil) -> DOM.Node {
       // A line beside an initial dropped from a line above begins its text
       // after the initial, as the print sets it: what stands before its
       // first letter (a speech prefix, "2. "), then the initial's room (a
@@ -659,7 +677,7 @@ public enum TEISentenceSelection {
 
     /// Runs, each stretch of a block the translator noted one control that
     /// opens the note (`GlossHydration`), as a word opens its gloss.
-    private func markedContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
+    private func markedContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?) -> [DOM.Node] {
       guard !notes.isEmpty else { return highlighted(runs, facsimileURL: facsimileURL, tabStop: tabStop) }
       var noted: [(note: String?, runs: [TEILine.Run])] = []
       for run in runs {
@@ -676,8 +694,7 @@ public enum TEISentenceSelection {
           span { highlighted(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
             .class("tei-noted")
             .role("button")
-            // Notes are few: each in the tab order.
-            .tabindex(0)
+            .tabindex(tabStop == .note(note) ? 0 : -1)
             .ariaHaspopup("dialog")
             .data("translator-note", note)
             .build()
@@ -687,7 +704,7 @@ public enum TEISentenceSelection {
 
     /// Runs, a quote's sentence, or its word, marked as the page has it:
     /// one mark over the runs it covers.
-    private func highlighted(_ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
+    private func highlighted(_ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?) -> [DOM.Node] {
       var marked: [(highlight: TEIHighlight.Kind?, runs: [TEILine.Run])] = []
       for run in runs {
         if let last = marked.last, last.highlight == run.highlight {
@@ -728,7 +745,7 @@ public enum TEISentenceSelection {
     /// punctuation share one bidi isolation scope without breaking word-level
     /// gloss controls.
     private func languageIsolated(
-      _ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?
+      _ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?
     ) -> [DOM.Node] {
       var groups: [(key: String?, lang: String?, runs: [TEILine.Run])] = []
       for run in runs {
@@ -755,9 +772,9 @@ public enum TEISentenceSelection {
     }
 
     /// Runs, the runs of one word together as one control: its details open
-    /// from it. The page's first word is its one stop in the tab order; the
-    /// arrow keys move between its words.
-    private func wordContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
+    /// from it. The page's first gloss target is its one stop in the tab order;
+    /// the arrow keys move between its words and elements.
+    private func wordContent(_ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?) -> [DOM.Node] {
       var words: [(word: TEIWordPlace?, runs: [TEILine.Run])] = []
       for run in runs {
         if let last = words.last, last.word == run.word {
@@ -787,7 +804,7 @@ public enum TEISentenceSelection {
                 span {
                   runContents(part.runs, facsimileURL: facsimileURL, tabStop: tabStop)
                 }
-                .class("tei-gloss-element"), element
+                .class("tei-gloss-element"), element, tabStop: tabStop
               ).build()
             ]
           }
@@ -803,7 +820,7 @@ public enum TEISentenceSelection {
           // A control only where it opens a gloss.
           if glossURL != nil {
             element.addingAttribute("role", "button")
-            element.addingAttribute("tabindex", word == tabStop ? "0" : "-1")
+            element.addingAttribute("tabindex", tabStop == .word(word) ? "0" : "-1")
             element.addingAttribute("aria-haspopup", "dialog")
           }
           if let sentence = sentences[word] { element.addingAttribute("data-sentence", "\(sentence)") }
@@ -819,12 +836,14 @@ public enum TEISentenceSelection {
     /// mark, a figure) or the runs of one that is no word—as a control
     /// that opens its gloss, as a word is; or carrying only `data-gloss-element`
     /// for scan correspondence when `marksWords` is set without `glossURL`.
-    private func glossable<Element: HTMLElementBuildable>(_ node: Element, _ element: Int?) -> Element {
+    private func glossable<Element: HTMLElementBuildable>(
+      _ node: Element, _ element: Int?, tabStop: GlossTabStop? = nil
+    ) -> Element {
       guard let element, wordsMarked else { return node }
       guard glossURL != nil else {
         return node.setAttribute("data-gloss-element", "\(element)")
       }
-      return node.setAttribute("role", "button").setAttribute("tabindex", "-1")
+      return node.setAttribute("role", "button").setAttribute("tabindex", tabStop == .element(element) ? "0" : "-1")
         .setAttribute("aria-haspopup", "dialog").setAttribute("data-gloss-element", "\(element)")
     }
 
@@ -836,11 +855,11 @@ public enum TEISentenceSelection {
     /// A word's runs as printed. Its expansion, regularization or
     /// correction is read in its gloss sheet alone (user, 2026-11-09: the
     /// gloss sheet superseded the hover tooltip; no fallback to it).
-    private func runContents(_ runs: [TEILine.Run], facsimileURL: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
+    private func runContents(_ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?) -> [DOM.Node] {
       runs.map { runContent($0, facsimileURL: facsimileURL, tabStop: tabStop) }
     }
 
-    private func runContent(_ run: TEILine.Run, facsimileURL: String, tabStop: TEIWordPlace?) -> DOM.Node {
+    private func runContent(_ run: TEILine.Run, facsimileURL: String, tabStop: GlossTabStop?) -> DOM.Node {
       switch run.kind {
       case .text:
         // An initial the print drops through the lines beside it
@@ -887,7 +906,7 @@ public enum TEISentenceSelection {
 
     /// A formula drawn as the browser draws MathML (MathML Core): each
     /// symbol it prints is a word of the page, opened as a printed word is.
-    private func mathContent(_ formula: TEIMath, facsimileURL: String, tabStop: TEIWordPlace?) -> DOM.Node {
+    private func mathContent(_ formula: TEIMath, facsimileURL: String, tabStop: GlossTabStop?) -> DOM.Node {
       TEIMathView(formula) { runs in
         // A symbol is one word: the token element itself is the word (and
         // its highlight), its text its own, so an operator keeps MathML's
@@ -903,7 +922,7 @@ public enum TEISentenceSelection {
         ]
         if glossURL != nil {
           attributes.append(("role", "button"))
-          attributes.append(("tabindex", word == tabStop ? "0" : "-1"))
+          attributes.append(("tabindex", tabStop == .word(word) ? "0" : "-1"))
           attributes.append(("aria-haspopup", "dialog"))
         }
         if let sentence = sentences[word] { attributes.append(("data-sentence", "\(sentence)")) }
@@ -953,19 +972,84 @@ public enum TEISentenceSelection {
       return TEIRenderer.pages(in: single, marksWords: true).first?.lines ?? page.lines
     }
 
-    /// A page's first word, where its words can be opened: the one stop
-    /// the page has in the tab order.
-    static func firstWord(of lines: [TEILine]) -> TEIWordPlace? {
-      for line in lines {
-        if case .table(let table) = line.kind {
-          if let word = firstWord(of: table.caption + table.rows.flatMap { $0.cells.flatMap(\.lines) }) {
-            return word
+    /// The single roving keyboard entry point (`tabindex="0"`) for a rendered
+    /// TEI page layer: the first openable gloss target in rendered DOM order
+    /// across words, marked elements (figures, visible marks, inline encoded
+    /// runs), and translator notes.
+    enum GlossTabStop: Equatable {
+      case word(TEIWordPlace)
+      case element(Int)
+      case note(String)
+    }
+
+    /// Returns the first rendered openable gloss target in `lines` (in DOM
+    /// render order), spanning words, marked elements (`line.element` on
+    /// rendered figures and visible page marks, plus non-word inline runs),
+    /// and translator notes.
+    static func firstGlossTarget(
+      of lines: [TEILine],
+      facsimileURL: String = "",
+      labelsPages: Bool = false,
+      glossEnabled: Bool = true,
+      notes: [String: String] = [:]
+    ) -> GlossTabStop? {
+      func firstInRuns(_ runs: [TEILine.Run]) -> GlossTabStop? {
+        for run in runs {
+          if !notes.isEmpty, let note = notes[run.segment] {
+            return .note(note)
           }
-        } else if let word = line.runs.lazy.flatMap({ run -> [TEIWordPlace] in
-          if case .math(let formula) = run.kind { return formula.runs.compactMap(\.word) }
-          return run.word.map { [$0] } ?? []
-        }).first {
-          return word
+          if glossEnabled {
+            if let word = run.word {
+              return .word(word)
+            }
+            if let element = run.element {
+              return .element(element)
+            }
+            if case .math(let formula) = run.kind {
+              for mathRun in formula.runs {
+                if !notes.isEmpty, let note = notes[mathRun.segment] {
+                  return .note(note)
+                }
+                if let word = mathRun.word {
+                  return .word(word)
+                }
+              }
+            }
+          }
+        }
+        return nil
+      }
+
+      for line in lines {
+        switch line.kind {
+        case .table(let table):
+          let tableLines = table.caption + table.rows.flatMap { $0.cells.flatMap(\.lines) }
+          if let found = firstGlossTarget(
+            of: tableLines,
+            facsimileURL: facsimileURL,
+            labelsPages: labelsPages,
+            glossEnabled: glossEnabled,
+            notes: notes
+          ) {
+            return found
+          }
+        case .figure(_, let zone, let graphic):
+          guard glossEnabled, let element = line.element else { continue }
+          let rendersFigure =
+            graphic != nil
+            || (zone != nil && TEIRenderer.regionURL(ofFacsimile: facsimileURL, zone: zone!) != nil)
+          if rendersFigure {
+            return .element(element)
+          }
+        case .mark:
+          guard labelsPages, glossEnabled, let element = line.element else { continue }
+          return .element(element)
+        case .gap, .documentBoundary, .rule, .space:
+          continue
+        case .heading, .speaker, .stage, .note, .forme, .text:
+          if let found = firstInRuns(line.runs) {
+            return found
+          }
         }
       }
       return nil
@@ -992,7 +1076,7 @@ public enum TEISentenceSelection {
     /// Reflow off side by side, in the document's `direction`, so the
     /// text looks like the image beside it; with Reflow on one after the
     /// other.
-    private func columnLayout(_ lines: [TEILine], facsimileURL: String, label: String, tabStop: TEIWordPlace?) -> [DOM.Node] {
+    private func columnLayout(_ lines: [TEILine], facsimileURL: String, label: String, tabStop: GlossTabStop?) -> [DOM.Node] {
       let columns = Array(Set(lines.map(\.column).filter { $0 > 0 })).sorted()
       guard columns.count > 1 else { return laidOut(lines, facsimileURL: facsimileURL, label: label, tabStop: tabStop) }
       // The columns stand in the element holding their `<cb/>`s (a
@@ -1018,7 +1102,7 @@ public enum TEISentenceSelection {
 
     private func rendered(
       _ lines: [TEILine], heading: String?, direction: String?, facsimileURL: String, label: String,
-      tabStop: TEIWordPlace? = nil
+      tabStop: GlossTabStop? = nil
     ) -> [DOM.Node] {
       func mark(_ text: String) -> DOM.Node {
         renderingLine(.init(kind: .mark, text: text.isEmpty ? "—" : text), facsimileURL: facsimileURL, label: label)
@@ -1058,7 +1142,7 @@ public enum TEISentenceSelection {
     /// (user, 2026-10-11). The markup's own layer and its translation's
     /// alike.
     private func laidOut(
-      _ lines: [TEILine], facsimileURL: String, label: String, tabStop: TEIWordPlace? = nil, columns: String = ""
+      _ lines: [TEILine], facsimileURL: String, label: String, tabStop: GlossTabStop? = nil, columns: String = ""
     ) -> [DOM.Node] {
       // Runs of lines one box sets (an epigraph's), each its sections.
       var boxes: [(box: String, sections: [[LaidOut]])] = []
@@ -1270,7 +1354,7 @@ public enum TEISentenceSelection {
     /// Sections of laid-out lines, each its own block (`laidOut`); in
     /// columns, the setting of the element they stand in (`columnLayout`).
     private func sectioned(
-      _ sections: [[LaidOut]], facsimileURL: String, label: String, tabStop: TEIWordPlace?, columns: String = ""
+      _ sections: [[LaidOut]], facsimileURL: String, label: String, tabStop: GlossTabStop?, columns: String = ""
     ) -> [DOM.Node] {
       // The run's blocks in order, one section straight after another: what
       // each keeps of the leading it gives back reflowed (`keptLeading`).
@@ -1423,7 +1507,7 @@ public enum TEISentenceSelection {
     }
 
     private func renderingLine(
-      _ line: TEILine, facsimileURL: String, label: String, tabStop: TEIWordPlace? = nil, inStyledBlock: Bool = false,
+      _ line: TEILine, facsimileURL: String, label: String, tabStop: GlossTabStop? = nil, inStyledBlock: Bool = false,
       leads: Bool = false, reflowBreak: Bool = false
     ) -> DOM.Node {
       if leads, case .text = line.kind, let leader = Self.leader(of: line.runs) {
@@ -1449,7 +1533,7 @@ public enum TEISentenceSelection {
           reflowBreak
         ).build()
       case .mark:
-        return glossable(span { line.text }.class("tei-line tei-line-mark"), line.element).build()
+        return glossable(span { line.text }.class("tei-line tei-line-mark"), line.element, tabStop: tabStop).build()
       case .gap(let reason):
         // A statement about the page, never a mark on it (user, repeated
         // 2026-10-30): the parse shows only what the page bears, so a gap of
@@ -1525,7 +1609,7 @@ public enum TEISentenceSelection {
               }.class("tei-figure-drawing")
             }.class("tei-line tei-figure").data("figure-type", type.isEmpty ? "figure" : type)
               .data("placed", placed.isEmpty ? "false" : "true").data("zone", zoneData)
-              .addingAttribute("style", placed), line.element
+              .addingAttribute("style", placed), line.element, tabStop: tabStop
           ).build()
         }
         guard let zone, let region = TEIRenderer.regionURL(ofFacsimile: facsimileURL, zone: zone) else {
@@ -1536,7 +1620,7 @@ public enum TEISentenceSelection {
             img().src(region).alt(alt).loading(.lazy).class("tei-figure-image")
           }.class("tei-line tei-figure").data("figure-type", type.isEmpty ? "figure" : type)
             .data("placed", placed.isEmpty ? "false" : "true").data("zone", zoneData)
-            .addingAttribute("style", placed), line.element
+            .addingAttribute("style", placed), line.element, tabStop: tabStop
         ).build()
       case .table(let source):
         return div {
@@ -1630,7 +1714,7 @@ public enum TEISentenceSelection {
     /// that the page does not print, and nothing printed is dropped.
     private func leadered(
       _ line: TEILine, _ leader: (title: [TEILine.Run], dots: [TEILine.Run]), facsimileURL: String,
-      tabStop: TEIWordPlace?
+      tabStop: GlossTabStop?
     ) -> DOM.Node {
       span {
         span { markedContent(leader.title, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-leader-title")
@@ -1667,22 +1751,42 @@ public enum TEISentenceSelection {
         }
         for (index, page) in pages.enumerated() where self.page == nil || self.page == index || drawn.contains(index) {
           let realIndex = (pageIndices.flatMap { index < $0.count ? $0[index] : nil }) ?? (index + firstIndex)
-          let pageLanguage = xmlLanguage.isEmpty ? page.documentLanguage : xmlLanguage
-          let pageWords = (wordsMarked || !defersZones) ? TEIRenderer.words(of: page) : []
-          let elementZones = (wordsMarked || !defersZones) ? TEIRenderer.elementZones(of: page) : []
+          let pageLanguage = (xmlLanguage.isEmpty ? page.documentLanguage : xmlLanguage)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+          let pageWords = (wordsMarked || !defersZones || renderingOnly) ? TEIRenderer.words(of: page) : []
+          let elementZones = (wordsMarked || !defersZones || renderingOnly) ? TEIRenderer.elementZones(of: page) : []
           let pageLines = wordsMarked
             ? Self.wordMarkedLines(
               of: page, hasWords: !pageWords.isEmpty, hasElements: !elementZones.isEmpty,
               documentLanguage: pageLanguage)
             : page.lines
-          let tabStop = (renderingOnly || glossURL == nil) ? nil : Self.firstWord(of: pageLines)
           // Its words marked with their sentences and lemmas where they open;
           // its lines placed by their zones run, reflowed, in its type area.
           let typeArea = page.typeArea
+          let orderedLines: [TEILine]
+          if typeArea != nil {
+            let visibleLines = pageLines.filter { if case .gap(reason: "blank") = $0.kind { false } else { true } }
+            let mainLines = visibleLines.filter { Self.marginalPlace(of: $0) == nil }
+            let marginLines = TEIRenderer.marginalAreas.flatMap { place in
+              visibleLines.filter { Self.marginalPlace(of: $0) == place }
+            }
+            orderedLines = mainLines + marginLines
+          } else {
+            orderedLines = pageLines
+          }
+          let tabStop =
+            (renderingOnly || glossURL == nil)
+            ? nil
+            : Self.firstGlossTarget(
+              of: orderedLines,
+              facsimileURL: page.facsimileURL,
+              labelsPages: labelsPages,
+              glossEnabled: true
+            )
           let reader = (!renderingOnly && wordsMarked ? marking(page, words: pageWords) : self)
             .measuring(typeArea).inLanguage(pageLanguage)
           let pageNode = div {
-            div {
+            let renderingLayer = div {
               if typeArea != nil {
                 // The work's type area, its body pages' main text block: the
                 // page's main text set in it; its marginalia outside it,
@@ -1727,6 +1831,11 @@ public enum TEISentenceSelection {
                 typeArea: typeArea, renditions: page.renditions,
                 bodyLeading: TEIRendition.bodyLeading(in: page.renditions, markup: page.markup),
                 outdent: Self.outdent(of: pageLines)))
+            if !pageLanguage.isEmpty {
+              renderingLayer.lang(pageLanguage)
+            } else {
+              renderingLayer
+            }
 
             // The page's code (user, 2026-10-14), never the document's
             // header: that is its viewer's Header pane's alone (user,
@@ -1798,10 +1907,21 @@ public enum TEISentenceSelection {
                     // noted blocks opening their notes.
                     let translatedLanguage = translated.page.documentLanguage.isEmpty
                       ? translation.language : translated.page.documentLanguage
+                    let translatedTabStop =
+                      renderingOnly
+                      ? nil
+                      : Self.firstGlossTarget(
+                        of: translated.page.lines,
+                        facsimileURL: translated.page.facsimileURL,
+                        labelsPages: false,
+                        glossEnabled: false,
+                        notes: translated.notes
+                      )
                     noting(translated.notes).measuring(translated.page.typeArea)
                       .inLanguage(translatedLanguage).rendered(
                         translated.page.lines, heading: nil, direction: nil,
-                        facsimileURL: translated.page.facsimileURL, label: translated.page.label)
+                        facsimileURL: translated.page.facsimileURL, label: translated.page.label,
+                        tabStop: translatedTabStop)
                   }
                 }
                 .class("tei-page-text")
@@ -1821,6 +1941,7 @@ public enum TEISentenceSelection {
                     .class("tei-page-raw")
                     .data("layer", "translated-markup")
                     .data("raw-lazy", true)
+                    .data("translation-snapshot", TEIPageSnapshot.token(of: translated.page))
                 } else {
                   div {
                     CodeView(translated.page.markup, showLineNumbers: false, lined: true, colorLinesOnReveal: true)
@@ -1835,6 +1956,8 @@ public enum TEISentenceSelection {
           .id("\(idPrefix)-\(realIndex)")
           // What pairs this markup with a canvas. The viewer matches on it.
           .data("service-id", Self.serviceID(ofFacsimile: page.facsimileURL))
+          // Immutable snapshot token covering markup, surface geometry, and renditions.
+          .data("page-snapshot", TEIPageSnapshot.token(of: page))
           // The page's own label, its `pb`'s `n`: the viewer's footer names
           // the page by it before the manifest's label.
           .data("label", page.label)
@@ -1858,7 +1981,7 @@ public enum TEISentenceSelection {
               .data("text-block-derived", page.textBlock?.derived == true)
               .data("scan-layout", Self.scanLayoutData(of: page))
               .data("word-zones", Self.wordZonesData(words: pageWords))
-              .data("element-zones", Self.elementZonesData(of: page))
+              .data("element-zones", Self.elementZonesData(zones: elementZones))
               .data("body-leading", Self.bodyLeadingData(of: page))
               .data("scan-em", Self.scanEmData(of: page))
               .data("page-index", realIndex)
@@ -1877,16 +2000,16 @@ public enum TEISentenceSelection {
               .data("text-block-derived", page.textBlock?.derived == true)
             // The scan's measured layout (blocks, lines, words) and the body's
             // leading: the structure overlay and the word correspondence; each
-            // word's zones, which the correspondence reads; each copy-evidence
-            // element's zone, which opens its gloss on the scan. Deferred until
-            // Frame or Overlay is active when `defersZones` is true.
+            // word's zones, which the correspondence reads; each glossable
+            // element's independent polygons, which open its gloss on the scan.
+            // Deferred until Frame or Overlay is active when `defersZones` is true.
             let zoned =
               defersZones
               ? fullPage.data("zones-lazy", true)
               : fullPage
                 .data("scan-layout", Self.scanLayoutData(of: page))
                 .data("word-zones", Self.wordZonesData(words: pageWords))
-                .data("element-zones", Self.elementZonesData(of: page))
+                .data("element-zones", Self.elementZonesData(zones: elementZones))
             zoned
               .data("body-leading", Self.bodyLeadingData(of: page))
               // The em the page is set in, on its scan: the overlay's type scale.
@@ -2174,9 +2297,24 @@ public enum TEISentenceSelection {
         // A table is a block of the page as a paragraph is: the space
         // around it is the TEI's.
         descendant(".tei-table-scroll") {
-          maxWidth(perc(100))
-          minWidth(0)
+          maxInlineSize(perc(100))
+          minInlineSize(0)
           flexShrink(0)
+          overflowX(.auto)
+          overflowY(.hidden)
+        }
+        // In vertical writing modes the table's inline axis runs vertically, so
+        // overflowing rows scroll along Y rather than clipping vertically.
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-table-scroll",
+          "&[data-writing-mode='vertical-rl'] .tei-table-scroll"
+        ) {
+          overflowX(.hidden)
+          overflowY(.auto)
+        }
+        // Restore horizontal scrolling inside translation layers of vertical
+        // documents, which reset writing-mode to horizontal-tb.
+        selector("&[data-writing-mode] .tei-page-translation .tei-table-scroll") {
           overflowX(.auto)
           overflowY(.hidden)
         }
@@ -2198,7 +2336,7 @@ public enum TEISentenceSelection {
         }
         // A printed contents table has alignment columns, not UI grid edges.
         selector("& .tei-table[data-table-type='contents']") {
-          width(perc(100))
+          inlineSize(perc(100))
         }
         selector("& .tei-table[data-table-type='contents'] td", "& .tei-table[data-table-type='contents'] th") {
           border(.none)
@@ -2213,7 +2351,7 @@ public enum TEISentenceSelection {
           "& .tei-table[data-table-type='contents'] td:not(:last-child):not(:has(> .tei-line-leadered))",
           "& .tei-table[data-table-type='contents'] th:not(:last-child):not(:has(> .tei-line-leadered))"
         ) {
-          width(0)
+          inlineSize(0)
         }
 
         // A label row (PAGE over the page references) is set solid over the
@@ -2869,6 +3007,76 @@ public enum TEISentenceSelection {
           "& .tei-block[style*='transform:'][data-rend~='align(left)']",
           "& .tei-block[style*='transform:'][style*='text-align:left']",
           "& .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
+        ) {
+          CSS.Property("transform-origin", "0 50%")
+        }
+        // In vertical writing modes the inline axis runs top-to-bottom, so
+        // start-aligned display lines scale from `50% 0` and end-aligned lines
+        // scale from `50% 100%`.
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:']"
+        ) {
+          CSS.Property("transform-origin", "50% 0")
+        }
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:']:dir(rtl)",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:']:dir(rtl)"
+        ) {
+          CSS.Property("transform-origin", "50% 100%")
+        }
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:center']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:center']"
+        ) {
+          CSS.Property("transform-origin", "50% 50%")
+        }
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:right']",
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:end']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:right']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:end']"
+        ) {
+          CSS.Property("transform-origin", "50% 100%")
+        }
+        selector(
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:left']",
+          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:left']",
+          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
+        ) {
+          CSS.Property("transform-origin", "50% 0")
+        }
+        // Restore horizontal origins inside translation layers of vertical documents.
+        selector("&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:']") {
+          CSS.Property("transform-origin", "0 50%")
+        }
+        selector("&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:']:dir(rtl)") {
+          CSS.Property("transform-origin", "100% 50%")
+        }
+        selector(
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:center']"
+        ) {
+          CSS.Property("transform-origin", "50% 50%")
+        }
+        selector(
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:right']",
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:end']"
+        ) {
+          CSS.Property("transform-origin", "100% 50%")
+        }
+        selector(
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:left']",
+          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
         ) {
           CSS.Property("transform-origin", "0 50%")
         }

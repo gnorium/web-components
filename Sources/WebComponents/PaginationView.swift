@@ -151,6 +151,21 @@ public struct PaginationView: HTMLContent {
     return width.value
   }
 
+  /// Whether submitting `page` in a URL-backed pager should trigger navigation.
+  /// Skips redundant reloads when there is only a single page (`data-count="1"`)
+  /// and the submitted page already equals the active page (`data-index`).
+  public static func shouldNavigate(
+    toPage page: String,
+    currentIndex: String,
+    totalCount: String
+  ) -> Bool {
+    if stringIsEmpty(page) { return false }
+    if stringEquals(totalCount, "1") && stringEquals(page, currentIndex) {
+      return false
+    }
+    return true
+  }
+
   public func build() -> DOM.Node {
     let safeTotal = max(1, totalPages)
     let safePage = min(currentPage, safeTotal)
@@ -577,6 +592,11 @@ public struct PaginationView: HTMLContent {
             guard let input = (inputEl as? HTML.HTMLInputElement),
               let page = self.clampedPage(from: input)
             else { return }
+            let currentIndex = view.getAttribute("data-index") ?? ""
+            let totalCount = view.getAttribute("data-count") ?? ""
+            guard PaginationView.shouldNavigate(
+              toPage: page, currentIndex: currentIndex, totalCount: totalCount)
+            else { return }
             if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
             view.setAttribute(data("last-submitted-page"), page)
             self.navigateToPage(page, in: view)
@@ -586,6 +606,11 @@ public struct PaginationView: HTMLContent {
         _ = inputEl?.addEventListener(.change) { [self] (event: Event) in
           guard let input = (inputEl as? HTML.HTMLInputElement),
             let page = self.clampedPage(from: input)
+          else { return }
+          let currentIndex = view.getAttribute("data-index") ?? ""
+          let totalCount = view.getAttribute("data-count") ?? ""
+          guard PaginationView.shouldNavigate(
+            toPage: page, currentIndex: currentIndex, totalCount: totalCount)
           else { return }
           if stringEquals(page, view.getAttribute(data("last-submitted-page")) ?? "") { return }
           view.setAttribute(data("last-submitted-page"), page)
@@ -618,7 +643,11 @@ public struct PaginationView: HTMLContent {
     }
 
     private func navigateToPage(_ page: String, in view: DOM.Element) {
-      guard !stringIsEmpty(page) else { return }
+      let currentIndex = view.getAttribute("data-index") ?? ""
+      let totalCount = view.getAttribute("data-count") ?? ""
+      guard PaginationView.shouldNavigate(
+        toPage: page, currentIndex: currentIndex, totalCount: totalCount)
+      else { return }
       let param = view.getAttribute("data-page-param") ?? "page"
       let rawStrip = view.getAttribute("data-page-strip") ?? ""
       var stripParams: [String] = []

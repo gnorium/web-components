@@ -39,6 +39,8 @@ public struct DatePickerView: HTMLContent {
   let max: String?
   let weekStart: Weekday
   let labelText: String
+  /// Accessible name used on the combobox trigger when `label` is empty.
+  let ariaLabel: String?
   let fullWidth: Bool
   let disabled: Bool
   let `class`: String
@@ -69,6 +71,7 @@ public struct DatePickerView: HTMLContent {
     max: String? = nil,
     weekStart: Weekday = .sunday,
     label: String = "",
+    ariaLabel: String? = nil,
     fullWidth: Bool = true,
     disabled: Bool = false,
     class: String = "",
@@ -84,6 +87,7 @@ public struct DatePickerView: HTMLContent {
     self.max = max
     self.weekStart = weekStart
     self.labelText = label
+    self.ariaLabel = ariaLabel
     self.fullWidth = fullWidth
     self.disabled = disabled
     self.`class` = `class`
@@ -149,6 +153,37 @@ public struct DatePickerView: HTMLContent {
       valueInput = valueInput.form(form)
     }
 
+    var triggerAttributes: [(String, String)] = [
+      ("role", "combobox"),
+      ("aria-haspopup", "dialog"),
+      ("aria-expanded", "false"),
+      ("aria-controls", "\(id)-popover"),
+    ]
+    if stringIsEmpty(labelText) {
+      let fallbackName: String
+      if let explicit = ariaLabel, !stringIsEmpty(explicit) {
+        fallbackName = explicit
+      } else if !stringIsEmpty(placeholder) {
+        fallbackName = placeholder
+      } else {
+        fallbackName = range ? "Choose dates" : "Choose date"
+      }
+      triggerAttributes.append(("aria-label", fallbackName))
+    }
+
+    let toggleNode = ButtonView(
+      icon: IconView(icon: { s in CalendarIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
+      weight: .plain,
+      size: .medium,
+      disabled: disabled,
+      ariaLabel: range ? "Choose dates" : "Choose date",
+      class: "date-picker-toggle"
+    ).build()
+    if let toggleElement = toggleNode as? DOM.Element {
+      toggleElement.attributes.append(("tabindex", "-1"))
+      toggleElement.attributes.append(("aria-hidden", "true"))
+    }
+
     return div {
       valueInput
 
@@ -162,17 +197,11 @@ public struct DatePickerView: HTMLContent {
         label: labelText,
         fullWidth: fullWidth,
         class: "date-picker-field",
-        inputMode: HTML.InputMode.none
+        inputMode: HTML.InputMode.none,
+        inputAttributes: triggerAttributes
       )
 
-      ButtonView(
-        icon: IconView(icon: { s in CalendarIconView(size: s) }, size: ButtonView.ButtonSize.medium.iconSize),
-        weight: .plain,
-        size: .medium,
-        disabled: disabled,
-        ariaLabel: range ? "Choose dates" : "Choose date",
-        class: "date-picker-toggle"
-      )
+      toggleNode
 
       // One day: the month's paging is the popover's header. A range: the
       // presets beside the calendar, the paging over the calendar alone.
@@ -378,6 +407,8 @@ public struct DatePickerView: HTMLContent {
       }
       descendant(".date-picker-popover .popover-body") {
         padding(spacing8).important()
+        overflowY(.auto)
+        CSS.Property("overscroll-behavior", "contain")
       }
       descendant(".date-picker-popover .popover-footer") {
         padding(spacing8).important()
@@ -502,6 +533,7 @@ public struct DatePickerView: HTMLContent {
     private let field: HTML.HTMLInputElement?
     private let toggle: DOM.Element?
     private let popover: DOM.Element?
+    private let popoverBody: DOM.Element?
     private let monthTitle: DOM.Element?
     private let grid: DOM.Element?
     /// The months or years grid, the caption's shortcuts.
@@ -529,10 +561,12 @@ public struct DatePickerView: HTMLContent {
 
     init(root: DOM.Element) {
       self.root = root
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: root.isConnected)
       valueInput = root.querySelector(".date-picker-value") as? HTML.HTMLInputElement
       field = root.querySelector(".date-picker-field .text-input-input") as? HTML.HTMLInputElement
       toggle = root.querySelector(".date-picker-toggle")
       popover = root.querySelector(".date-picker-popover")
+      popoverBody = popover?.querySelector(".popover-body")
       monthTitle = root.querySelector(".date-picker-month-title")
       grid = root.querySelector(".date-picker-grid")
       periods = root.querySelector(".date-picker-periods")
@@ -554,6 +588,7 @@ public struct DatePickerView: HTMLContent {
 
       root.setAttribute(data("hydrated"), true)
       if let field {
+        field.setAttribute("role", "combobox")
         field.setAttribute("aria-haspopup", "dialog")
         field.setAttribute("aria-expanded", "false")
         if let popover, let popoverID = popover.getAttribute("id") {
@@ -561,8 +596,9 @@ public struct DatePickerView: HTMLContent {
         }
       }
       // The field is the keyboard's way in; the button is a target for the
-      // pointer, so it takes no Tab stop of its own.
+      // pointer, so it takes no Tab stop or assistive-tech name of its own.
       toggle?.setAttribute("tabindex", "-1")
+      toggle?.setAttribute("aria-hidden", "true")
 
       // The server drew the range in the zone the request named; the
       // browser's is the reader's own, so the words are said again in it.
@@ -613,6 +649,7 @@ public struct DatePickerView: HTMLContent {
           case .years: return
           }
           self.render()
+          self.revealSurface(focusTarget: self.caption)
         }
       }
       // Reset empties the field and brings the calendar back to today.
@@ -719,15 +756,26 @@ public struct DatePickerView: HTMLContent {
       return Self.made
     }()
 
-    private var everConnected: Bool = false
+    private var lifecycle: FilterControlLifecycle
     fileprivate var isConnected: Bool { root.isConnected }
 
     fileprivate func shouldPrune() -> Bool {
-      if isConnected {
-        everConnected = true
-        return false
-      }
-      return everConnected
+      lifecycle.shouldPrune(isConnected: isConnected)
+    }
+
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      root.id == target.id || target.contains(root)
+    }
+
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      close(returnFocus: false)
+      Self.opened.removeAll { $0.number == number }
+      root.removeAttribute(data("hydrated"))
     }
 
     private static func listen() {
@@ -744,7 +792,29 @@ public struct DatePickerView: HTMLContent {
     }
 
     fileprivate static func pruneDisconnected() {
-      opened.removeAll { $0.shouldPrune() }
+      var kept: [DatePickerInstance] = []
+      kept.reserveCapacity(opened.count)
+      for picker in opened {
+        if picker.shouldPrune() {
+          picker.dispose()
+        } else {
+          kept.append(picker)
+        }
+      }
+      opened = kept
+    }
+
+    fileprivate static func disposeOpened(in target: DOM.Element) {
+      var kept: [DatePickerInstance] = []
+      kept.reserveCapacity(opened.count)
+      for picker in opened {
+        if picker.shouldDispose(in: target) {
+          picker.dispose()
+        } else {
+          kept.append(picker)
+        }
+      }
+      opened = kept
     }
 
     private func handleGridKey(_ event: Event) {
@@ -922,6 +992,7 @@ public struct DatePickerView: HTMLContent {
     private func open(fromKeyboard: Bool) {
       guard let popover else { return }
       if let _ = field?.getAttribute("disabled") { return }
+      lifecycle.noteConnected(isConnected)
       let days = currentRange().map { $0.days() }
       let start = (currentValue() ?? days?.end ?? days?.start ?? today()).clamped(min: minDate, max: maxDate)
       focused = start
@@ -934,7 +1005,8 @@ public struct DatePickerView: HTMLContent {
       root.setAttribute(data("open"), true)
       field?.setAttribute("aria-expanded", "true")
       position()
-      focusDay(visible: fromKeyboard)
+      let activeDay = focusDay(visible: fromKeyboard)
+      ScrollPort.revealManagedSurface(surface: popover, scrollable: popoverBody, focusTarget: activeDay)
     }
 
     private func close(returnFocus: Bool) {
@@ -945,6 +1017,7 @@ public struct DatePickerView: HTMLContent {
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
       popover?.style.setProperty("translate", "")
+      ScrollPort.resetManagedSurface(scrollable: popoverBody)
       if returnFocus {
         field?.focus(DOM.FocusOptions(preventScroll: true))
       }
@@ -971,7 +1044,8 @@ public struct DatePickerView: HTMLContent {
       focused = date
       shown = date
       render()
-      focusDay(visible: fromKeyboard)
+      let activeDay = focusDay(visible: fromKeyboard)
+      revealSurface(focusTarget: activeDay)
     }
 
     private func setValue(_ date: CalendarDate?) {
@@ -1030,26 +1104,39 @@ public struct DatePickerView: HTMLContent {
         shown = target
         render()
       }
-      focusDay(visible: true)
+      let activeDay = focusDay(visible: true)
+      revealSurface(focusTarget: activeDay)
     }
 
-    private func focusDay(visible: Bool) {
-      grid?.querySelector("[data-date=\"\(focused.iso)\"]")?
-        .focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+    @discardableResult
+    private func focusDay(visible: Bool) -> DOM.Element? {
+      let cell = grid?.querySelector("[data-date=\"\(focused.iso)\"]")
+      cell?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+      return cell
     }
 
-    /// Focuses the active cell of the grid on show.
+    /// Focuses the active cell of the grid on show and reveals it inside the
+    /// popover and viewport.
     private func focusActive(visible: Bool) {
+      let activeTarget: DOM.Element?
       switch pane {
       case .days:
-        focusDay(visible: visible)
+        activeTarget = focusDay(visible: visible)
       case .months:
-        periods?.querySelector("[data-value=\"\(focused.month)\"]")?
-          .focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+        let cell = periods?.querySelector("[data-value=\"\(focused.month)\"]")
+        cell?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+        activeTarget = cell
       case .years:
-        periods?.querySelector("[data-value=\"\(focused.year)\"]")?
-          .focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+        let cell = periods?.querySelector("[data-value=\"\(focused.year)\"]")
+        cell?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: visible))
+        activeTarget = cell
       }
+      revealSurface(focusTarget: activeTarget)
+    }
+
+    private func revealSurface(focusTarget: DOM.Element?) {
+      guard isOpen, let popover else { return }
+      ScrollPort.revealManagedSurface(surface: popover, scrollable: popoverBody, focusTarget: focusTarget)
     }
 
     /// Draws the month, year or decade on show, and bars paging past the
@@ -1162,11 +1249,24 @@ public struct DatePickerView: HTMLContent {
       }
     }
 
+    private func pruneDisconnectedInstances() {
+      var kept: [DatePickerInstance] = []
+      kept.reserveCapacity(instances.count)
+      for picker in instances {
+        if picker.shouldPrune() {
+          picker.dispose()
+        } else {
+          kept.append(picker)
+        }
+      }
+      instances = kept
+      DatePickerInstance.pruneDisconnected()
+    }
+
     public static func hydrateIfPresent() {
       guard document.querySelector(".date-picker-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { $0.shouldPrune() }
-        DatePickerInstance.pruneDisconnected()
+        instance.pruneDisconnectedInstances()
         for root in document.querySelectorAll(".date-picker-view") {
           instance.hydrate(element: root)
         }
@@ -1187,9 +1287,26 @@ public struct DatePickerView: HTMLContent {
     /// Binds one picker; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
-      instances.removeAll { $0.shouldPrune() }
-      DatePickerInstance.pruneDisconnected()
+      pruneDisconnectedInstances()
       instances.append(DatePickerInstance(root: element))
+    }
+
+    /// Disposes any date picker instances at or inside `root` (and prunes
+    /// already disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      if let hydration = instance {
+        var kept: [DatePickerInstance] = []
+        kept.reserveCapacity(hydration.instances.count)
+        for picker in hydration.instances {
+          if picker.shouldDispose(in: root) {
+            picker.dispose()
+          } else {
+            kept.append(picker)
+          }
+        }
+        hydration.instances = kept
+      }
+      DatePickerInstance.disposeOpened(in: root)
     }
   }
 
@@ -1202,6 +1319,7 @@ public struct DatePickerView: HTMLContent {
       min: String? = nil,
       max: String? = nil,
       weekStart: DatePickerView.Weekday = .sunday,
+      ariaLabel: String? = nil,
       fullWidth: Bool = true,
       class: String = "",
       range: Bool = false,
@@ -1215,6 +1333,7 @@ public struct DatePickerView: HTMLContent {
         min: min,
         max: max,
         weekStart: weekStart,
+        ariaLabel: ariaLabel,
         fullWidth: fullWidth,
         class: `class`,
         range: range

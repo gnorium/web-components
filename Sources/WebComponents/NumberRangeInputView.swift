@@ -27,6 +27,9 @@ public struct NumberRangeInputView: HTMLContent {
   /// What the range is of: the field's placeholder ("Cost") and its ends'
   /// labels ("Cost start", "Cost end").
   let label: String
+  /// Explicit accessible name for the combobox trigger; defaults to `label`
+  /// (or `"Range"` when empty).
+  let ariaLabel: String?
   let fullWidth: Bool
   let disabled: Bool
   let `class`: String
@@ -36,6 +39,7 @@ public struct NumberRangeInputView: HTMLContent {
     name: String,
     value: String = "",
     label: String = "",
+    ariaLabel: String? = nil,
     fullWidth: Bool = true,
     disabled: Bool = false,
     class: String = ""
@@ -44,6 +48,7 @@ public struct NumberRangeInputView: HTMLContent {
     self.name = name
     self.value = value
     self.label = label
+    self.ariaLabel = ariaLabel
     self.fullWidth = fullWidth
     self.disabled = disabled
     self.`class` = `class`
@@ -65,6 +70,19 @@ public struct NumberRangeInputView: HTMLContent {
       ? "number-range-input-view\(fullWidth ? " number-range-input-full-width" : "")"
       : "number-range-input-view\(fullWidth ? " number-range-input-full-width" : "") \(`class`)"
     let named = stringIsEmpty(label) ? "Range" : label
+    let accessibleName: String
+    if let explicit = ariaLabel, !stringIsEmpty(explicit) {
+      accessibleName = explicit
+    } else {
+      accessibleName = named
+    }
+    let triggerAttributes: [(String, String)] = [
+      ("role", "combobox"),
+      ("aria-haspopup", "dialog"),
+      ("aria-expanded", "false"),
+      ("aria-controls", "\(id)-popover"),
+      ("aria-label", accessibleName),
+    ]
 
     return div {
       input()
@@ -82,7 +100,8 @@ public struct NumberRangeInputView: HTMLContent {
         readonly: true,
         fullWidth: fullWidth,
         class: "number-range-input-field",
-        inputMode: HTML.InputMode.none
+        inputMode: HTML.InputMode.none,
+        inputAttributes: triggerAttributes
       )
 
       // A dropdown's mark, turning as its menu opens.
@@ -188,9 +207,12 @@ public struct NumberRangeInputView: HTMLContent {
     private let endInput: HTML.HTMLInputElement?
     private let chevron: AnimatedUpDownChevronInstance?
     private var isOpen = false
+    private var focusOutTimer: Int32 = 0
+    private var lifecycle: FilterControlLifecycle
 
     init(root: DOM.Element) {
       self.root = root
+      self.lifecycle = FilterControlLifecycle(initiallyConnected: root.isConnected)
       valueInput = root.querySelector(".number-range-input-value") as? HTML.HTMLInputElement
       field = root.querySelector(".number-range-input-field .text-input-input") as? HTML.HTMLInputElement
       popover = root.querySelector(".number-range-input-popover")
@@ -199,6 +221,7 @@ public struct NumberRangeInputView: HTMLContent {
       chevron = AnimatedUpDownChevronInstance(element: root)
       root.setAttribute(data("hydrated"), true)
       if let field {
+        field.setAttribute("role", "combobox")
         field.setAttribute("aria-haspopup", "dialog")
         field.setAttribute("aria-expanded", "false")
         if let popover, let popoverID = popover.getAttribute("id") { field.setAttribute("aria-controls", popoverID) }
@@ -221,6 +244,10 @@ public struct NumberRangeInputView: HTMLContent {
       for end in [startInput, endInput] {
         guard let end else { continue }
         _ = end.addEventListener(.input) { [self] _ in self.commit() }
+        _ = end.addEventListener(.focus) { [self] _ in
+          guard self.isOpen, let popover = self.popover else { return }
+          ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: end)
+        }
       }
       if let popover {
         _ = popover.addEventListener(.keydown) { [self] event in
@@ -237,9 +264,14 @@ public struct NumberRangeInputView: HTMLContent {
         self.close(returnFocus: true)
       }
       _ = root.addEventListener("focusout") { [self] _ in
-        guard self.isOpen else { return }
-        _ = window.setTimeout(0) { [self] in
-          guard self.isOpen else { return }
+        guard !self.lifecycle.disposed, self.isOpen else { return }
+        if self.focusOutTimer != 0 {
+          window.clearTimeout(self.focusOutTimer)
+          self.focusOutTimer = 0
+        }
+        self.focusOutTimer = window.setTimeout(0) { [self] in
+          self.focusOutTimer = 0
+          guard !self.lifecycle.disposed, self.isOpen else { return }
           if let active = document.activeElement, self.root.contains(active) { return }
           self.close(returnFocus: false)
         }
@@ -251,7 +283,6 @@ public struct NumberRangeInputView: HTMLContent {
     private nonisolated(unsafe) static var opened: [NumberRangeInputInstance] = []
     private nonisolated(unsafe) static var listening = false
     private nonisolated(unsafe) static var made = 0
-    private var everConnected: Bool = false
     private lazy var number: Int = {
       Self.made += 1
       return Self.made
@@ -260,11 +291,26 @@ public struct NumberRangeInputView: HTMLContent {
     fileprivate var isConnected: Bool { root.isConnected }
 
     fileprivate func shouldPrune() -> Bool {
-      if isConnected {
-        everConnected = true
-        return false
+      lifecycle.shouldPrune(isConnected: isConnected)
+    }
+
+    fileprivate func isInside(_ target: DOM.Element) -> Bool {
+      root.id == target.id || target.contains(root)
+    }
+
+    fileprivate func shouldDispose(in target: DOM.Element) -> Bool {
+      lifecycle.shouldDispose(targetMatches: isInside(target), isConnected: isConnected)
+    }
+
+    fileprivate func dispose() {
+      guard lifecycle.markDisposed() else { return }
+      if focusOutTimer != 0 {
+        window.clearTimeout(focusOutTimer)
+        focusOutTimer = 0
       }
-      return everConnected
+      close(returnFocus: false)
+      Self.opened.removeAll { $0.number == number }
+      root.removeAttribute(data("hydrated"))
     }
 
     private static func listen() {
@@ -281,12 +327,35 @@ public struct NumberRangeInputView: HTMLContent {
     }
 
     fileprivate static func pruneDisconnected() {
-      opened.removeAll { $0.shouldPrune() }
+      var kept: [NumberRangeInputInstance] = []
+      kept.reserveCapacity(opened.count)
+      for input in opened {
+        if input.shouldPrune() {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      opened = kept
+    }
+
+    fileprivate static func disposeOpened(in target: DOM.Element) {
+      var kept: [NumberRangeInputInstance] = []
+      kept.reserveCapacity(opened.count)
+      for input in opened {
+        if input.shouldDispose(in: target) {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      opened = kept
     }
 
     private func open() {
       guard !isOpen, let popover else { return }
       if stringEquals(root.getAttribute(data("disabled")) ?? "", "true") { return }
+      lifecycle.noteConnected(isConnected)
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       popover.setAttribute(data("open"), true)
@@ -295,6 +364,7 @@ public struct NumberRangeInputView: HTMLContent {
       field?.setAttribute("aria-expanded", "true")
       chevron?.morph(toExpanded: true)
       startInput?.focus(DOM.FocusOptions(preventScroll: true))
+      ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: startInput)
     }
 
     private func close(returnFocus: Bool) {
@@ -348,11 +418,24 @@ public struct NumberRangeInputView: HTMLContent {
       }
     }
 
+    private func pruneDisconnectedInstances() {
+      var kept: [NumberRangeInputInstance] = []
+      kept.reserveCapacity(instances.count)
+      for input in instances {
+        if input.shouldPrune() {
+          input.dispose()
+        } else {
+          kept.append(input)
+        }
+      }
+      instances = kept
+      NumberRangeInputInstance.pruneDisconnected()
+    }
+
     public static func hydrateIfPresent() {
       guard document.querySelector(".number-range-input-view") != nil else { return }
       if let instance {
-        instance.instances.removeAll { $0.shouldPrune() }
-        NumberRangeInputInstance.pruneDisconnected()
+        instance.pruneDisconnectedInstances()
         for root in document.querySelectorAll(".number-range-input-view") {
           instance.hydrate(element: root)
         }
@@ -373,9 +456,26 @@ public struct NumberRangeInputView: HTMLContent {
     /// Binds one input; one already bound is left as it is.
     public func hydrate(element: DOM.Element) {
       if let _ = element.getAttribute(data("hydrated")) { return }
-      instances.removeAll { $0.shouldPrune() }
-      NumberRangeInputInstance.pruneDisconnected()
+      pruneDisconnectedInstances()
       instances.append(NumberRangeInputInstance(root: element))
+    }
+
+    /// Disposes any number range input instances at or inside `root` (and prunes
+    /// already disconnected instances) before `root` is removed from the DOM.
+    public static func dispose(in root: DOM.Element) {
+      if let hydration = instance {
+        var kept: [NumberRangeInputInstance] = []
+        kept.reserveCapacity(hydration.instances.count)
+        for input in hydration.instances {
+          if input.shouldDispose(in: root) {
+            input.dispose()
+          } else {
+            kept.append(input)
+          }
+        }
+        hydration.instances = kept
+      }
+      NumberRangeInputInstance.disposeOpened(in: root)
     }
   }
 
@@ -385,6 +485,7 @@ public struct NumberRangeInputView: HTMLContent {
       name: String,
       value: String = "",
       label: String = "",
+      ariaLabel: String? = nil,
       fullWidth: Bool = true,
       class: String = "",
       hydrator: NumberRangeInputHydration? = nil
@@ -394,6 +495,7 @@ public struct NumberRangeInputView: HTMLContent {
         name: name,
         value: value,
         label: label,
+        ariaLabel: ariaLabel,
         fullWidth: fullWidth,
         class: `class`
       )

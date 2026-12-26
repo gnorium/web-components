@@ -101,11 +101,20 @@ import EmbeddedSwiftUtilities
       let hasHelpText = !helpTextContent.isEmpty
       let descriptionID = hasDescription ? "\(id)-description" : nil
       let helpTextID = hasHelpText ? "\(id)-help-text" : nil
+      let validationMessageID =
+        (status == .error && messages.error != nil && !id.isEmpty)
+        ? "\(id)\(FieldValidationARIA.validationMessageSuffix)"
+        : nil
+      let describedByIDs: [String] = [
+        !id.isEmpty ? descriptionID : nil,
+        !id.isEmpty ? helpTextID : nil,
+        validationMessageID,
+      ].compactMap { $0 }
       // A form that validates itself draws messages on the client.
       FieldValidationMessageView.preloadStyleSheet()
 
       if isFieldset {
-        return fieldset {
+        let group = fieldset {
           LabelView(
             icon: labelIcon,
             optional: optional,
@@ -155,7 +164,10 @@ import EmbeddedSwiftUtilities
         .class(`class`.isEmpty ? "field-view" : "field-view \(`class`)")
         .disabled(disabled)
         .data("disabled", disabled)
-        .style {
+        if !describedByIDs.isEmpty {
+          Self.mergeDescribedBy(describedByIDs, onto: group)
+        }
+        return group.style {
           selector("&") {
             display(.flex)
             flexDirection(.column)
@@ -189,6 +201,11 @@ import EmbeddedSwiftUtilities
         }
 
       } else {
+        if !describedByIDs.isEmpty,
+          let control = Self.primaryControl(in: inputContent, matchingID: id)
+        {
+          Self.mergeDescribedBy(describedByIDs, onto: control)
+        }
         let resolvedLabelID = labelID ?? (!isLabelable && !id.isEmpty ? "\(id)-label" : nil)
         return div {
           LabelView(
@@ -259,6 +276,70 @@ import EmbeddedSwiftUtilities
         }
 
       }
+    }
+
+    private static func attributeValue(_ name: String, on element: DOM.Element) -> String? {
+      element.attributes.first { $0.0.lowercased() == name }?.1
+    }
+
+    private static func isHiddenInput(_ element: DOM.Element) -> Bool {
+      element.tag == "input" && attributeValue("type", on: element)?.lowercased() == "hidden"
+    }
+
+    private static func isInteractiveControl(_ element: DOM.Element) -> Bool {
+      if isHiddenInput(element) { return false }
+      if element.tag == "input" || element.tag == "textarea" || element.tag == "select" {
+        return true
+      }
+      if let role = attributeValue("role", on: element)?.lowercased(),
+        role == "combobox" || role == "listbox" || role == "textbox"
+      {
+        return true
+      }
+      return false
+    }
+
+    private static func primaryControl(in nodes: [DOM.Node], matchingID targetID: String) -> DOM.Element? {
+      var all: [DOM.Element] = []
+      func collect(_ node: DOM.Node) {
+        if let element = node as? DOM.Element {
+          all.append(element)
+          for child in element.children { collect(child) }
+        } else if let fragment = node as? DOM.DocumentFragment {
+          for child in fragment.children { collect(child) }
+        }
+      }
+      for node in nodes { collect(node) }
+
+      if !targetID.isEmpty {
+        if let exact = all.first(where: { !isHiddenInput($0) && attributeValue("id", on: $0) == targetID }) {
+          return exact
+        }
+        let triggerID = "\(targetID)-trigger"
+        let inputID = "\(targetID)-input"
+        if let paired = all.first(where: {
+          guard !isHiddenInput($0), let elementID = attributeValue("id", on: $0) else { return false }
+          return elementID == triggerID || elementID == inputID
+        }) {
+          return paired
+        }
+      }
+
+      return all.first(where: isInteractiveControl)
+    }
+
+    private static func mergeDescribedBy(_ ids: [String], onto element: DOM.Element) {
+      guard !ids.isEmpty else { return }
+      var lists: [String?] = []
+      for (name, value) in element.attributes where name.lowercased() == "aria-describedby" {
+        lists.append(value)
+      }
+      for id in ids {
+        lists.append(id)
+      }
+      guard let merged = FieldValidationARIA.mergedDescribedBy(lists) else { return }
+      element.attributes.removeAll { $0.0.lowercased() == "aria-describedby" }
+      element.attributes.append(("aria-describedby", merged))
     }
   }
 #endif

@@ -35,18 +35,25 @@ public enum ViewerZone {
       let date = JSDate(time: Double(epochMinutes) * 60_000)
       return CalendarDate(year: date.fullYear, month: date.month + 1, day: date.date)
     #else
-      let local = epochMinutes + Int64(offsetMinutes(zone: identifier, epochMinutes: epochMinutes))
-      let day = local / 1_440 - (local % 1_440 < 0 ? 1 : 0)
-      return CalendarDate(dayNumber: Int(day))
+      return localDay(epochMinutes: epochMinutes, zone: identifier)
     #endif
+  }
+
+  /// The calendar day `epochMinutes` falls on in an explicit IANA `zone`,
+  /// consistent across BCE, year 0, early CE, and DST on both server and client.
+  public static func localDay(epochMinutes: Int64, zone: String) -> CalendarDate {
+    let local = epochMinutes + Int64(offsetMinutes(zone: zone, epochMinutes: epochMinutes))
+    let day = local / 1_440 - (local % 1_440 < 0 ? 1 : 0)
+    return CalendarDate(dayNumber: Int(day))
   }
 
   /// The moment the reader's day begins, as minutes since the epoch.
   public static func epochMinutes(startOf day: CalendarDate) -> Int64 {
     let wall = Int64(day.dayNumber) * 1_440
     #if CLIENT
-      // Use literal Gregorian years. JavaScript's multi-argument Date
-      // constructor silently maps years 0–99 to 1900–1999.
+      // Use literal astronomical Gregorian years (0 = 1 BCE, -43 = 44 BCE).
+      // JavaScript's multi-argument Date constructor silently maps years 0–99
+      // to 1900–1999.
       return resolveWallMinutes(wall) { instant in
         let date = JSDate(time: Double(instant) * 60_000)
         let localDay = CalendarDate(year: date.fullYear, month: date.month + 1, day: date.date)
@@ -83,7 +90,8 @@ public enum ViewerZone {
 
   /// Minutes `zone` is ahead of UTC at a moment—its own offset that day,
   /// daylight saving included, from the IANA database (the browser's Intl
-  /// on the client, Foundation's on the server).
+  /// on the client with astronomical Gregorian BCE conversion, Foundation's
+  /// on the server; both floor sub-minute historical LMT offsets identically).
   public static func offsetMinutes(zone: String, epochMinutes: Int64) -> Int {
     #if CLIENT
       return JSDate.offsetMinutes(zone: zone, at: Double(epochMinutes) * 60_000)

@@ -37,6 +37,9 @@
       /// it from showing (a page's client turns it on and off).
       public let tooltip: String?
       public let tooltipActive: Bool
+      /// When non-nil, emits `aria-pressed` on the button so toggle preference
+      /// groups (e.g. color scheme, contrast) expose toggle-button semantics.
+      public let ariaPressed: Bool?
 
       public init(
         value: String,
@@ -56,10 +59,12 @@
         form: String? = nil,
         title: String? = nil,
         tooltip: String? = nil,
-        tooltipActive: Bool = true
+        tooltipActive: Bool = true,
+        ariaPressed: Bool? = nil
       ) {
         self.tooltip = tooltip
         self.tooltipActive = tooltipActive
+        self.ariaPressed = ariaPressed
         self.value = value
         self.label = label
         self.icon = icon
@@ -79,10 +84,11 @@
       }
 
       /// Its button, submitting with its form when it names one, with its
-      /// title when it has one.
+      /// title and toggle state when it has them.
       fileprivate func formed(_ button: ButtonView) -> ButtonView {
         let titled = title.map { button.title($0) } ?? button
-        return form.map { titled.form($0) } ?? titled
+        let pressed = ariaPressed.map { titled.ariaPressed($0) } ?? titled
+        return form.map { pressed.form($0) } ?? pressed
       }
     }
 
@@ -166,9 +172,19 @@
               )
             }
             if let tooltip = item.tooltip {
-              TooltipView(tooltip: tooltip, off: !item.tooltipActive, class: "button-tooltip") {
-                item.formed(button)
-              }
+              let wrapped: DOM.Node = {
+                let node = TooltipView(tooltip: tooltip, off: !item.tooltipActive, class: "button-tooltip") {
+                  item.formed(button)
+                }.build()
+                if isDisabled && item.tooltipActive && item.url == nil, let el = node as? DOM.Element {
+                  let name = item.ariaLabel ?? item.label
+                  if !name.isEmpty && !tooltip.isEmpty {
+                    _ = el.addingAttribute("aria-label", "\(name) unavailable: \(tooltip)")
+                  }
+                }
+                return node
+              }()
+              wrapped
             } else {
               item.formed(button)
             }
@@ -218,6 +234,9 @@
             width(perc(100))
           }
 
+          selector("&[data-shape='apart'] > .tooltip-view.button-tooltip[tabindex='0']:focus-visible") {
+            borderRadius(borderRadiusPill)
+          }
           selector("&[data-shape='fused'] .button-view") {
             borderRadius(0).important()
           }
@@ -287,8 +306,10 @@
 
       if stringEquals(value, selectedValue) {
         button.classList.add("selected")
+        button.setAttribute("aria-pressed", "true")
       } else {
         button.classList.remove("selected")
+        button.setAttribute("aria-pressed", "false")
       }
     }
   }

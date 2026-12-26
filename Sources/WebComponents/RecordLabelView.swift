@@ -124,13 +124,13 @@ public struct RecordLabelView: HTMLContent {
     span {
       if stringIsEmpty(url) {
         let titleNode = span {
-          if stringIsEmpty(context) { text } else { BreadcrumbLabelView(context: context, text: text) }
+          if stringIsEmpty(context) { bdi { text }.dir("auto") } else { BreadcrumbLabelView(context: context, text: text) }
         }
         .class("record-label-title")
         if edgeFade { titleNode.data("edge-fade-view", "expand").data("edge-fade-own", true) } else { titleNode }
       } else {
         let link = LinkView(url: url, class: edgeFade ? "" : "record-label-title") {
-          if stringIsEmpty(context) { text } else { BreadcrumbLabelView(context: context, text: text) }
+          if stringIsEmpty(context) { bdi { text }.dir("auto") } else { BreadcrumbLabelView(context: context, text: text) }
         }
         if edgeFade {
           span { link }.class("record-label-title").data("edge-fade-view", "expand").data("edge-fade-own", true)
@@ -158,7 +158,7 @@ public struct RecordLabelView: HTMLContent {
               BreadcrumbSeparatorView()
               " "
             }
-            segment
+            bdi { segment }.dir("auto")
           }
         }
         .class("record-label-meta")

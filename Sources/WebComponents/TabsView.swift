@@ -24,6 +24,9 @@
     /// the same tab on one page (the records tabs and the header search
     /// menu's) do not share ids: `{idPrefix}tab-{name}`, `{idPrefix}panel-{name}`.
     let idPrefix: String
+    /// Shared `aria-controls` target for panel-less tab buttons (e.g. search
+    /// category tabs controlling one shared search region).
+    let controlsID: String?
 
     /// Visual style variant for tab buttons
     public enum Variant: String, Sendable {
@@ -42,7 +45,8 @@
       fullWidth: Bool = false,
       localStorageKey: String? = nil,
       queryParam: String = "tab",
-      idPrefix: String = ""
+      idPrefix: String = "",
+      controlsID: String? = nil
     ) {
       self.tabs = tabs
       self.activeTab = activeTab ?? tabs.first?.name
@@ -53,6 +57,7 @@
       self.localStorageKey = localStorageKey
       self.queryParam = queryParam
       self.idPrefix = idPrefix
+      self.controlsID = controlsID
     }
 
     public func build() -> DOM.Node {
@@ -131,6 +136,8 @@
                     .tabindex(isActive ? 0 : -1)
                   if !tab.content.isEmpty {
                     tabButton = tabButton.ariaControls("\(idPrefix)panel-\(tab.name)")
+                  } else if let controlsID, !controlsID.isEmpty {
+                    tabButton = tabButton.ariaControls(controlsID)
                   }
                   tabButton
                 }
@@ -302,11 +309,17 @@
           backgroundColor(backgroundColorInteractiveSubtleHover)
         }
         selector("& .tab-view:focus-visible") {
-          outline(borderWidthThick, .solid, borderColorBlue)
+          outline(borderWidthThick, .solid, borderColorBlueFocus)
           outlineOffset(px(-2))
+        }
+        selector("&.tabs-solid .tab-view[data-active='true']:focus-visible") {
+          outline(borderWidthThick, .solid, colorOnSolid)
+          outlineOffset(px(-4))
         }
         selector("&.tabs-solid .tab-view:active") {
           color(colorOnSolid)
+        }
+        selector("&.tabs-solid .tab-view:active:not(:focus-visible)") {
           outline(.none)
         }
         selector("&.tabs-solid .tab-view:active::before") { backgroundColor(backgroundColorBlue) }
