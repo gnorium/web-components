@@ -1179,6 +1179,7 @@ public enum TEISentenceSelection {
                 columns: container)
             }
             .class("tei-column")
+            .data("tei-column", "\(column)")
           }
         }.class("tei-columns").addingAttribute("style", style).build()
       ]

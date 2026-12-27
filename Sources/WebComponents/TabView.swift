@@ -9,7 +9,7 @@
 
   /// A Tab is one of the selectable items included within Tabs.
   /// Must be used with Tabs component - this component is only meant to be used inside TabsView.
-  public struct TabView: HTMLContent, Sendable {
+  public struct TabView: HTMLContent {
     public let name: String
     public let label: String
     public let disabled: Bool

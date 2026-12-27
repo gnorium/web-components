@@ -25,7 +25,7 @@
     let footerTextContent: [DOM.Node]
     let `class`: String
 
-    public struct PrimaryAction: Sendable {
+    public struct PrimaryAction {
       let label: String
       let color: ActionColor
       let disabled: Bool

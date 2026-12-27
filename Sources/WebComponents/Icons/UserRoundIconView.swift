@@ -28,7 +28,7 @@
     public func build() -> DOM.Node {
       svg {
         circle().cx(480.99).cy(318.21).r(271.13)
-        path().d(M(914.8, 1023.14), A(433.8, 433.8, 0, 0, 0, 47.19, 1023.14))
+        path().d(M(914.8, 1023.14), A(433.8, 433.8, 0, false, false, 47.19, 1023.14))
       }
       .class(stringIsEmpty(`class`) ? "user-round-icon-view" : "user-round-icon-view \(`class`)")
       .style { height(iconSize) }

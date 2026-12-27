@@ -263,7 +263,7 @@ public enum OutlineDragOffset {
   /// page dispatches `outliner-removal` on the root after marking or
   /// unmarking one, and the outline reads itself again.
   public struct OutlinerView: HTMLContent {
-    public struct Node: Sendable {
+    public struct Node {
       public let id: String
       public let label: String
       public let rank: Int
@@ -284,12 +284,12 @@ public enum OutlineDragOffset {
       /// toggle for it. Open as the accordion is drawn open.
       public let accordion: Bool
       /// The item, given the pieces the outline puts in it.
-      public let content: @Sendable (Slots) -> [DOM.Node]
+      public let content: (Slots) -> [DOM.Node]
       /// The item's own controls (a tree node's + and −: "+" adds below
       /// it), drawn as its last row: after its content and every item under
       /// it, inside its card where it is one (`accordion`). Shown whether
       /// its items are or not.
-      public let footer: @Sendable () -> [DOM.Node]
+      public let footer: () -> [DOM.Node]
       public let children: [Node]
 
       public init(
@@ -301,8 +301,8 @@ public enum OutlineDragOffset {
         data: [(String, String)] = [],
         accordion: Bool = false,
         children: [Node] = [],
-        @HTMLBuilder content: @escaping @Sendable (Slots) -> [DOM.Node],
-        @HTMLBuilder footer: @escaping @Sendable () -> [DOM.Node] = { [] }
+        @HTMLBuilder content: @escaping (Slots) -> [DOM.Node],
+        @HTMLBuilder footer: @escaping () -> [DOM.Node] = { [] }
       ) {
         self.id = id
         self.label = label
@@ -319,7 +319,7 @@ public enum OutlineDragOffset {
 
     /// What the outline puts in an item, for the item to place. All are
     /// nil in a tree to read.
-    public struct Slots: Sendable {
+    public struct Slots {
       /// The grip that picks the item up, for the start of its header: an
       /// item that is no accordion's.
       public let handle: DOM.Node?

@@ -11,7 +11,7 @@
     let items: [BreadcrumbItem]
     let `class`: String
 
-    public struct BreadcrumbItem: Sendable {
+    public struct BreadcrumbItem {
       public let text: String?
       public let label: DOM.Node?
       public let url: String?

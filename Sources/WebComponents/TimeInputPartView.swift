@@ -112,13 +112,13 @@ public struct TimeInputPartView: HTMLContent {
       // The ring every control wears for keyboard focus.
       descendant(".time-input-option:focus-visible") {
         outline(borderWidthThick, .solid, borderColorBlueFocus)
-        outlineOffset(calc("-1 * \(borderWidthThick.value)"))
+        outlineOffset(-borderWidthThick)
       }
       // Selected options sit on a solid blue background where a blue inset
       // outline has 1:1 contrast; use `colorOnSolid` inset inside the fill.
       descendant(".time-input-option[aria-selected='true']:focus-visible") {
         outline(borderWidthThick, .solid, colorOnSolid)
-        outlineOffset(calc("-2 * \(borderWidthThick.value)"))
+        outlineOffset(-2 * borderWidthThick)
       }
       ButtonView.phoneStepRowCSS(".time-input-option", fixed: true)
       media(maxWidth(maxWidthBreakpointPhoneNarrow)) {

@@ -36,8 +36,8 @@ public struct IntegralIconView: HTMLContent {
     let grown = (stroke - 93.09) / 2
     return svg {
       path().d(
-        M(418.91, 139.64), A(93.09, 93.09, 0, 0, 0, 232.73, 139.64), L(232.73, 884.36),
-        A(93.09, 93.09, 0, 0, 1, 46.55, 884.36))
+        M(418.91, 139.64), A(93.09, 93.09, 0, false, false, 232.73, 139.64), L(232.73, 884.36),
+        A(93.09, 93.09, 0, false, true, 46.55, 884.36))
     }
     .class(stringIsEmpty(`class`) ? "integral-icon-view" : "integral-icon-view \(`class`)")
     .style { height(iconSize) }

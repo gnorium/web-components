@@ -24,9 +24,9 @@ public struct RefreshClockwiseIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(46.55, 512), A(465.45, 465.45, 0, 0, 1, 512, 46.55), A(504.24, 504.24, 0, 0, 1, 860.57, 188.25), L(977.45, 305.13))
+      path().d(M(46.55, 512), A(465.45, 465.45, 0, false, true, 512, 46.55), A(504.24, 504.24, 0, false, true, 860.57, 188.25), L(977.45, 305.13))
       path().d(M(977.45, 46.55), L(977.45, 305.13), L(718.87, 305.13))
-      path().d(M(977.45, 512), A(465.45, 465.45, 0, 0, 1, 512, 977.45), A(504.24, 504.24, 0, 0, 1, 163.43, 835.75), L(46.55, 718.87))
+      path().d(M(977.45, 512), A(465.45, 465.45, 0, false, true, 512, 977.45), A(504.24, 504.24, 0, false, true, 163.43, 835.75), L(46.55, 718.87))
       path().d(M(305.13, 718.87), L(46.55, 718.87), L(46.55, 977.45))
     }
     .class(stringIsEmpty(`class`) ? "refresh-clockwise-icon-view" : "refresh-clockwise-icon-view \(`class`)")

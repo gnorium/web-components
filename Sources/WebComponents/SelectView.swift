@@ -187,8 +187,25 @@
           color(colorBase)
           cursor(cursorNotAllowed)
         }
-        selector("&.select-error .select-handle") {
+        selector("&.select-error .select-handle", "& .select-handle[aria-invalid='true']") {
           borderColor(borderColorRed)
+        }
+        selector("&[data-status='error'].select-full-width") {
+          display(.flex)
+          flexDirection(.column)
+          gap(spacing4)
+        }
+        selector("&[data-status='error'].select-compact") {
+          display(.inlineFlex)
+          flexDirection(.column)
+          gap(spacing4)
+        }
+        descendant(".select-required-error") {
+          margin(0)
+          fontFamily(typographyFontSans)
+          fontSize(fontSizeMedium16)
+          lineHeight(lineHeightSmall22)
+          color(colorRed)
         }
         selector("&:not(.select-disabled) .select-handle:hover") {
           borderColor(borderColorInputBinaryHover).important()
@@ -221,6 +238,9 @@
         descendant(".select-menu[data-expanded='true']") { display(.flex) }
       }
 
+      if ariaRequired {
+        root = root.data("required", "true")
+      }
       if submitFormOnChange {
         root = root.data("submit-form-on-change", "true")
       }
@@ -245,6 +265,7 @@
     private var chevron: AnimatedUpDownChevronInstance?
     private var isOpen: Bool = false
     private var blurTimer: Int32 = 0
+    private var requiredErrorID: String = ""
 
     var isConnected: Bool { select.isConnected }
 
@@ -314,6 +335,80 @@
             self.handle?.setAttribute("aria-activedescendant", optionID)
           }
         }
+      }
+
+      bindRequiredValidation()
+    }
+
+    private func bindRequiredValidation() {
+      guard let handle else { return }
+      let isRequired =
+        stringEquals(handle.getAttribute("aria-required") ?? "", "true")
+        || stringEquals(select.getAttribute(data("required")) ?? "", "true")
+      guard isRequired,
+        !stringEquals(select.getAttribute(data("select-required-bound")) ?? "", "true"),
+        let hiddenInput = select.querySelector(".select-hidden-input") as? HTML.HTMLInputElement,
+        let form = select.closest("form")
+      else { return }
+      select.setAttribute(data("select-required-bound"), "true")
+
+      let rawHandleID = handle.getAttribute("id") ?? ""
+      let handleID =
+        stringIsEmpty(rawHandleID)
+        ? stringJoin(["select-", intToString(Int(select.id))], separator: "")
+        : rawHandleID
+      let errorID = stringJoin([handleID, "-required-error"], separator: "")
+      requiredErrorID = errorID
+
+      _ = form.addEventListener(.submit) { [self] (event: Event) in
+        guard !stringEquals(handle.getAttribute("aria-disabled") ?? "", "true") else { return }
+        if stringIsEmpty(stringTrim(hiddenInput.value)) {
+          let shouldFocus = !event.defaultPrevented
+          event.preventDefault()
+          self.showRequiredError(errorID: errorID)
+          if shouldFocus {
+            handle.focus()
+          }
+        } else {
+          self.clearRequiredError(errorID: errorID)
+        }
+      }
+    }
+
+    private func showRequiredError(errorID: String) {
+      guard let handle else { return }
+      _ = handle.setAttribute("aria-invalid", "true")
+      _ = select.setAttribute("data-status", "error")
+      if select.querySelector(".select-required-error") == nil {
+        let errorEl = document.createElement("p")
+        _ = errorEl.setAttribute("id", errorID)
+        _ = errorEl.setAttribute("class", "select-required-error")
+        _ = errorEl.setAttribute("role", "alert")
+        errorEl.textContent = "Select an option."
+        select.appendChild(errorEl)
+      }
+      if let merged = FieldValidationARIA.mergedDescribedBy([
+        handle.getAttribute("aria-describedby"),
+        errorID,
+      ]) {
+        _ = handle.setAttribute("aria-describedby", merged)
+      }
+    }
+
+    private func clearRequiredError(errorID: String) {
+      guard let handle else { return }
+      handle.removeAttribute("aria-invalid")
+      select.removeAttribute("data-status")
+      if let existing = select.querySelector(".select-required-error") {
+        existing.remove()
+      }
+      if let updated = FieldValidationARIA.removingDescribedByToken(
+        handle.getAttribute("aria-describedby"),
+        token: errorID
+      ) {
+        _ = handle.setAttribute("aria-describedby", updated)
+      } else {
+        handle.removeAttribute("aria-describedby")
       }
     }
 
@@ -404,6 +499,10 @@
       // Dispatch change event
       let event = CustomEvent(type: "select-change", detail: value)
       select.dispatchEvent(event)
+
+      if !stringIsEmpty(requiredErrorID) && !stringIsEmpty(stringTrim(value)) {
+        clearRequiredError(errorID: requiredErrorID)
+      }
 
       closeMenu()
 

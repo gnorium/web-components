@@ -207,7 +207,7 @@ public struct TableView: HTMLContent {
     }
   }
 
-  public struct NodePair: Sendable {
+  public struct NodePair {
     public let key: String
     public let value: DOM.Node
     public init(_ key: String, _ value: DOM.Node) {
@@ -494,7 +494,7 @@ public struct TableView: HTMLContent {
     return ascending ? cmp < 0 : cmp > 0
   }
 
-  public struct Row: Sendable {
+  public struct Row {
     public let id: String?
     public let cells: [NodePair]
     public let groupID: String?  // Groups rows together - first row with groupID becomes collapsible header

@@ -20,8 +20,8 @@
     public func build() -> DOM.Node {
       svg {
         ellipse().cx(465.45).cy(186.18).rx(418.91).ry(139.64)
-        path().d(M(46.55, 186.18), L(46.55, 837.82), A(418.9, 139.63, 0, 0, 0, 884.36, 837.82), L(884.36, 186.18))
-        path().d(M(46.55, 512), A(418.9, 139.63, 0, 0, 0, 884.36, 512))
+        path().d(M(46.55, 186.18), L(46.55, 837.82), A(418.9, 139.63, 0, false, false, 884.36, 837.82), L(884.36, 186.18))
+        path().d(M(46.55, 512), A(418.9, 139.63, 0, false, false, 884.36, 512))
       }
       .class(stringIsEmpty(`class`) ? "database-icon-view" : "database-icon-view \(`class`)")
       .style { height(iconSize) }

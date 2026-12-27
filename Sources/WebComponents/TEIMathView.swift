@@ -28,13 +28,13 @@
     }
 
     let formula: TEIMath
-    let tokens: @Sendable ([TEILine.Run]) -> Token
+    let tokens: ([TEILine.Run]) -> Token
 
     /// `tokens` draws a token's runs; by default, their text. An operator's
     /// text should stay the `<mo>`'s own text: MathML Core finds its spacing
     /// (a fence's none, a relation's thick space) by that text, and an
     /// element around it loses it ("sin ( x )").
-    public init(_ formula: TEIMath, tokens: @escaping @Sendable ([TEILine.Run]) -> Token = TEIMathView.text) {
+    public init(_ formula: TEIMath, tokens: @escaping ([TEILine.Run]) -> Token = TEIMathView.text) {
       self.formula = formula
       self.tokens = tokens
     }

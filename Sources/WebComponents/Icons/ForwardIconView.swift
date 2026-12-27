@@ -28,7 +28,7 @@
     public func build() -> DOM.Node {
       svg {
         path().d(M(673.02, 602.93), L(957.68, 318.26), L(673.02, 33.6))
-        path().d(M(46.75, 659.87), L(46.75, 546), A(227.74, 227.74, 0, 0, 1, 274.48, 318.26), L(957.68, 318.26))
+        path().d(M(46.75, 659.87), L(46.75, 546), A(227.74, 227.74, 0, false, true, 274.48, 318.26), L(957.68, 318.26))
       }
       .class(stringIsEmpty(`class`) ? "forward-icon-view" : "forward-icon-view \(`class`)")
       .style { width(iconSize) }

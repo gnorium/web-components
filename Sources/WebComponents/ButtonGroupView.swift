@@ -11,7 +11,7 @@
   /// `WrapToStackHydration`), each stretches to the row's full width, so the
   /// group reads as a column—no hardcoded breakpoint required.
   public struct ButtonGroupView: HTMLContent {
-    public struct ButtonItem: Sendable {
+    public struct ButtonItem {
       public let value: String
       public let label: String
       public let icon: DOM.Node?

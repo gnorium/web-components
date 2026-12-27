@@ -30,7 +30,7 @@ public struct MessageSquarePenIconView: HTMLContent {
         M(560, 47.38), L(47.13, 47.38), L(47.13, 912.22),
         L(220.1, 739.33), L(912.06, 739.32), L(912.06, 400))
       path().d(
-        M(884.24, 209.56), A(95, 95, 0, 0, 0, 749.88, 75.2),
+        M(884.24, 209.56), A(95, 95, 0, false, false, 749.88, 75.2),
         L(499.88, 325.2), L(432.06, 527.38), L(634.24, 459.56), Z())
     }
     .class(stringIsEmpty(`class`) ? "message-square-pen-icon-view" : "message-square-pen-icon-view \(`class`)")

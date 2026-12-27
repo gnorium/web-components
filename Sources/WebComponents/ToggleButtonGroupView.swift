@@ -45,7 +45,7 @@
     let ariaLabel: String?
     let `class`: String
 
-    public struct ButtonItem: Sendable {
+    public struct ButtonItem {
       public let value: String
       public let label: String
       public let icon: DOM.Node?

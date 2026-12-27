@@ -8,7 +8,7 @@ import WebTypes
 
 /// Represents the content and styling for a single table cell.
 public struct TableCellView: HTMLContent {
-  public enum CellType: Sendable {
+  public enum CellType {
     case text(String)
     case mono(String)
     case selection(id: String, name: String, value: String, checked: Bool)

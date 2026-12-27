@@ -27,7 +27,7 @@ public struct AnchorIconView: HTMLContent {
     circle().cx(512).cy(512).r(465.45)
     circle().cx(512).cy(395.54).r(58).strokeWidth(70)
     path().d(M(512, 453.54), L(512, 686.45)).strokeWidth(70)
-    path().d(M(390, 512), H(337.55), A(174.45, 174.45, 0, 0, 0, 686.45, 512), H(634)).strokeWidth(70)
+    path().d(M(390, 512), H(337.55), A(174.45, 174.45, 0, false, false, 686.45, 512), H(634)).strokeWidth(70)
   }
 
   #if SERVER
@@ -60,7 +60,8 @@ public struct AnchorIconView: HTMLContent {
       .ariaHidden(true)
     #if SERVER
       return configured.spriteSymbol(
-        id: Self.spriteID, viewBox: Self.spriteViewBox, shapes: Self.spriteShapes)
+        id: Self.spriteID, viewBox: Self.spriteViewBox, shapes: Self.spriteShapes,
+        shapeBuilder: { Self.makeShapes().compactMap { $0 as? DOM.Element } })
     #else
       return configured
     #endif

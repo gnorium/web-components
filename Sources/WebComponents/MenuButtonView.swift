@@ -9,7 +9,7 @@
 
   /// A ToggleButton that displays a Menu with actions when toggled on.
   public struct MenuButtonView: HTMLContent {
-    public struct MenuItem: Sendable {
+    public struct MenuItem {
       public let value: String
       public let label: String
       public let icon: DOM.Node?
