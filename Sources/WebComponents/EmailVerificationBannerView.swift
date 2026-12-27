@@ -32,6 +32,8 @@
     /// Whether the most recent verification email for a pending new address
     /// failed to send, prompting the user to retry with Resend Email.
     let deliveryFailed: Bool
+    /// Non-secret registration attempt identifier bound to `/auth/register/resend`.
+    let attemptID: String?
     let `class`: String
 
     public init(
@@ -39,12 +41,14 @@
       purpose: Purpose = .newAddress,
       cooldown: Int = 0,
       deliveryFailed: Bool = false,
+      attemptID: String? = nil,
       class: String = ""
     ) {
       self.email = email
       self.purpose = purpose
       self.cooldown = cooldown
       self.deliveryFailed = deliveryFailed
+      self.attemptID = attemptID
       self.`class` = `class`
     }
 
@@ -54,7 +58,7 @@
         dismissButtonLabel: "Dismiss",
         class: `class`.isEmpty ? "email-verification-banner-view" : "email-verification-banner-view \(`class`)"
       ) {
-        div {
+        let baseContent = div {
           span {
             switch purpose {
             case .newAddress:
@@ -82,7 +86,10 @@
         .class("email-verification-banner-content")
         .data("resend-url", purpose == .registration ? "/auth/register/resend" : "/auth/resend-verification")
         .data("cooldown", "\(max(0, cooldown))")
-        .style {
+        let content = (attemptID?.isEmpty == false)
+          ? baseContent.data("attempt-id", attemptID ?? "")
+          : baseContent
+        content.style {
           // The message and its action on one line where they fit; on a
           // phone the action wraps under the message.
           selector("&") {
@@ -158,9 +165,12 @@
 
     private func send() {
       setDisabled(true)
-      let url = banner.querySelector(".email-verification-banner-content")?.getAttribute("data-resend-url")
+      let contentEl = banner.querySelector(".email-verification-banner-content")
+      let url = contentEl?.getAttribute("data-resend-url")
         ?? "/auth/resend-verification"
-      window.fetch(url, method: "POST", body: "") { [self] response in
+      let attemptID = contentEl?.getAttribute("data-attempt-id") ?? ""
+      let body = stringIsEmpty(attemptID) ? "" : stringJoin(["attemptID=", attemptID], separator: "")
+      window.fetch(url, method: "POST", body: body) { [self] response in
         let slot = self.notices()
         if Self.succeeded(response) {
           // The address the banner names, as the server sent to it.
@@ -184,6 +194,11 @@
           // Build the complete message before the alert measures its opening height.
           AlertAPI.showSuccess(content, container: slot)
           self.coolDown(Self.cooldownSeconds)
+        } else if response.status == 409 {
+          AlertAPI.showError(
+            "This registration form is no longer active. Continue from your newest verification email.",
+            container: slot)
+          self.setDisabled(true)
         } else if let seconds = Self.retryAfter(in: response.text()) {
           // Too soon since the last link: the server's 429 says how long.
           self.coolDown(seconds)
