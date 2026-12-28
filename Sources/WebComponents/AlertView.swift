@@ -25,6 +25,7 @@
     public enum AlertColor: String, Sendable {
       case gray
       case blue
+      case magenta
       case orange
       case red
       case green
@@ -101,7 +102,7 @@
       // green: success), never the other way: a failure is a red alert.
       let displayIcon: StatusIconView.Status = {
         switch alertColor {
-        case .gray, .blue:
+        case .gray, .blue, .magenta:
           return .info
         case .orange:
           return .warning
@@ -130,9 +131,9 @@
           // because the condition it reports—a dropped stream, a stalled
           // worker—outlives any 10s timeout. Vanishing while the run is still
           // stopped is worse than not appearing at all.
-          return alertColor == .red || alertColor == .blue ? nil : 10000
+          return alertColor == .red || alertColor == .blue || alertColor == .magenta ? nil : 10000
         case .custom(let ms):
-          return alertColor == .red || alertColor == .blue ? nil : ms
+          return alertColor == .red || alertColor == .blue || alertColor == .magenta ? nil : ms
         }
       }()
 
@@ -180,6 +181,8 @@
             // to the body color—as blue did, in the only place it was used.
             selector("&[data-color='gray']") { color(colorGray) }
             selector("&[data-color='blue']") { color(colorBlue) }
+            selector("&[data-color='magenta']") { color(colorMagenta) }
+            selector("&[data-color='magenta'] *") { color(colorMagenta) }
             selector("&[data-color='orange']") { color(colorOrange) }
             selector("&[data-color='red']") { color(colorRed) }
             selector("&[data-color='green']") { color(colorGreen) }
@@ -261,7 +264,10 @@
           }
           let boxedInset = spacing16
           selector("&:not(.alert-inline) .alert-icon") { height(lineHeightMedium26) }
-          selector("&:not(.alert-inline) .alert-content") { lineHeight(lineHeightMedium26) }
+          selector("&:not(.alert-inline) .alert-content") {
+            lineHeight(lineHeightMedium26)
+            minHeight(lineHeightMedium26)
+          }
           selector("&:not(.alert-inline) button.alert-dismiss") {
             CSS.Property("margin-block", "calc((\(lineHeightMedium26.value) - var(--alert-dismiss-size)) / 2)")
           }
@@ -356,6 +362,10 @@
             backgroundColor(backgroundColorBlueSubtle)
             borderColor(borderColorBlue)
           }
+          selector("&.alert-magenta:not(.alert-inline)") {
+            backgroundColor(backgroundColorMagentaSubtle)
+            borderColor(borderColorMagenta)
+          }
           selector("&.alert-orange:not(.alert-inline)") {
             backgroundColor(backgroundColorOrangeSubtle)
             borderColor(borderColorOrange)
@@ -415,6 +425,12 @@
           }
           selector("&.alert-blue .alert-dismiss:active") {
             backgroundColor(backgroundColorBlueSubtleActive).important()
+          }
+          selector("&.alert-magenta .alert-dismiss:hover", "&.alert-magenta .alert-dismiss:focus-visible") {
+            backgroundColor(backgroundColorMagentaSubtleHover).important()
+          }
+          selector("&.alert-magenta .alert-dismiss:active") {
+            backgroundColor(backgroundColorMagentaSubtleActive).important()
           }
           selector("&.alert-orange .alert-dismiss:hover", "&.alert-orange .alert-dismiss:focus-visible") {
             backgroundColor(backgroundColorOrangeSubtleHover).important()
@@ -524,6 +540,7 @@
     public enum AlertColor: Sendable {
       case gray
       case blue
+      case magenta
       case orange
       case red
       case green
@@ -603,7 +620,7 @@
       // The same icons as the server's AlertView: the color gives the icon.
       let displayIcon: StatusIconView.Status
       switch type {
-      case .gray, .blue: displayIcon = .info
+      case .gray, .blue, .magenta: displayIcon = .info
       case .orange: displayIcon = .warning
       case .red: displayIcon = .error
       case .green: displayIcon = .success
@@ -628,6 +645,8 @@
         alertColorClass = "alert-gray"
       case .blue:
         alertColorClass = "alert-blue"
+      case .magenta:
+        alertColorClass = "alert-magenta"
       case .orange:
         alertColorClass = "alert-orange"
       case .red:
@@ -665,6 +684,7 @@
       switch type {
       case .gray: iconElement.setAttribute(data("color"), "gray")
       case .blue: iconElement.setAttribute(data("color"), "blue")
+      case .magenta: iconElement.setAttribute(data("color"), "magenta")
       case .orange: iconElement.setAttribute(data("color"), "orange")
       case .red: iconElement.setAttribute(data("color"), "red")
       case .green: iconElement.setAttribute(data("color"), "green")
@@ -705,8 +725,8 @@
       alertContainer.appendChild(alertEl)
       open(alertEl)
 
-      // Auto-dismiss (never red errors or blue notices, matching server AlertView)
-      if autoDismiss && type != .red && type != .blue {
+      // Auto-dismiss (never red errors, blue notices, or magenta integration notices, matching server AlertView)
+      if autoDismiss && type != .red && type != .blue && type != .magenta {
         let timerID = setTimeout(autoDismissTime) {
           dismissAlert(alertEl, onDismiss: onDismiss, userInitiated: false)
         }
