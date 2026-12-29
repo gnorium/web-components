@@ -2226,11 +2226,15 @@ public enum TEISentenceSelection {
         // `<svg><use>` targets, while still giving `<svg>` its full width inside
         // the flex-start column. Its print's layer takes the text's ink
         // (`currentColor`, which its `<use>` passes on).
+        descendant(".tei-figure:has(.tei-figure-drawing)") {
+          CSS.Property("pointer-events", "none")
+        }
         descendant(".tei-figure-drawing") {
           display(.block)
           alignSelf(.stretch)
           width(perc(100))
           maxWidth(perc(100))
+          CSS.Property("pointer-events", "none")
         }
         selector("& .tei-figure-drawing > svg") {
           display(.block)
@@ -2240,6 +2244,7 @@ public enum TEISentenceSelection {
           height(.auto)
           border(.none)
           borderRadius(0)
+          CSS.Property("pointer-events", "none")
           // The print's layer (`currentColor`) is the page's ink as the text
           // is (the theme's text color, `colorBase`, as the box and the
           // rule set it: the page's own pair maps to the theme, save an ink
@@ -2248,6 +2253,18 @@ public enum TEISentenceSelection {
           // (the words' blue) never recolor the drawing; a box in another
           // ink colors it as it colors its lines (`inkSelectors`).
           color(colorBase)
+        }
+        selector(
+          "& .tei-figure-drawing > svg use",
+          "& .tei-figure-drawing > svg path",
+          "& .tei-figure-drawing > svg rect",
+          "& .tei-figure-drawing > svg circle",
+          "& .tei-figure-drawing > svg ellipse",
+          "& .tei-figure-drawing > svg line",
+          "& .tei-figure-drawing > svg polyline",
+          "& .tei-figure-drawing > svg polygon"
+        ) {
+          CSS.Property("pointer-events", "visiblePainted")
         }
         // A figure the page places (`data-placed`: its size and its place as
         // the scan has them) is the print's, not an illustration inside a
