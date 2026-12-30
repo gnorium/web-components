@@ -25,13 +25,13 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(779.51, 549.7), L(957.85, 371.36), L(779.51, 193.02))
-        path().d(M(244.49, 193.02), L(66.15, 371.36), L(244.49, 549.7))
-        path().d(M(623.46, 14.68), L(400.54, 728.04))
+        path().d(M(746.598, 626.247), L(957.85, 414.994), L(746.598, 203.742))
+        path().d(M(277.402, 203.742), L(66.15, 414.994), L(277.402, 626.247))
+        path().d(M(637.343, 13.888), L(386.657, 816.101))
       }
       .class(stringIsEmpty(`class`) ? "code-xml-icon-view" : "code-xml-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 742)
+      .viewBox(0, 0, 1024, 829.99)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

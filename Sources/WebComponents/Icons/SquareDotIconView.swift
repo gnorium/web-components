@@ -20,7 +20,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        rect().x(46.55).y(46.55).width(930.91).height(930.91)
+        rect().x(46.55).y(46.55).width(930.9).height(930.9)
         circle().cx(512).cy(512).r(51.72)
       }
       .class(stringIsEmpty(`class`) ? "square-dot-icon-view" : "square-dot-icon-view \(`class`)")

@@ -70,7 +70,7 @@ public struct TimeInputView: HTMLContent {
   }
 
   /// The value in force, in its own source zone for a range (never dropping an
-  /// implicit midnight boundary in a foreign zone, `F50`), or a single time.
+  /// implicit midnight boundary in a foreign zone), or a single time.
   static func parts(_ value: String, range: Bool) -> (start: TimeOfDay?, end: TimeOfDay?) {
     if range {
       guard let span = TimeRangeValue.parse(value) else { return (nil, nil) }
@@ -95,7 +95,7 @@ public struct TimeInputView: HTMLContent {
   }
 
   /// What the field shows for times: includes the explicit source zone suffix
-  /// when `zone` differs from the reader's zone (`F50`).
+  /// when `zone` differs from the reader's zone.
   static func fieldText(start: TimeOfDay?, end: TimeOfDay?, range: Bool, zone: String = "") -> String {
     guard range else { return start?.text12 ?? "" }
     return TimeRangeValue.words(start, end, zone: zone)
@@ -346,7 +346,7 @@ public struct TimeInputView: HTMLContent {
     private let isRange: Bool
     private var start: TimeOfDay?
     private var end: TimeOfDay?
-    /// Source IANA zone preserved while editing a recurring foreign-zone range (`F50`).
+    /// Source IANA zone preserved while editing a recurring foreign-zone range.
     private var zone: String = ""
     private var isOpen = false
     private var revealingProgrammatically = false
@@ -367,7 +367,7 @@ public struct TimeInputView: HTMLContent {
       start = parts.start
       end = parts.end
       zone = TimeInputView.zone(of: initialRaw, range: isRange)
-      // Preserve foreign-zone wall-clock display and explicit source zone (`F50`).
+      // Preserve foreign-zone wall-clock display and explicit source zone.
       field?.value = TimeInputView.valueText(initialRaw, range: isRange)
       syncZoneNote()
       syncDisabled()
@@ -635,7 +635,7 @@ public struct TimeInputView: HTMLContent {
     }
 
     /// The value and the field, from the times in force, preserving any foreign
-    /// source zone until the range is explicitly cleared (`F50`).
+    /// source zone until the range is explicitly cleared.
     private func commit() {
       if case .none = start, case .none = end {
         zone = ""
@@ -794,7 +794,7 @@ public struct TimeInputView: HTMLContent {
       instances.append(TimeInputInstance(root: element))
     }
 
-    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
       if let hydration = instance,
         let match = hydration.instances.first(where: { $0.isInside(root) })

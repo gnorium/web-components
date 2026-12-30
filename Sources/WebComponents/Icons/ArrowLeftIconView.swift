@@ -27,8 +27,8 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(544.9, 990.55), L(66.36, 512), L(544.9, 33.45))
-        path().d(M(1023.45, 512), L(66.36, 512))
+        path().d(M(545.437, 991.087), L(66.36, 512), L(545.437, 32.913))
+        path().d(M(1024, 512), L(66.36, 512))
       }
       .class(stringIsEmpty(`class`) ? "arrow-left-icon-view" : "arrow-left-icon-view \(`class`)")
       .style { height(iconSize) }

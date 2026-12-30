@@ -76,7 +76,7 @@ public enum FilterBarAria {
 }
 
 /// Pure WASM-safe exclusion logic preventing nonrepeatable filter fields from
-/// being selected twice across rows (`F52`).
+/// being selected twice across rows.
 public enum FilterBarFieldExclusions {
   /// Returns the deduplicated list of nonrepeatable field keys selected in
   /// rows other than `rowIndex`.

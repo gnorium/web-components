@@ -27,8 +27,8 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(844.55, 990.55), L(366, 512), L(844.55, 33.45))
-        path().d(M(46.97, 33.45), L(46.97, 990.55))
+        path().d(M(845.087, 991.087), L(366, 512), L(845.087, 32.913))
+        path().d(M(46.97, 0), L(46.97, 1024))
       }
       .class(stringIsEmpty(`class`) ? "chevron-first-icon-view" : "chevron-first-icon-view \(`class`)")
       .style { height(iconSize) }

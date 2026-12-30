@@ -26,7 +26,7 @@ public struct OctagonAlertIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(465.69, 698.18), H(558.78))
-      path().d(M(512, 325.82), L(512, 512))
+      path().d(M(512, 279.275), L(512, 558.545))
       path().d(M(666.16, 46.55), L(704.71, 46.56), L(950.18, 292.03), L(977.44, 319.29), L(977.45, 666.16), L(977.44, 704.71), L(731.97, 950.18), L(704.71, 977.44), L(357.84, 977.45), L(319.29, 977.44), L(73.82, 731.97), L(46.56, 704.71), L(46.55, 357.84), L(46.56, 319.29), L(292.03, 73.82), L(319.29, 46.56), Z())
     }
     .class(stringIsEmpty(`class`) ? "octagon-alert-icon-view" : "octagon-alert-icon-view \(`class`)")

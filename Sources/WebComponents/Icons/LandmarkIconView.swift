@@ -25,11 +25,11 @@ public struct LandmarkIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(0, 977.45), H(1024))
-      path().d(M(216.2, 837.82), V(438.44))
-      path().d(M(413.4, 837.82), V(438.44))
-      path().d(M(610.6, 837.82), V(438.44))
-      path().d(M(807.8, 837.82), V(438.44))
-      path().d(M(512, 56.14), L(871.76, 298.8), H(152.24), Z())
+      path().d(M(216.2, 847.585), V(428.675))
+      path().d(M(413.4, 847.585), V(428.675))
+      path().d(M(610.6, 847.585), V(428.675))
+      path().d(M(807.8, 847.585), V(428.675))
+      path().d(M(512, 56.15), L(871.74, 298.8), H(152.26), Z())
     }
     .class(stringIsEmpty(`class`) ? "landmark-icon-view" : "landmark-icon-view \(`class`)")
     .style { height(iconSize) }

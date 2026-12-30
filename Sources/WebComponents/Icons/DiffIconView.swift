@@ -25,13 +25,13 @@ public struct DiffIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(379.88, 0.86), L(379.88, 760.01))
-      path().d(M(0.3, 380.44), L(759.46, 380.44))
-      path().d(M(0.3, 976.91), L(759.46, 976.91))
+      path().d(M(408.573, 0.01), L(408.573, 817.126))
+      path().d(M(0.01, 408.573), L(817.135, 408.573))
+      path().d(M(0.01, 977.445), L(817.135, 977.445))
     }
     .class(stringIsEmpty(`class`) ? "diff-icon-view" : "diff-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 760, 1024)
+    .viewBox(0, 0, 817.16, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

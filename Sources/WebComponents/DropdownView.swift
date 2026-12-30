@@ -1105,7 +1105,7 @@ public struct DropdownView: HTMLContent {
     private var navigation = false
     private var clearable = true
     /// Monotonic counter incremented on every manual user selection, clear, or reset
-    /// so delayed async restoration never overwrites or toggles off a newer choice (`F15`).
+    /// so delayed async restoration never overwrites or toggles off a newer choice.
     private(set) var interactionGeneration: Int = 0
     /// Monotonic sequence for programmatic `setSelection` calls so newer calls supersede older ones.
     private var pendingSelectionSequence: Int = 0
@@ -1281,7 +1281,7 @@ public struct DropdownView: HTMLContent {
       }
     }
 
-    /// Idempotently applies `values` without simulating `.click()` toggles (`F15`).
+    /// Idempotently applies `values` without simulating `.click()` toggles.
     func setSelection(
       _ values: [String],
       expectedGeneration: Int,
@@ -1372,7 +1372,7 @@ public struct DropdownView: HTMLContent {
       completion?(true)
     }
 
-    /// Replaces dynamic own options with `options`, preserving any still-valid selection (`F48`).
+    /// Replaces dynamic own options with `options`, preserving any still-valid selection.
     func reconcileOptions(_ options: [(value: String, display: String)]) {
       guard !lifecycle.disposed, let optionsList else { return }
       let previousValues = chosenValues()
@@ -1454,7 +1454,7 @@ public struct DropdownView: HTMLContent {
       }
     }
 
-    /// Resets value, displayed text, `.title`, and `aria-selected` atomically (`F48`).
+    /// Resets value, displayed text, `.title`, and `aria-selected` atomically.
     func reset() {
       let hadValue = !stringIsEmpty((hiddenInput as? HTML.HTMLInputElement)?.value ?? "")
       interactionGeneration += 1
@@ -2566,12 +2566,12 @@ public struct DropdownView: HTMLContent {
       return searching.first(where: { $0.rootID == view.id })
     }
 
-    /// Monotonic per-dropdown user-interaction generation incremented on every manual user selection/clear (`F15`).
+    /// Monotonic per-dropdown user-interaction generation incremented on every manual user selection/clear.
     public static func interactionGeneration(of view: DOM.Element) -> Int {
       lookupInstance(for: view)?.interactionGeneration ?? 0
     }
 
-    /// Idempotently applies `values` to `view` without simulating `.click()` toggles (`F15`).
+    /// Idempotently applies `values` to `view` without simulating `.click()` toggles.
     /// Awaits async list/search option resolution if needed, checks `interactionGeneration == expectedGeneration`
     /// before committing, and invokes `completion(applied)` (`false` if superseded or disposed).
     public static func setSelection(
@@ -2587,12 +2587,12 @@ public struct DropdownView: HTMLContent {
       match.setSelection(values, expectedGeneration: expectedGeneration, completion: completion)
     }
 
-    /// Replaces/merges dynamic option entries in `view`, preserving any still-valid selection (`F48`).
+    /// Replaces/merges dynamic option entries in `view`, preserving any still-valid selection.
     public static func reconcileOptions(_ options: [(value: String, display: String)], in view: DOM.Element) {
       lookupInstance(for: view)?.reconcileOptions(options)
     }
 
-    /// Resets selection value, displayed text, `.title`, and `aria-selected` atomically (`F48`).
+    /// Resets selection value, displayed text, `.title`, and `aria-selected` atomically.
     public static func reset(in view: DOM.Element) {
       lookupInstance(for: view)?.reset()
     }

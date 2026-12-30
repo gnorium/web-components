@@ -27,14 +27,14 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(705.79, 643.6), L(543.11, 806.28), L(705.79, 968.96))
-        path().d(M(0.86, 426.7), L(787.12, 426.7), A(54.22, 54.22, 0, false, true, 787.12, 806.28), L(543.11, 806.28))
-        path().d(M(0.86, 806.28), L(326.21, 806.28))
-        path().d(M(0.86, 47.12), L(976.91, 47.12))
+        path().d(M(751.781, 582.525), L(563.716, 770.59), L(751.781, 958.655))
+        path().d(M(0.01, 408.573), L(796.436, 408.573), A(51.711, 51.711, 0, false, true, 796.436, 770.59), L(563.716, 770.59))
+        path().d(M(0.01, 770.59), L(403.397, 770.59))
+        path().d(M(0.01, 46.555), L(1023.99, 46.555))
       }
       .class(stringIsEmpty(`class`) ? "text-wrap-icon-view" : "text-wrap-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 1002)
+      .viewBox(0, 0, 1024, 991.59)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

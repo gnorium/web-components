@@ -26,11 +26,11 @@ public struct ChevronRightIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(32.91, 990.55), L(511.45, 512), L(32.91, 33.45))
+      path().d(M(33.112, 991.088), L(512.17, 512), L(33.112, 32.912))
     }
     .class(stringIsEmpty(`class`) ? "chevron-right-icon-view" : "chevron-right-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 577, 1024)
+    .viewBox(0, 0, 578, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

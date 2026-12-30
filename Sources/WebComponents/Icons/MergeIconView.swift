@@ -27,13 +27,13 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(218.39, 251.23), L(403.15, 66.46), L(587.92, 251.23))
-        path().d(M(403.15, 66.46), L(403.15, 542.23), A(184.76, 184.76, 0, false, true, 349.02, 674.89), L(33.63, 990.29))
-        path().d(M(772.68, 990.29), L(541.73, 759.33))
+        path().d(M(211.383, 277.218), L(422.755, 65.835), L(634.137, 277.218))
+        path().d(M(422.755, 65.835), L(422.755, 525.383), A(178.46, 178.46, 0, false, true, 370.471, 653.52), L(32.923, 991.078))
+        path().d(M(812.597, 991.078), L(523.698, 702.168))
       }
       .class(stringIsEmpty(`class`) ? "merge-icon-view" : "merge-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 806, 1024)
+      .viewBox(0, 0, 845.53, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

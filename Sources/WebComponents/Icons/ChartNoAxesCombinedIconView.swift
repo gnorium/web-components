@@ -19,16 +19,16 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(512, 655.7), V(894.97))
-        path().d(M(703.42, 590.57), V(894.97))
-        path().d(M(894.84, 399.96), V(894.97))
-        path().d(M(990.55, 33.59), L(576.79, 447.34), A(23.92, 23.92, 0, false, true, 542.92, 447.34), L(385.37, 289.8), A(23.92, 23.92, 0, false, false, 351.54, 289.8), L(33.45, 607.84))
-        path().d(M(129.16, 773.57), V(894.97))
-        path().d(M(320.58, 591.38), V(894.97))
+        path().d(M(512, 599.3), V(915.468))
+        path().d(M(690.466, 538.577), V(915.468))
+        path().d(M(868.932, 360.866), V(915.468))
+        path().d(M(991.078, 32.923), L(572.406, 451.585), A(22.301, 22.301, 0, false, true, 540.828, 451.585), L(393.939, 304.706), A(22.301, 22.301, 0, false, false, 362.399, 304.706), L(32.92, 634.133))
+        path().d(M(155.068, 709.193), V(915.468))
+        path().d(M(333.534, 539.333), V(915.468))
       }
       .class(stringIsEmpty(`class`) ? "chart-no-axes-combined-icon-view" : "chart-no-axes-combined-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 895)
+      .viewBox(0, 0, 1024, 915.49)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

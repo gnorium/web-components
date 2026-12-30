@@ -25,13 +25,13 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(362.57, 770.59), L(621.15, 512), L(362.57, 253.41))
-        path().d(M(621.15, 512), L(0.55, 512))
-        path().d(M(621.15, 46.55), L(828.02, 46.55), L(931.45, 46.55), L(931.45, 874.02), L(931.45, 977.45), L(621.15, 977.45))
+        path().d(M(375.658, 803.503), L(667.15, 512), L(375.658, 220.497))
+        path().d(M(667.15, 512), L(0.005, 512))
+        path().d(M(620.605, 46.55), L(874.02, 46.55), L(977.45, 46.55), L(977.45, 874.02), L(977.45, 977.45), L(620.605, 977.45))
       }
       .class(stringIsEmpty(`class`) ? "log-in-icon-view" : "log-in-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 978, 1024)
+      .viewBox(0, 0, 1024, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

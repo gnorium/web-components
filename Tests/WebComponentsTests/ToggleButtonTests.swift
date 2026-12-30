@@ -6,7 +6,6 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 17 (WP-17C, Audit #21 Findings #6 & #13):
 /// Verifies SSR root-attribute invariants for `ToggleButtonView` and its
 /// wrappers (`MarkdownToggleButtonView`, `RawToggleButtonView`).
 ///
@@ -14,7 +13,7 @@ import XCTest
 /// root element—with zero matching strict descendants—so fragment hydration
 /// (`ToggleButtonHydration.hydrate(in:)`) must check the supplied root itself
 /// before scanning descendants.
-final class Wave17ToggleButtonTests: XCTestCase {
+final class ToggleButtonTests: XCTestCase {
   private func render(_ build: () -> DOM.Node) throws -> (root: DOM.Element, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()

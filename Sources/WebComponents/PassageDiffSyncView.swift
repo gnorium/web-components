@@ -101,7 +101,7 @@ public enum PassageDiffSyncViewHydration {
   private static nonisolated(unsafe) var bindings: [Int32: Pair] = [:]
 
   /// Tears down observers, scroll listeners, queued frames, and the binding
-  /// marker for `scope`, and prunes disconnected bindings (`F72`).
+  /// marker for `scope`, and prunes disconnected bindings.
   public static func unbind(scope: DOM.Element) {
     pruneDisconnected()
     if let existing = bindings[scope.id] {

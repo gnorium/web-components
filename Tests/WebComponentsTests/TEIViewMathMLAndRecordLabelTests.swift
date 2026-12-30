@@ -5,16 +5,16 @@ import XCTest
 import XMLUtilities
 @testable import WebComponents
 
-/// Wave 54 `WP-54B` unit tests for `WebComponents`:
-/// - `F06` / `F51`: `RecordLabelView` clash disambiguation and independent
+/// Unit tests for `RecordLabelView`, `TEIView` inline writing axes, and `TEIMathView`:
+/// - `RecordLabelView` clash disambiguation and independent
 ///   title `lang` / `dir` / vertical `writing-mode` isolation.
-/// - `F61`: `TEIView` orthogonal inline `xml:lang` writing-axis switching
+/// - `TEIView` orthogonal inline `xml:lang` writing-axis switching
 ///   and single consistent translation language for grouping and HTML attributes.
-/// - `F87`: `TEIMathView` emits root `<math>` presentation attributes (`dir`,
+/// - `TEIMathView` emits root `<math>` presentation attributes (`dir`,
 ///   `displaystyle`, `mathcolor`, `mathbackground`, `mathsize`, `xml:lang`).
-/// - `F88`: `TEIMathView` accumulates multiple `<menclose>` strike notations
+/// - `TEIMathView` accumulates multiple `<menclose>` strike notations
 ///   into one `background-image` list and nests independent enclosing shapes.
-final class Wave54TEIViewMathMLAndRecordLabelTests: XCTestCase {
+final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
   private func elements(in node: DOM.Node) -> [DOM.Element] {
     guard let element = node as? DOM.Element else { return [] }
     return [element] + element.children.flatMap { elements(in: $0) }
@@ -35,9 +35,9 @@ final class Wave54TEIViewMathMLAndRecordLabelTests: XCTestCase {
     return (try XCTUnwrap(node as? DOM.Element), sheets.map(\.css).joined(separator: "\n"))
   }
 
-  // MARK: - F06 & F51: RecordLabelView Isolation & Clash Disambiguation
+  // MARK: - RecordLabelView Isolation & Clash Disambiguation
 
-  func testF06AndF51RecordLabelViewIsolatesTitleLanguageDirectionAndVerticalWritingMode() throws {
+  func testRecordLabelViewIsolatesTitleLanguageDirectionAndVerticalWritingMode() throws {
     let entries: [RecordLabelView.Entry] = [
       .init(language: "English", title: "bank", type: "Noun", voiceNames: "Author A", homograph: 1),
       .init(language: "English", title: "bank", type: "Noun", voiceNames: "Author A", homograph: 2),
@@ -80,9 +80,9 @@ final class Wave54TEIViewMathMLAndRecordLabelTests: XCTestCase {
     XCTAssertTrue(vertCSS.contains("unicode-bidi") && vertCSS.contains("isolate"), vertCSS)
   }
 
-  // MARK: - F61: TEIView Orthogonal Inline Axis Switches & Translation Language Parity
+  // MARK: - TEIView Orthogonal Inline Axis Switches & Translation Language Parity
 
-  func testF61InlineWritingAxisSwitchesAndTranslationLanguageMatchesGrouping() throws {
+  func testInlineWritingAxisSwitchesAndTranslationLanguageMatchesGrouping() throws {
     let horizontalTEI = #"""
       <TEI><text xml:lang="eng"><body>
         <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
@@ -133,9 +133,9 @@ final class Wave54TEIViewMathMLAndRecordLabelTests: XCTestCase {
     XCTAssertEqual(text(of: tBdis[0]), "world")
   }
 
-  // MARK: - F87 & F88: TEIMathView Root Attributes & Combined Enclosures
+  // MARK: - TEIMathView Root Attributes & Combined Enclosures
 
-  func testF87AndF88TEIMathViewEmitsRootAttributesAndCombinesStrikesAndShapes() throws {
+  func testTEIMathViewEmitsRootAttributesAndCombinesStrikesAndShapes() throws {
     let formula = TEIMath(
       display: true,
       content: [

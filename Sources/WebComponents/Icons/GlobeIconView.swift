@@ -28,7 +28,7 @@
     public func build() -> DOM.Node {
       svg {
         circle().cx(501.71).cy(501.74).r(454.97)
-        path().d(M(501.71, 46.76), A(659.72, 659.72, 0, false, false, 501.71, 956.71), A(659.72, 659.72, 0, false, false, 501.71, 46.76))
+        path().d(M(501.71, 46.76), A(659.72, 659.72, 0, false, false, 501.71, 956.48), A(659.72, 659.72, 0, false, false, 501.71, 46.76))
         path().d(M(46.74, 501.74), L(956.69, 501.74))
       }
       .class(stringIsEmpty(`class`) ? "globe-icon-view" : "globe-icon-view \(`class`)")

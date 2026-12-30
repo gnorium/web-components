@@ -7,11 +7,10 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 29 (WP-29B, Astra 6.3 Audit #35 Findings #2, #4, #9, #27):
 /// Verifies SearchBarView native dialog trigger + hoisted stylesheet emission,
 /// TypeaheadSearchView combobox/listbox ARIA contract, SearchMenuView inner
 /// close button and 4px grid spacing compliance.
-final class Wave29SearchAccessibilityTests: XCTestCase {
+final class SearchAccessibilityTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (root: DOM.Element, html: String, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -38,7 +37,7 @@ final class Wave29SearchAccessibilityTests: XCTestCase {
     return found
   }
 
-  // MARK: - Findings #2 & #27: SearchBarView single trigger + hoisted CSS + 4px grid
+  // MARK: - SearchBarView single trigger + hoisted CSS + 4px grid
 
   func testOpenDialogSearchBarRendersSingleNativeTriggerAndHoistsAllModeCSS() throws {
     let (root, _, openCSS) = try capture {
@@ -88,7 +87,7 @@ final class Wave29SearchAccessibilityTests: XCTestCase {
     XCTAssertTrue(openCSS.contains(".search-bar-suggestions"), openCSS)
     XCTAssertEqual(openCSS, inlineCSS)
 
-    // Finding #27: 4px grid tokens (no 0.5rem, no --spacing-2).
+    // 4px grid tokens (no 0.5rem, no --spacing-2).
     XCTAssertTrue(openCSS.contains("padding-inline-start: var(--spacing-8)"), openCSS)
     XCTAssertFalse(openCSS.contains("0.5rem"), openCSS)
     let suggestionLinkRule = try XCTUnwrap(
@@ -98,7 +97,7 @@ final class Wave29SearchAccessibilityTests: XCTestCase {
     XCTAssertFalse(openCSS.contains("var(--spacing-2)"), openCSS)
   }
 
-  // MARK: - Finding #4: TypeaheadSearchView combobox & listbox ARIA contract
+  // MARK: - TypeaheadSearchView combobox & listbox ARIA contract
 
   func testTypeaheadSearchAlwaysEmitsComboboxInputAndMatchingListbox() throws {
     let (emptyRoot, _, css) = try capture {
@@ -145,7 +144,7 @@ final class Wave29SearchAccessibilityTests: XCTestCase {
     XCTAssertNil(attribute("hidden", in: populatedListbox))
   }
 
-  // MARK: - Findings #4, #9 & #27: SearchMenuView combobox, close button & 4px grid
+  // MARK: - SearchMenuView combobox, close button & 4px grid
 
   func testSearchMenuEmitsComboboxListboxInnerCloseButtonAndGridSpacing() throws {
     let (root, _, css) = try capture {

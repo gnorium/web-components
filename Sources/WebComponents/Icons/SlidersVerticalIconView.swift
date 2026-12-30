@@ -28,13 +28,13 @@
     public func build() -> DOM.Node {
       svg {
         path().d(M(372, 284.58), L(652, 284.58))
-        path().d(M(512, 1024), L(512, 512))
+        path().d(M(512, 1024), L(512, 465.455))
         path().d(M(512, 284.58), L(512, 0))
         path().d(M(744, 739.42), L(1024, 739.42))
-        path().d(M(884, 512), L(884, 0))
+        path().d(M(884, 558.545), L(884, 0))
         path().d(M(884, 1024), L(884, 739.42))
         path().d(M(0, 625.7), L(280, 625.7))
-        path().d(M(140, 398.3), L(140, 0))
+        path().d(M(140, 444.845), L(140, 0))
         path().d(M(140, 1024), L(140, 625.7))
       }
       .class(stringIsEmpty(`class`) ? "sliders-vertical-icon-view" : "sliders-vertical-icon-view \(`class`)")

@@ -4,11 +4,10 @@ import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
-/// Wave 50 Track B (`WP-50J`, Finding `F26`):
 /// Verifies `DiffView(.rendered(...))` preserves figure region indicators,
 /// break-kind markers, and combined tooltips when structural metadata changes
 /// alongside textual whitespace reflow or look-alike edits.
-final class Wave50DiffViewRegionReflowTests: XCTestCase {
+final class DiffViewRegionReflowTests: XCTestCase {
 
   private func attribute(_ name: String, in element: DOM.Element) -> String? {
     element.attributes.first { $0.0 == name }?.1

@@ -20,8 +20,8 @@
     public func build() -> DOM.Node {
       svg {
         path().d(M(46.55, 861.09), V(162.91), A(116.36, 116.36, 0, false, true, 162.91, 46.55), H(744.73), A(46.55, 46.55, 0, false, true, 791.27, 93.09), V(930.91), A(46.55, 46.55, 0, false, true, 744.73, 977.45), H(162.91), A(46.55, 46.55, 0, false, true, 162.91, 744.73), H(791.27))
-        path().d(M(232.73, 465.45), H(605.09))
-        path().d(M(232.73, 279.27), H(512))
+        path().d(M(186.185, 465.45), H(651.635))
+        path().d(M(186.185, 279.27), H(558.545))
       }
       .class(stringIsEmpty(`class`) ? "book-text-icon-view" : "book-text-icon-view \(`class`)")
       .style { height(iconSize) }

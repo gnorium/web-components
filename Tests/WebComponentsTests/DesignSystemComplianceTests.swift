@@ -7,12 +7,11 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 29 (WP-29E, Audit #35 Findings #27, #28, #29):
 /// Verifies 4px spacing grid normalization (`ComboboxView`, `PaginationView`),
 /// flex-gap conversion without inter-sibling margins (`CheckboxView`,
 /// `MarkdownView`), and kebab-case `-view` root class ownership while
 /// preserving existing caller hooks (`DiffLabelView`, `PaginationFooterView`).
-final class Wave29DesignSystemComplianceTests: XCTestCase {
+final class DesignSystemComplianceTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (root: DOM.Element, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -43,7 +42,7 @@ final class Wave29DesignSystemComplianceTests: XCTestCase {
       .replacingOccurrences(of: " }", with: "}")
   }
 
-  // MARK: - Finding #27: 4px grid normalization (ComboboxView, PaginationView)
+  // MARK: - 4px grid normalization (ComboboxView, PaginationView)
 
   func testComboboxAndPaginationUse4pxGridGapsWithNoSpacing2() throws {
     let (_, comboboxRawCSS) = try capture {
@@ -79,7 +78,7 @@ final class Wave29DesignSystemComplianceTests: XCTestCase {
     XCTAssertTrue(phoneGapRule.contains("gap:var(--spacing-4) !important"), phoneGapRule)
   }
 
-  // MARK: - Finding #28: Flex-gap conversion without inter-sibling margins (CheckboxView, MarkdownView)
+  // MARK: - Flex-gap conversion without inter-sibling margins (CheckboxView, MarkdownView)
 
   func testCheckboxViewEmitsNoInterSiblingMargins() throws {
     let (_, stackedRawCSS) = try capture {
@@ -140,7 +139,7 @@ final class Wave29DesignSystemComplianceTests: XCTestCase {
     XCTAssertFalse(hrRule.contains("var(--spacing-8)"), hrRule)
   }
 
-  // MARK: - Finding #29: Kebab-case -view root classes (DiffLabelView, PaginationFooterView)
+  // MARK: - Kebab-case -view root classes (DiffLabelView, PaginationFooterView)
 
   func testDiffLabelViewCarriesKebabRootClassAndPreservesDiffLabel() throws {
     let (plain, _) = try capture {

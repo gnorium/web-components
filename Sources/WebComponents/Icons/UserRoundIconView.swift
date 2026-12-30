@@ -27,12 +27,12 @@
 
     public func build() -> DOM.Node {
       svg {
-        circle().cx(480.99).cy(318.21).r(271.13)
-        path().d(M(914.8, 1023.14), A(433.8, 433.8, 0, false, false, 47.19, 1023.14))
+        circle().cx(460.28).cy(305.138).r(258.583)
+        path().d(M(874.014, 1023.99), L(874.014, 977.445), A(413.725, 413.725, 0, false, false, 46.555, 977.445), L(46.555, 1023.99))
       }
       .class(stringIsEmpty(`class`) ? "user-round-icon-view" : "user-round-icon-view \(`class`)")
       .style { height(iconSize) }
-      .viewBox(0, 0, 962, 1024)
+      .viewBox(0, 0, 920.58, 1024)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

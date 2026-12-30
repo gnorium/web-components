@@ -351,7 +351,7 @@ public struct NumberRangeInputView: HTMLContent {
       }
     }
 
-    /// Validates this range for enclosing `form` submission (`F53`). Returns
+    /// Validates this range for enclosing `form` submission. Returns
     /// `true` when valid/empty/not-applicable, or `false` after reopening the
     /// popover and surfacing the accessible range error.
     fileprivate func validateForSubmit(form: DOM.Element) -> Bool {
@@ -559,7 +559,7 @@ public struct NumberRangeInputView: HTMLContent {
     private var instances: [NumberRangeInputInstance] = []
 
     /// Registers one delegated `.submit` listener preventing form submission
-    /// when a combined numeric range is malformed or inverted (`F53`).
+    /// when a combined numeric range is malformed or inverted.
     fileprivate static func ensureSubmitValidation() {
       guard !submitValidationBound else { return }
       submitValidationBound = true
@@ -586,7 +586,7 @@ public struct NumberRangeInputView: HTMLContent {
         capture: true)
     }
 
-    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
       if let hydration = instance,
         let match = hydration.instances.first(where: { $0.isInside(root) })

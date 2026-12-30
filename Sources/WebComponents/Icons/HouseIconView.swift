@@ -26,7 +26,7 @@ public struct HouseIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(634.47, 977.45), L(634.47, 585.5), A(48.99, 48.99, 0, false, false, 585.48, 536.51), L(389.5, 536.51), A(48.99, 48.99, 0, false, false, 340.51, 585.5), L(340.51, 977.45))
-      path().d(M(46.55, 438.52), A(97.99, 97.99, 0, false, true, 81.28, 363.66), L(424.24, 69.69), A(97.99, 97.99, 0, false, true, 550.74, 69.69), L(893.7, 363.66), A(97.99, 97.99, 0, false, true, 928.44, 438.52), L(928.44, 879.47), A(97.99, 97.99, 0, false, true, 830.45, 977.45), L(144.53, 977.45), A(97.99, 97.99, 0, false, true, 46.55, 879.47), Z())
+      path().d(M(46.55, 438.52), A(97.99, 97.99, 0, false, true, 81.28, 363.66), L(424.24, 69.7), A(97.99, 97.99, 0, false, true, 550.74, 69.7), L(893.7, 363.66), A(97.99, 97.99, 0, false, true, 928.44, 438.52), L(928.44, 879.47), A(97.99, 97.99, 0, false, true, 830.45, 977.45), L(144.53, 977.45), A(97.99, 97.99, 0, false, true, 46.55, 879.47), Z())
     }
     .class(stringIsEmpty(`class`) ? "house-icon-view" : "house-icon-view \(`class`)")
     .style { height(iconSize) }

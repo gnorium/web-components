@@ -6,7 +6,7 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-final class Wave17TableAndEdgeFadeA11yTests: XCTestCase {
+final class TableAndEdgeFadeA11yTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (DOM.Element, String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -32,7 +32,7 @@ final class Wave17TableAndEdgeFadeA11yTests: XCTestCase {
     return found
   }
 
-  // MARK: - Audit #21 #11 & #16: TableView separator ARIA & focus/drag CSS
+  // MARK: - TableView separator ARIA & focus/drag CSS
 
   func testTableResizersEmitSeparatorAriaAtBothSelectionAndDataHeaderSites() throws {
     let columns: [TableView.Column] = [
@@ -171,7 +171,7 @@ final class Wave17TableAndEdgeFadeA11yTests: XCTestCase {
     XCTAssertEqual(TableResizerLogic.clampedWidth(220.0, minWidth: 80.0), 220.0)
   }
 
-  // MARK: - Audit #21 #15: EdgeFadeView plain-text keyboard disclosure & CSS
+  // MARK: - EdgeFadeView plain-text keyboard disclosure & CSS
 
   func testEdgeFadeDisclosurePlanPromotesPlainOverflowingAndCleansUpWhenNotOverflowing() {
     // Plain overflowing expandable cell becomes keyboard-reachable button disclosure.

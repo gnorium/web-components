@@ -4,14 +4,13 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 35 (`WP-35D`, Findings `#10` component & `#23` sibling):
 /// Verifies that `CodeBlockView.shouldFramePre` protects Raw transcripts,
 /// locution Markdown source, tool-call/tools JSON, compaction stubs, prompt
 /// source blocks, and `[data-code-block-skip]` markers from generic `<pre>`
 /// wrapping while still allowing plain Markdown fences, and that failed
 /// `IntersectionObserver` handles (`< 0`) immediately highlight rather than
 /// being retained in `observers`.
-final class Wave35CodeBlockHydrationTests: XCTestCase {
+final class CodeBlockHydrationTests: XCTestCase {
   private func render(_ build: () -> DOM.Node) throws -> DOM.Element {
     var node: DOM.Node?
     _ = HTMLGlobalStyle.collecting { node = build() }
@@ -32,7 +31,7 @@ final class Wave35CodeBlockHydrationTests: XCTestCase {
     return out
   }
 
-  // MARK: - Finding #10: Structured <pre> Framing Guard
+  // MARK: - Structured <pre> Framing Guard
 
   func testShouldFramePreAllowsPlainAndLanguageFencedPre() {
     XCTAssertTrue(
@@ -130,7 +129,7 @@ final class Wave35CodeBlockHydrationTests: XCTestCase {
         hasSkipAttr: true))
   }
 
-  // MARK: - Finding #23 Sibling: Failed IntersectionObserver Handle Handling
+  // MARK: - Failed IntersectionObserver Handle Handling
 
   func testObserverActionHighlightsImmediatelyWhenRegistrationFails() {
     XCTAssertEqual(CodeBlockView.observerAction(for: -1), .highlightImmediately)

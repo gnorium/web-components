@@ -6,9 +6,9 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 17 WP-17H unit tests covering Audit #21 Findings #4, #20, #21, and the
-/// 3 TEI logical-geometry/RTL siblings (`.tei-box`, `.tei-document-boundary`, `.tei-space`).
-final class Wave17PaginationAndTEIRuleTests: XCTestCase {
+/// Unit tests covering `PaginationURL`, `PaginationView`, and TEI logical
+/// geometry/RTL rules (`.tei-box`, `.tei-document-boundary`, `.tei-space`).
+final class PaginationAndTEIRuleTests: XCTestCase {
   private func elements(in node: DOM.Node) -> [DOM.Element] {
     guard let element = node as? DOM.Element else { return [] }
     return [element] + element.children.flatMap { elements(in: $0) }
@@ -35,7 +35,7 @@ final class Wave17PaginationAndTEIRuleTests: XCTestCase {
       .replacingOccurrences(of: " }", with: "}")
   }
 
-  // MARK: - Finding #4: PaginationURL stripParams & fragment + PaginationView attributes
+  // MARK: - PaginationURL stripParams & fragment + PaginationView attributes
 
   func testPaginationURLStripsSupersededParamsAndReplacesFragment() {
     XCTAssertEqual(
@@ -126,7 +126,7 @@ final class Wave17PaginationAndTEIRuleTests: XCTestCase {
     XCTAssertNil(attribute("data-page-fragment", of: plain))
   }
 
-  // MARK: - Finding #20: Digit count & shared boxWidthCSS
+  // MARK: - Digit count & shared boxWidthCSS
 
   func testPaginationViewInitialDigitCountAvoidsEmDashUTF8Inflation() throws {
     XCTAssertEqual(PaginationView.decimalDigits(of: -5), 1)
@@ -196,7 +196,7 @@ final class Wave17PaginationAndTEIRuleTests: XCTestCase {
       "calc(3ch + \(spacing8.value) * 2 + \(borderWidthBase.value) * 2 + \(spacing4.value))")
   }
 
-  // MARK: - Finding #21 + 3 TEI siblings: logical geometry, RTL reversals, & WP-11J preservation
+  // MARK: - TEI logical geometry, RTL reversals, & vertical writing-mode preservation
 
   func testTEIViewPrintedRuleAndSiblingsUseLogicalGeometryAndRTLReversals() throws {
     let tei = #"""
@@ -213,7 +213,7 @@ final class Wave17PaginationAndTEIRuleTests: XCTestCase {
     let css = compactCSS(rawCSS)
     let rules = css.components(separatedBy: "}")
 
-    // Preserve WP-11J & WP-23C scoped vertical writing-mode attribute and CSS intact.
+    // Preserve scoped vertical writing-mode attribute and CSS intact.
     XCTAssertEqual(attribute("data-writing-mode", of: root), "vertical-lr")
     XCTAssertTrue(
       css.contains(

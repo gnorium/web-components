@@ -116,7 +116,7 @@ public enum OutlineNumberAdvance {
 
 /// Physical pointer offset `(x, y)` from a drag preview's top-left corner to
 /// the grip's center for `DataTransfer.setDragImage(preview, x, y)` in both
-/// LTR and RTL layouts (`F74`).
+/// LTR and RTL layouts.
 public enum OutlineDragOffset {
   public static func physical(
     gripLeft: Double, gripTop: Double, gripWidth: Double, gripHeight: Double,
@@ -484,7 +484,7 @@ public enum OutlineDragOffset {
     }
 
     /// Distinguishes an omitted or untouched shape submission from an
-    /// intentional rearrangement or reset against the rendered starting shape (`F71`).
+    /// intentional rearrangement or reset against the rendered starting shape.
     public static func effectiveShapeSubmission(
       submitted: String?,
       initial: String?
@@ -1725,7 +1725,7 @@ public enum OutlineDragOffset {
     }
 
     /// Cancels any held item or active/pending drag inside `root` whose row
-    /// has become frozen or inactive, and recomputes toolbar availability (`F57`).
+    /// has become frozen or inactive, and recomputes toolbar availability.
     public static func cancelHeldIfFrozen(in root: DOM.Element) {
       guard let instance else { return }
       instance.outliners.removeAll { !$0.isConnected }
@@ -2532,7 +2532,7 @@ public enum OutlineDragOffset {
       transfer.effectAllowed = "move"
       // The pointer holds the image by its grip, measured in physical
       // coordinates relative to the preview's left and top edges so RTL
-      // hosts align identically to LTR (`F74`).
+      // hosts align identically to LTR.
       if let preview = ghost?.querySelector(".outliner-drag-preview") {
         if let previewBox = preview.getBoundingClientRect(),
           let previewHandle = preview.querySelector(".outliner-handle"),

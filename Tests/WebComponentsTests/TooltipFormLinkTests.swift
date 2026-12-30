@@ -7,12 +7,11 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 29 (WP-29D, Audit #35 Findings #10, #15, #17, #24, #27):
 /// Verifies interactive popover/link tooltip semantics (`TooltipView`),
 /// built-in `<label for>` binding and semibold token usage (`TextAreaView`,
 /// `TextInputView`), and `noopener noreferrer` on explicit new-tab links
 /// (`LinkView`, `MenuItemView`).
-final class Wave29TooltipFormLinkTests: XCTestCase {
+final class TooltipFormLinkTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (root: DOM.Element, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -53,7 +52,7 @@ final class Wave29TooltipFormLinkTests: XCTestCase {
       .replacingOccurrences(of: " }", with: "}")
   }
 
-  // MARK: - Finding #10: Interactive tooltip & popover ARIA semantics
+  // MARK: - Interactive tooltip & popover ARIA semantics
 
   func testTooltipWithLinkBubbleUsesGroupRoleAndInteractiveData() throws {
     let (root, _) = try capture {
@@ -124,7 +123,7 @@ final class Wave29TooltipFormLinkTests: XCTestCase {
     XCTAssertEqual(attribute("role", in: content), "tooltip")
   }
 
-  // MARK: - Findings #15 & #27: TextAreaView built-in label `for` & semibold token
+  // MARK: - TextAreaView built-in label `for` & semibold token
 
   func testTextAreaViewBindsLabelForIdAndUsesSemiBoldToken() throws {
     let (root, rawCSS) = try capture {
@@ -156,7 +155,7 @@ final class Wave29TooltipFormLinkTests: XCTestCase {
     XCTAssertNil(attribute("for", in: emptyIDLabel))
   }
 
-  // MARK: - Finding #27: TextInputView label semibold token
+  // MARK: - TextInputView label semibold token
 
   func testTextInputViewLabelUsesSemiBoldToken() throws {
     let (_, rawCSS) = try capture {
@@ -171,7 +170,7 @@ final class Wave29TooltipFormLinkTests: XCTestCase {
     XCTAssertFalse(labelRule.contains("font-weight:600"), labelRule)
   }
 
-  // MARK: - Finding #17: Explicit new-tab links include `noreferrer`
+  // MARK: - Explicit new-tab links include `noreferrer`
 
   func testLinkViewNewTabEmitsNoopenerNoreferrer() throws {
     let (newTabLink, _) = try capture {

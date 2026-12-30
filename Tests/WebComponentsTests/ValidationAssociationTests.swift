@@ -3,12 +3,11 @@ import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
-/// Wave 37 (`WP-37E`, Finding #13 [P2]):
 /// Verifies `TextInputView`, `TextAreaView`, and `FieldValidationARIA` emit
 /// `aria-invalid="true"` only on error, preserve and merge `aria-describedby`
 /// tokens cleanly without clobbering or duplicating, and extract form-control
 /// IDs from `<id>-validation-message` IDs.
-final class Wave37ValidationAssociationTests: XCTestCase {
+final class ValidationAssociationTests: XCTestCase {
   private func attribute(_ name: String, in element: DOM.Element) -> String? {
     element.attributes.first { $0.0 == name }?.1
   }

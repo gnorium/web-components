@@ -27,9 +27,9 @@
     public func build() -> DOM.Node {
       svg {
         path().d(M(46.55, 977.45), V(46.55), H(558.2), L(791.35, 279.7), V(977.45), Z())
-        path().d(M(279.27, 418.91), H(558.55))
-        path().d(M(418.91, 558.55), V(279.27))
-        path().d(M(279.27, 744.73), H(558.55))
+        path().d(M(232.725, 418.91), H(605.095))
+        path().d(M(418.91, 605.095), V(232.725))
+        path().d(M(232.725, 744.73), H(605.095))
       }
       .class(stringIsEmpty(`class`) ? "file-diff-icon-view" : "file-diff-icon-view \(`class`)")
       .style { height(iconSize) }

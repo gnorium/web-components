@@ -430,7 +430,7 @@ public struct ComboboxView: HTMLContent {
   }
 
   /// Unicode-normalized, case-folded search key for human-language combobox
-  /// matching (`F36`). Server builds fold via NFC + Unicode lowercasing + NFC;
+  /// matching. Server builds fold via NFC + Unicode lowercasing + NFC;
   /// embedded WASM builds delegate to the browser's `string_caseFold` bridge
   /// (`WebAPIs.stringCaseFold`) so `_swift_stdlib_getNormData` is never referenced.
   public static func searchKey(_ text: String) -> String {

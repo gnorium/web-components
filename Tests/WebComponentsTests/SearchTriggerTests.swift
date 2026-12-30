@@ -5,13 +5,11 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 27 (WP-27C, Astra 6.3 Audit #32 Finding WIRE-09) + Wave 29 (WP-29B,
-/// Audit #35 Finding #2):
 /// Verifies that dialog-trigger `SearchBarView(openDialog: true)` renders a
 /// single native `<button type="button" data-search-trigger="true" aria-haspopup="dialog">`
 /// (with no `<input>` or duplicate trigger), while inline bars preserve
 /// `data-search-trigger="false"` and the proper `<button type>`.
-final class Wave27SearchTriggerTests: XCTestCase {
+final class SearchTriggerTests: XCTestCase {
   private func render(_ build: () -> DOM.Node) throws -> (root: DOM.Element, html: String) {
     var node: DOM.Node?
     _ = HTMLGlobalStyle.collecting { node = build() }

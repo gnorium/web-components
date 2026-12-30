@@ -561,7 +561,7 @@ extension TextAreaView {
       Self.bound = true
       // A right-click should land the paste that follows it; Safari does not
       // focus on the click, so focus when the context menu opens. One
-      // delegated listener avoids duplicates and covers grafted editors (`F65`).
+      // delegated listener avoids duplicates and covers grafted editors.
       _ = document.addEventListener("contextmenu") { (event: Event) in
         guard let area = event.target?.closest(".text-area-input"),
           !area.hasAttribute("disabled"),

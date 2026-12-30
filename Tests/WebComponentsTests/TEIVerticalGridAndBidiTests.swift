@@ -6,10 +6,9 @@ import XCTest
 import XMLUtilities
 @testable import WebComponents
 
-/// Regression tests for Wave 23 WP-23C (Audit #28 Findings #22 and #23):
-/// physical 3×3 facsimile page-margin grid stability under vertical writing
-/// modes, and inline TEI `xml:lang` `<bdi>` bidi isolation boundaries.
-final class Wave23TEIVerticalGridAndBidiTests: XCTestCase {
+/// Regression tests for physical 3×3 facsimile page-margin grid stability under
+/// vertical writing modes, and inline TEI `xml:lang` `<bdi>` bidi isolation boundaries.
+final class TEIVerticalGridAndBidiTests: XCTestCase {
   private func elements(in node: DOM.Node) -> [DOM.Element] {
     guard let element = node as? DOM.Element else { return [] }
     return [element] + element.children.flatMap { elements(in: $0) }
@@ -54,7 +53,7 @@ final class Wave23TEIVerticalGridAndBidiTests: XCTestCase {
     }
   }
 
-  // MARK: - Finding #22: Physical Facsimile Grid vs Vertical Writing Mode
+  // MARK: - Physical Facsimile Grid vs Vertical Writing Mode
 
   func testVerticalWritingModeScopesInsidePhysicalFacsimileGrid() throws {
     let tei = #"""
@@ -128,7 +127,7 @@ final class Wave23TEIVerticalGridAndBidiTests: XCTestCase {
     XCTAssertFalse(textBlockRule.body.contains("min-block-size"), textBlockRule.body)
   }
 
-  // MARK: - Finding #23: Inline TEI Language Bidi Isolation
+  // MARK: - Inline TEI Language Bidi Isolation
 
   func testInlineForeignPhraseAndPunctuationShareOneBdiBoundary() throws {
     let tei = #"""

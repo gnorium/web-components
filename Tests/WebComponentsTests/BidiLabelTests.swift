@@ -3,11 +3,10 @@ import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
-/// Wave 37 (`WP-37F`, Finding #9 [P2]):
 /// Verifies bidirectional isolation (`<bdi dir="auto">`) on `BreadcrumbLabelView`
 /// and `RecordLabelView` while preserving CSS classes, attribute ordering
 /// (`class="breadcrumb-label-context">`), and structural separators outside `<bdi>`.
-final class Wave37BidiLabelTests: XCTestCase {
+final class BidiLabelTests: XCTestCase {
   private func attribute(_ name: String, in element: DOM.Element) -> String? {
     element.attributes.first { $0.0 == name }?.1
   }

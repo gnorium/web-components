@@ -6,11 +6,10 @@ import XCTest
 import XMLUtilities
 @testable import WebComponents
 
-/// Regression tests for Wave 37 WP-37B (Findings #6 and #7):
-/// vertical TEI table scrolling & logical inline sizing, vertical display-line
-/// `transform-origin` rules with `.tei-page-translation` horizontal restoration,
-/// and preservation of physical 3×3 facsimile grid invariants.
-final class Wave37TEIVerticalLayoutTests: XCTestCase {
+/// Regression tests for vertical TEI table scrolling & logical inline sizing,
+/// vertical display-line `transform-origin` rules with `.tei-page-translation`
+/// horizontal restoration, and preservation of physical 3×3 facsimile grid invariants.
+final class TEIVerticalLayoutTests: XCTestCase {
   private struct CSSRuleEntry {
     let index: Int
     let selectors: [String]
@@ -86,7 +85,7 @@ final class Wave37TEIVerticalLayoutTests: XCTestCase {
       """#
   }
 
-  // MARK: - Group 1: Finding #6 — Vertical TEI Table Scrolling
+  // MARK: - Group 1: Vertical TEI Table Scrolling
 
   func testVerticalTableScrollUsesLogicalInlineBoundsAndVerticalAxis() throws {
     for mode in ["vertical-rl", "vertical-lr"] {
@@ -138,7 +137,7 @@ final class Wave37TEIVerticalLayoutTests: XCTestCase {
     }
   }
 
-  // MARK: - Group 2: Finding #6 — Contents Table Logical Inline Sizing
+  // MARK: - Group 2: Contents Table Logical Inline Sizing
 
   func testContentsTableAndNarrowColumnsUseLogicalInlineSize() throws {
     let (root, rawCSS) = try capture { TEIView(teiXml: contentsTableTEI, writingMode: "vertical-rl").build() }
@@ -166,7 +165,7 @@ final class Wave37TEIVerticalLayoutTests: XCTestCase {
     XCTAssertNil(narrowColumnsRule.declarations["width"], "Narrow contents columns must use inline-size: 0, not physical width")
   }
 
-  // MARK: - Group 3: Finding #7 — Vertical Display-Line Transform Origins
+  // MARK: - Group 3: Vertical Display-Line Transform Origins
 
   func testVerticalDisplayLineTransformOriginsAndTranslationRestoration() throws {
     let verticalTEI = #"""
@@ -280,7 +279,7 @@ final class Wave37TEIVerticalLayoutTests: XCTestCase {
     }
   }
 
-  // MARK: - Group 4: Zero Regressions on Wave 23 Physical 3×3 Facsimile Grid Invariants
+  // MARK: - Group 4: Physical 3×3 Facsimile Grid Invariants
 
   func testPhysicalFacsimileGridInvariantsPreserved() throws {
     let tei = #"""

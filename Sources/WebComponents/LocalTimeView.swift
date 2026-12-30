@@ -1,7 +1,7 @@
 import EmbeddedSwiftUtilities
 
 /// Standardized machine-readable `data-sort-value` keys for `<time class="local-time-view">`
-/// elements (`F55`, Contract 9):
+/// elements:
 /// - `date`: local calendar `YYYYMMDD` (e.g. `"20260415"`)
 /// - `time`: local seconds since midnight `0...86399` (e.g. `"36000"` for 10:00 AM)
 /// - `date-time` / `instant`: UTC epoch milliseconds (signed `Int64` decimal string)
@@ -164,7 +164,7 @@ public enum LocalTimeSortKey {
       }
     }
 
-    /// Machine-readable `data-sort-value` matching `LocalTimeSortKey` (`F55`):
+    /// Machine-readable `data-sort-value` matching `LocalTimeSortKey`:
     /// `YYYYMMDD` for `.date`, seconds since midnight `0...86399` for `.time`,
     /// and UTC epoch milliseconds for `.dateTime` / `.instant`.
     public static func sortValue(_ date: Date, format: Format) -> String {
@@ -301,7 +301,7 @@ public enum LocalTimeSortKey {
     }
 
     /// Computes the standardized `data-sort-value` for an ISO-8601 timestamp and
-    /// `LocalTimeView.Format` string in the browser's local timezone (`F55`).
+    /// `LocalTimeView.Format` string in the browser's local timezone.
     public static func sortValue(iso: String, format: String) -> String? {
       guard let epochMs = parseISOEpochMillis(iso) else { return nil }
       if stringEquals(format, "date") {
@@ -333,7 +333,7 @@ public enum LocalTimeSortKey {
     }
 
     /// Refreshes `data-sort-value` on `<time datetime="...">` cells in `column`
-    /// inside `tbody` immediately prior to client-side sorting (`F55`).
+    /// inside `tbody` immediately prior to client-side sorting.
     public static func refreshSortValues(in tbody: DOM.Element, column: Int) {
       for row in tbody.querySelectorAll("tr") {
         let cells = Array(row.querySelectorAll(":scope > td, :scope > th"))

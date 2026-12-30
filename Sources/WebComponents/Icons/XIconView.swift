@@ -25,8 +25,8 @@ public struct XIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(990.55, 33.45), L(33.45, 990.55))
-      path().d(M(33.45, 33.45), L(990.55, 990.55))
+      path().d(M(991.087, 32.913), L(32.913, 991.087))
+      path().d(M(32.913, 32.913), L(991.087, 991.087))
     }
     .class(stringIsEmpty(`class`) ? "x-icon-view" : "x-icon-view \(`class`)")
     .style { height(iconSize) }

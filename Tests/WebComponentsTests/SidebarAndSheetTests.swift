@@ -4,7 +4,7 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-final class Wave17SidebarAndSheetTests: XCTestCase {
+final class SidebarAndSheetTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> DOM.Element {
     var node: DOM.Node?
     _ = HTMLGlobalStyle.collecting { node = build() }
@@ -20,7 +20,7 @@ final class Wave17SidebarAndSheetTests: XCTestCase {
     return classes.split(whereSeparator: \.isWhitespace).contains(Substring(className))
   }
 
-  // MARK: - Audit #21 Finding #2: SidebarView default ID and collapsed inert
+  // MARK: - SidebarView default ID and collapsed inert
 
   func testSidebarViewEmitsStableDefaultIDAndInertOnlyWhenCollapsed() throws {
     let expanded = try capture {
@@ -62,7 +62,7 @@ final class Wave17SidebarAndSheetTests: XCTestCase {
     XCTAssertNil(attribute("inert", in: anonymous))
   }
 
-  // MARK: - Audit #21 Finding #3: SheetView SSR closed inert
+  // MARK: - SheetView SSR closed inert
 
   func testSheetViewEmitsClosedStateAriaHiddenAndInertAcrossPlacements() throws {
     let placements: [(SheetView.Placement, String)] = [
@@ -85,7 +85,7 @@ final class Wave17SidebarAndSheetTests: XCTestCase {
     }
   }
 
-  // MARK: - Audit #21 Finding #3: EllipsisMenuView modal Settings dialog semantics
+  // MARK: - EllipsisMenuView modal Settings dialog semantics
 
   func testEllipsisMenuViewDeclaresModalSettingsDialogAndClosedInert() throws {
     let menu = try capture {

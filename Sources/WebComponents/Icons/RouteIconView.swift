@@ -19,9 +19,9 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(325.82, 837.82), H(721.45), A(162.91, 162.91, 0, false, false, 721.45, 512), H(209.45), A(162.91, 162.91, 0, false, true, 209.45, 186.18), H(605.09))
-        circle().cx(186.18).cy(837.82).r(139.64)
-        circle().cx(744.73).cy(186.18).r(139.64)
+        path().d(M(325.82, 837.82), H(721.45), A(162.91, 162.91, 0, false, false, 721.45, 512), H(209.47), A(162.91, 162.91, 0, false, true, 209.47, 186.18), H(605.09))
+        circle().cx(186.18).cy(837.82).r(139.63)
+        circle().cx(744.73).cy(186.18).r(139.63)
       }
       .class(stringIsEmpty(`class`) ? "route-icon-view" : "route-icon-view \(`class`)")
       .style { height(iconSize) }

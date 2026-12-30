@@ -4,13 +4,12 @@ import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
-/// Wave 46 (`WP-46J`, Finding `F26`):
 /// Verifies explicit `dispose(in:)` across all six dynamic filter control
 /// families (`DatePicker`, `Combobox`, `TimeInput`, `NumberRangeInput`,
 /// `Dropdown`, `TextInput`), `FilterControlLifecycle` mounted-state and
 /// pruning semantics, and `FilterBarView`'s dispose-before-remove and
 /// insert-before-hydrate ordering.
-final class Wave46FilterControlDisposalTests: XCTestCase {
+final class FilterControlDisposalTests: XCTestCase {
   private func sourceText(for fileName: String) throws -> String {
     let packageRoot = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent()

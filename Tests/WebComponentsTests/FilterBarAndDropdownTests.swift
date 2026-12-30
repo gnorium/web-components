@@ -6,7 +6,7 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-final class Wave37FilterBarAndDropdownTests: XCTestCase {
+final class FilterBarAndDropdownTests: XCTestCase {
   private func captureSheets(_ build: () -> DOM.Node) throws -> (DOM.Element, [(owner: String, css: String)]) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -54,7 +54,7 @@ final class Wave37FilterBarAndDropdownTests: XCTestCase {
       .replacingOccurrences(of: ", ", with: ",")
   }
 
-  // MARK: - Group 1: Finding #8 — FilterBarView DOM/keyboard order & grid placement
+  // MARK: - Group 1: FilterBarView DOM/keyboard order & grid placement
 
   func testFilterBarRendersApplyLastInGridWithDesktopGridPinningAndMobileAutoReset() throws {
     let schema: [FilterField] = [
@@ -126,7 +126,7 @@ final class Wave37FilterBarAndDropdownTests: XCTestCase {
       filterBarCSS)
   }
 
-  // MARK: - Group 2: Finding #12 — Required DropdownView error message ID & alert role
+  // MARK: - Group 2: Required DropdownView error message ID & alert role
 
   func testRequiredDropdownEmitsIdentifiedAlertMessageAndOptionalOmitsIt() throws {
     let options = [
@@ -165,7 +165,7 @@ final class Wave37FilterBarAndDropdownTests: XCTestCase {
     XCTAssertNil(descendants(of: optionalRoot).first { hasClass("dropdown-required-message", in: $0) })
   }
 
-  // MARK: - Group 3: Finding #12 — DropdownValidationARIA.updatingDescribedBy
+  // MARK: - Group 3: DropdownValidationARIA.updatingDescribedBy
 
   func testDropdownValidationARIAUpdatingDescribedByPreservesUnrelatedTokens() {
     let errorID = "work-class-required-message"

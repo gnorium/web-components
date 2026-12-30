@@ -27,9 +27,9 @@ public struct ExternalLinkIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(667.15, 46.55), L(977.45, 46.55), L(977.45, 356.85))
-      path().d(M(408.57, 615.43), L(977.45, 46.55))
-      path().d(M(822.3, 563.72), L(822.3, 874.02), L(822.3, 977.45), L(149.98, 977.45), L(46.55, 977.45), L(46.55, 305.13), L(46.55, 201.7), L(460.28, 201.7))
+      path().d(M(620.605, 46.55), L(977.45, 46.55), L(977.45, 403.395))
+      path().d(M(375.658, 648.342), L(977.45, 46.55))
+      path().d(M(822.3, 517.175), L(822.3, 874.02), L(822.3, 977.45), L(149.98, 977.45), L(46.55, 977.45), L(46.55, 305.13), L(46.55, 201.7), L(506.825, 201.7))
     }
     .class(stringIsEmpty(`class`) ? "external-link-icon-view" : "external-link-icon-view \(`class`)")
     .style { height(iconSize) }

@@ -25,9 +25,9 @@ public struct HistoryIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(46.55, 512), A(465.45, 465.45, 0, true, false, 512, 46.55), A(504.24, 504.24, 0, false, false, 163.43, 188.25), L(46.55, 305.13))
-      path().d(M(46.55, 46.55), L(46.55, 305.13), L(305.13, 305.13))
-      path().d(M(512, 253.41), L(512, 512), L(718.87, 615.43))
+      path().d(M(46.55, 465.455), L(46.55, 512), A(465.45, 465.45, 0, true, false, 512, 46.55), A(504.24, 504.24, 0, false, false, 163.43, 188.25), L(46.55, 305.13))
+      path().d(M(46.55, 0.005), L(46.55, 305.13), L(351.675, 305.13))
+      path().d(M(512, 206.865), L(512, 512), L(760.502, 636.245))
     }
     .class(stringIsEmpty(`class`) ? "history-icon-view" : "history-icon-view \(`class`)")
     .style { height(iconSize) }

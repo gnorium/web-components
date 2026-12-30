@@ -7,12 +7,11 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 37 (WP-37C — Findings #3, #14, #15 remaining):
 /// Verifies high-contrast inset focus rings on selected solid tabs (zero
 /// box-shadow), SearchMenuView category tab-to-tabpanel ARIA linkage without
 /// extra focus stops, and `aria-pressed` semantics on theme preference button
 /// groups while leaving standard action ButtonGroupViews clean.
-final class Wave37TabsThemeA11yTests: XCTestCase {
+final class TabsThemeA11yTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (root: DOM.Element, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -43,7 +42,7 @@ final class Wave37TabsThemeA11yTests: XCTestCase {
     return found
   }
 
-  // MARK: - Group 1 (Finding #3): Selected solid tab inset focus ring & blue normal focus
+  // MARK: - Group 1: Selected solid tab inset focus ring & blue normal focus
 
   func testSolidTabsEmitHighContrastInsetFocusRingWithoutBoxShadow() throws {
     let (_, css) = try capture {
@@ -147,7 +146,7 @@ final class Wave37TabsThemeA11yTests: XCTestCase {
     }
   }
 
-  // MARK: - Group 2 (Finding #15 remaining): SearchMenuView category tabs & shared tabpanel
+  // MARK: - Group 2: SearchMenuView category tabs & shared tabpanel
 
   func testSearchMenuCategoryTabsConnectToSharedSearchTabpanelWithoutTabindex() throws {
     let (root, _) = try capture {
@@ -206,7 +205,7 @@ final class Wave37TabsThemeA11yTests: XCTestCase {
     XCTAssertNil(attribute("tabindex", in: inputRow))
   }
 
-  // MARK: - Group 3 (Finding #14): Theme preference buttons expose aria-pressed
+  // MARK: - Group 3: Theme preference buttons expose aria-pressed
 
   func testColorSchemeAndContrastButtonGroupsExposeInitialAriaPressedFalse() throws {
     let (schemeRoot, _) = try capture {

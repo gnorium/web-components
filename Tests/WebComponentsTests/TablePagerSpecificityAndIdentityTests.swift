@@ -6,17 +6,17 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 47 WP-47D unit tests covering:
-/// - F01: Exclusive `[data-pager-kind='table-client']` ownership in `TableView` and
+/// Unit tests covering table pagination ownership, selection identity, and CSS specificity:
+/// - Exclusive `[data-pager-kind='table-client']` ownership in `TableView` and
 ///   single-page reload guard in `PaginationView`
-/// - F21: `TableView.Row.selectionLabel`, auto-derived first-column fallback, and `data-row-label`
-/// - F34: `@media (pointer: coarse)` expanded hit area on `.table-resizer`
-/// - F35: Component-owned cell/header overflow rules preserving flex `.table-sort-button`
+/// - `TableView.Row.selectionLabel`, auto-derived first-column fallback, and `data-row-label`
+/// - `@media (pointer: coarse)` expanded hit area on `.table-resizer`
+/// - Component-owned cell/header overflow rules preserving flex `.table-sort-button`
 ///   and `.table-selection-container`
-/// - F36: Equal/higher-specificity cell alignment rules (`data-align='number'|'end'|'center'`)
+/// - Equal/higher-specificity cell alignment rules (`data-align='number'|'end'|'center'`)
 ///   plus header button/label alignment
-/// - F39: Persistent server pagination footer contract at 0 rows and 1 page
-final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
+/// - Persistent server pagination footer contract at 0 rows and 1 page
+final class TablePagerSpecificityAndIdentityTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (DOM.Element, String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -68,7 +68,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
       .replacingOccurrences(of: " }", with: "}")
   }
 
-  // MARK: - F01: Exclusive table-client pager ownership & single-page navigation guard
+  // MARK: - Exclusive table-client pager ownership & single-page navigation guard
 
   func testClientServerAndExternalFooterPagerOwnershipMarkers() throws {
     let cols = [TableView.Column(id: "name", label: "Name")]
@@ -235,7 +235,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     XCTAssertTrue(PaginationView.shouldNavigate(toPage: "1", currentIndex: "1", totalCount: "3"))
   }
 
-  // MARK: - F21: Row accessible selection identity & data-row-label (Contract 5)
+  // MARK: - Row accessible selection identity & data-row-label
 
   func testRowSelectionLabelsAndDataRowLabelCoverExplicitAutoFallbackAndCustomOverride() throws {
     let columns = [
@@ -336,7 +336,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     XCTAssertEqual(try checkboxLabelText(in: singleRows[1]), "Select Alice Smith")
   }
 
-  // MARK: - F39: Persistent server pagination footer at 0 rows and 1 page
+  // MARK: - Persistent server pagination footer at 0 rows and 1 page
 
   func testServerPaginatedTablePersistsFooterAndDisabledPagerAtZeroRowsAndOnePage() throws {
     let columns = [TableView.Column(id: "title", label: "Title")]
@@ -421,7 +421,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     XCTAssertNotNil(attribute("disabled", in: onePageNext))
   }
 
-  // MARK: - F34, F35, F36: Coarse-pointer resizer, scoped overflow/flex layout & alignment specificity
+  // MARK: - Coarse-pointer resizer, scoped overflow/flex layout & alignment specificity
 
   func testTableCSSFixesAlignmentSpecificityComponentFlexLayoutAndCoarseResizers() throws {
     let columns = [
@@ -443,7 +443,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     let css = compactCSS(rawCSS)
     let rules = css.components(separatedBy: "}")
 
-    // F36: Equal/higher-specificity cell alignment rules for number, end, and center.
+    // Equal/higher-specificity cell alignment rules for number, end, and center.
     XCTAssertTrue(css.contains(".table-view .table-tbody td[data-align='number']"), css)
     XCTAssertTrue(css.contains(".table-view .table-tbody td[data-align='end']"), css)
     XCTAssertTrue(css.contains(".table-view .table-tbody td[data-align='center']"), css)
@@ -467,7 +467,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     )
     XCTAssertTrue(centerHeaderAlign.contains("margin-inline:auto"), centerHeaderAlign)
 
-    // F35: No rule applies `display:block` to `.table-sort-button` or `.table-selection-container`.
+    // No rule applies `display:block` to `.table-sort-button` or `.table-selection-container`.
     for rule in rules {
       guard rule.contains("display:block") else { continue }
       let parts = rule.components(separatedBy: "{")
@@ -486,7 +486,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
       )
     }
 
-    // F35: Owned flex components retain flex display & gap/centering.
+    // Owned flex components retain flex display & gap/centering.
     let sortButtonRule = try XCTUnwrap(
       rules.first { $0.trimmingCharacters(in: .whitespaces).hasPrefix(".table-view .table-sort-button{") },
       css
@@ -502,7 +502,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
     XCTAssertTrue(selectionContainerRule.contains("align-items:center"), selectionContainerRule)
     XCTAssertTrue(selectionContainerRule.contains("justify-content:center"), selectionContainerRule)
 
-    // F35: Generic fallbacks use zero-specificity `:where(...)`.
+    // Generic fallbacks use zero-specificity `:where(...)`.
     XCTAssertTrue(
       css.contains(
         ":where(.table-view .table-table td > div:not(.table-resizer):not(.table-empty-state-content):not(.table-selection-container))"
@@ -516,7 +516,7 @@ final class Wave47TablePagerSpecificityAndIdentityTests: XCTestCase {
       css
     )
 
-    // F34: Coarse-pointer resizer expands vertical & horizontal touch hit area while capping selection column.
+    // Coarse-pointer resizer expands vertical & horizontal touch hit area while capping selection column.
     XCTAssertTrue(css.contains("@media (pointer:coarse)") || css.contains("@media (pointer: coarse)"), css)
     XCTAssertTrue(css.contains("background-clip:content-box!important") || css.contains("background-clip:content-box !important"), css)
     XCTAssertTrue(css.contains("var(--min-size-interactive-touch)"), css)

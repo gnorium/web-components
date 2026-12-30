@@ -6,7 +6,7 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-final class Wave29TableDropdownTabsTests: XCTestCase {
+final class TableDropdownTabsTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (DOM.Element, String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -37,7 +37,7 @@ final class Wave29TableDropdownTabsTests: XCTestCase {
     return found
   }
 
-  // MARK: - Audit #35 #1: AnimatedRightDownChevronView & TableView row-group disclosure
+  // MARK: - AnimatedRightDownChevronView & TableView row-group disclosure
 
   func testAnimatedRightDownChevronRendersAriaHiddenSVG() throws {
     let (svgElement, _) = try capture {
@@ -137,7 +137,7 @@ final class Wave29TableDropdownTabsTests: XCTestCase {
     XCTAssertTrue(css.contains("th > button:not(.table-group-toggle)"), css)
   }
 
-  // MARK: - Audit #35 #11: Table resizer ARIA bounds
+  // MARK: - Table resizer ARIA bounds
 
   func testTableResizerInitialBoundsInvariants() {
     let selection = TableResizerLogic.initialBounds(declaredWidth: 44, isSelection: true)
@@ -257,7 +257,7 @@ final class Wave29TableDropdownTabsTests: XCTestCase {
     XCTAssertEqual(attribute("aria-valuemax", in: statusResizer), "2000")
   }
 
-  // MARK: - Audit #35 #7: Dropdown accessible name includes selected value
+  // MARK: - Dropdown accessible name includes selected value
 
   func testDropdownTriggerReferencesBothLabelAndValueIDs() throws {
     let options = [
@@ -309,7 +309,7 @@ final class Wave29TableDropdownTabsTests: XCTestCase {
     XCTAssertNil(attribute("aria-labelledby", in: trigger))
   }
 
-  // MARK: - Audit #35 #8: TabsView URL navigation mode vs panel/button mode
+  // MARK: - TabsView URL navigation mode vs panel/button mode
 
   func testTabsViewURLModeRendersSemanticNavWithoutTabRolesOrEmptyPanels() throws {
     let (root, css) = try capture {

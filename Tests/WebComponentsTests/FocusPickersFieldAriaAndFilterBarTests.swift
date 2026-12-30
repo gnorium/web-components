@@ -7,13 +7,12 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 47 (`WP-47E`, Findings `F06`, `F07`, `F08`, `F25`, `F26`, `F27`):
 /// Verifies read-only and error `:focus-visible` styling on `TextInputView` and
 /// `TextAreaView`, `colorOnSolid` selected-option focus on `TimeInputPartView`,
 /// `ScrollPort.revealManagedSurface` geometry and picker wiring, ARIA-valid
 /// `role="combobox"` dialog-picker triggers, `FieldView` `aria-describedby`
 /// merging and preservation, and `FilterBarAria` group/value/remove labeling.
-final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
+final class FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
   private func captureSheets(_ build: () -> DOM.Node) throws -> (DOM.Element, [(owner: String, css: String)]) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -73,7 +72,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     return try String(contentsOf: fileURL, encoding: .utf8)
   }
 
-  // MARK: - F06: Read-Only & Error :focus-visible on TextInputView & TextAreaView
+  // MARK: - Read-Only & Error :focus-visible on TextInputView & TextAreaView
 
   func testTextInputViewRestoresFocusVisibleForReadOnlyAndErrorInputs() throws {
     let (_, rawCSS) = try capture {
@@ -145,7 +144,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     XCTAssertFalse(css.contains("box-shadow"), rawCSS)
   }
 
-  // MARK: - F07: Selected Time Option Focus Uses colorOnSolid
+  // MARK: - Selected Time Option Focus Uses colorOnSolid
 
   func testTimeInputPartViewUsesColorOnSolidInsetFocusForSelectedOption() throws {
     let (_, rawCSS) = try capture {
@@ -171,7 +170,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     XCTAssertTrue(decl.contains("outline-offset:calc(-2 * var(--border-width-thick))"), decl)
   }
 
-  // MARK: - F08: ScrollPort.revealManagedSurface Geometry & Picker Wiring
+  // MARK: - ScrollPort.revealManagedSurface Geometry & Picker Wiring
 
   func testScrollPortConstrainedMaxHeightPreservesFittingSurfacesAndCapsOverflowingPhoneSurfaces() {
     // Desktop / tall viewport where the surface already fits: returns nil so CSS height stands.
@@ -298,7 +297,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     XCTAssertTrue(dropdownSource.contains("ScrollPort.revealManagedSurface("))
   }
 
-  // MARK: - F25: ARIA-Valid role="combobox" Dialog-Picker Triggers
+  // MARK: - ARIA-Valid role="combobox" Dialog-Picker Triggers
 
   func testDateTimeAndNumberRangePickersEmitValidComboboxDialogTriggerAndHiddenToggles() throws {
     // 1. DatePickerView (unlabeled filter usage + labeled form usage)
@@ -362,7 +361,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     XCTAssertEqual(attribute("aria-label", in: rangeField), "Tokens")
   }
 
-  // MARK: - F26: FieldView aria-describedby Merging & Preservation
+  // MARK: - FieldView aria-describedby Merging & Preservation
 
   func testFieldViewMergesDescriptionHelpTextAndValidationMessageWithoutClobbering() throws {
     // VerifyMFAView / SetupMFAView structure: description without explicit ariaDescribedby on TextInputView.
@@ -475,7 +474,7 @@ final class Wave47FocusPickersFieldAriaAndFilterBarTests: XCTestCase {
     )
   }
 
-  // MARK: - F27: FilterBarAria Group, Field-Scoped Value & Remove Labels
+  // MARK: - FilterBarAria Group, Field-Scoped Value & Remove Labels
 
   func testFilterBarAriaHelpersProduceConsistentFieldScopedLabels() {
     XCTAssertEqual(FilterBarAria.fieldPickerLabel, "Filter field")

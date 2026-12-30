@@ -1387,7 +1387,7 @@ public struct TooltipView: HTMLContent {
         for tooltip in shown { tooltip.dismissUnlessInside(event) }
       }
       // Intercept Escape in capture phase so the innermost visible tooltip
-      // consumes it before an enclosing `<dialog>` or overlay cancels (`F58`).
+      // consumes it before an enclosing `<dialog>` or overlay cancels.
       _ = document.addEventListener(
         .keydown,
         { (event: Event) in

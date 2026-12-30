@@ -5,12 +5,11 @@ import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
-/// Wave 50 (`WP-50F`, Finding `F36`):
 /// Verifies Unicode NFC + case-folded search keys on `ComboboxView` options,
 /// multilingual matching and underlying-ID resolution (`CafÉ` / `café` / NFD
 /// `Cafe\u{0301}`, Cyrillic `Москва`, Greek `Ελλάδα`), preservation of original
 /// display labels and underlying values, and WASI-safe client bridge wiring.
-final class Wave50ComboboxMultilingualMatchingTests: XCTestCase {
+final class ComboboxMultilingualMatchingTests: XCTestCase {
   private func attribute(_ name: String, in element: DOM.Element) -> String? {
     element.attributes.first { $0.0 == name }?.1
   }
@@ -136,7 +135,7 @@ final class Wave50ComboboxMultilingualMatchingTests: XCTestCase {
       .init(value: "nfd-99", display: "E\u{0301}cole"),
     ]
 
-    // Audit F36 concrete failure scenario: typing "café" matches "CafÉ" and commits "42".
+    // Concrete scenario: typing "café" matches "CafÉ" and commits "42".
     XCTAssertEqual(ComboboxView.resolveValue(typed: "café", options: options), "42")
     XCTAssertEqual(ComboboxView.resolveValue(typed: "CAFÉ", options: options), "42")
     XCTAssertEqual(ComboboxView.resolveValue(typed: "Cafe\u{0301}", options: options), "42")

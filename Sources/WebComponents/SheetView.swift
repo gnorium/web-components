@@ -308,14 +308,17 @@
       return open
     }
 
-    /// Whether a modal or manual top-layer overlay currently covers the page:
-    /// native `<dialog open>`, fullscreen element, fill-window artifact viewer,
-    /// open manual top-layer popover, or open `DialogSheetView`.
+    /// Whether a modal or blocking manual top-layer overlay currently covers the
+    /// page: native `<dialog open>`, fullscreen element, fill-window artifact
+    /// viewer, open blocking top-layer popover (excluding non-blocking tooltips
+    /// and floating selection bars), or open `DialogSheetView`.
     public static func hasBlockingTopLayerOverlay() -> Bool {
       if document.querySelector("dialog[open]") != nil { return true }
       if document.fullscreenElement != nil { return true }
       if document.querySelector(".artifact-view[data-fills-window='true']") != nil { return true }
-      if document.querySelector("[popover]:popover-open") != nil { return true }
+      if document.querySelector(
+        "[popover]:popover-open:not(.tooltip-view[data-portal='true']):not(.reactions-when-popover):not(.quote-passage-bar)"
+      ) != nil { return true }
       for sheet in document.querySelectorAll(".dialog-sheet") where isOpen(sheet) {
         return true
       }

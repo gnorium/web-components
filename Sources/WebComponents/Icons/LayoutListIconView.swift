@@ -28,14 +28,14 @@ public struct LayoutListIconView: HTMLContent {
     svg {
       rect().x(46.55).y(46.55).width(362.02).height(362.02)
       rect().x(46.55).y(615.43).width(362.02).height(362.02)
-      path().d(M(615.43, 98.26), L(977.45, 98.26))
-      path().d(M(615.43, 356.85), L(977.45, 356.85))
-      path().d(M(615.43, 667.15), L(977.45, 667.15))
-      path().d(M(615.43, 925.74), L(977.45, 925.74))
+      path().d(M(568.885, 98.26), L(1023.995, 98.26))
+      path().d(M(568.885, 356.85), L(1023.995, 356.85))
+      path().d(M(568.885, 667.15), L(1023.995, 667.15))
+      path().d(M(568.885, 925.74), L(1023.995, 925.74))
     }
     .class(stringIsEmpty(`class`) ? "layout-list-icon-view" : "layout-list-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 978, 1024)
+    .viewBox(0, 0, 1024, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

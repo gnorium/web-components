@@ -811,7 +811,7 @@ extension DiffView {
     }
     // Skip syntax tokenization and UTF-16 copies when no unchanged segment
     // exists (including coarse-fallback oversized lines) or when the line
-    // exceeds `DiffEngine.maxRefinementLineBytes` (`F08`).
+    // exceeds `DiffEngine.maxRefinementLineBytes`.
     if !hasUnchanged || totalBytes > DiffEngine.maxRefinementLineBytes {
       var direct: [DOM.Node] = []
       direct.reserveCapacity(segments.count)
@@ -908,7 +908,7 @@ extension DiffView {
     }
 
     /// What a changed run says on hover: all active invisible/structural notes
-    /// (look-alike code points, spacing, figure region, and break kind, `F26`).
+    /// (look-alike code points, spacing, figure region, and break kind).
     static func title(of line: DiffEngine.Line<DiffEngine.RenderedLine>, _ text: String) -> String {
       var parts: [String] = []
       if line.hasNote(.lookalike) {

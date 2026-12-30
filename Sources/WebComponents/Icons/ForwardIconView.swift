@@ -27,12 +27,12 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(673.02, 602.93), L(957.68, 318.26), L(673.02, 33.6))
-        path().d(M(46.75, 659.87), L(46.75, 546), A(227.74, 227.74, 0, false, true, 274.48, 318.26), L(957.68, 318.26))
+        path().d(M(640.108, 668.072), L(957.68, 350.49), L(640.108, 32.917))
+        path().d(M(46.75, 738.645), L(46.75, 578.23), A(227.74, 227.74, 0, false, true, 274.48, 350.49), L(957.68, 350.49))
       }
       .class(stringIsEmpty(`class`) ? "forward-icon-view" : "forward-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 660)
+      .viewBox(0, 0, 1024, 738.65)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

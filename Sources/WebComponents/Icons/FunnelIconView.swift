@@ -7,8 +7,8 @@ import SVGBuilder
 import WebTypes
 
 /// Lucide's `funnel` (ISC; THIRD_PARTY_NOTICES.md): Filter bar's Apply mark.
-/// Carried flat into the house box (1024 long edge, `93.09` stroke, round caps
-/// and joins, tight to the box).
+/// Carried flat into the house box (1024 long edge, `93.09` stroke, butt caps
+/// and miter joins, tight to the box).
 /// SERVER + CLIENT: client code renders it too.
 public struct FunnelIconView: HTMLContent {
   let iconSize: CSS.Length
@@ -24,7 +24,7 @@ public struct FunnelIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(91, 46.55), L(933, 46.55), L(605.09, 512), L(605.09, 933), L(418.91, 840), L(418.91, 512), Z())
+      path().d(M(89.905, 46.55), L(934.095, 46.55), L(605.09, 512), L(605.09, 933), L(418.91, 840), L(418.91, 512), Z())
     }
     .class(stringIsEmpty(`class`) ? "funnel-icon-view" : "funnel-icon-view \(`class`)")
     .style { width(iconSize) }

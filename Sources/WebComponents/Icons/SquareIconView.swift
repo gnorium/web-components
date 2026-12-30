@@ -26,7 +26,7 @@ public struct SquareIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      rect().x(46.55).y(46.55).width(930.91).height(930.91)
+      rect().x(46.55).y(46.55).width(930.9).height(930.9)
     }
     .class(stringIsEmpty(`class`) ? "square-icon-view" : "square-icon-view \(`class`)")
     .style { height(iconSize) }

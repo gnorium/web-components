@@ -5,11 +5,10 @@ import XMLUtilities
 
 @testable import WebComponents
 
-/// Tests for Wave 42 WP-42B (Audit #42 Findings F16, F18, F19, F20):
-/// `data-page-snapshot` emission on `.tei-page` and `.tei-page-zones`,
-/// precision multi-polygon `data-element-zones` serialization, `data-scan-layout`
-/// polygon/block/baseline fidelity, and persistent `data-word-id` emission.
-final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
+/// Unit tests covering `data-page-snapshot` emission on `.tei-page` and
+/// `.tei-page-zones`, precision multi-polygon `data-element-zones` serialization,
+/// `data-scan-layout` polygon/block/baseline fidelity, and persistent `data-word-id` emission.
+final class TEISnapshotAndElementPolygonsTests: XCTestCase {
   private static let service = "https://web-tests.invalid/iiif/wave42"
 
   private func elements(in node: DOM.Node) -> [DOM.Element] {
@@ -39,7 +38,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
   private func baseDocument(
     renditionCSS: String = "font-size:1.1rem",
     lineZone: String = #"<zone xml:id="z-L1" ulx="100" uly="100" lrx="400" lry="130"/>"#,
-    body: String = #"<ab><lb facs="#z-L1"/><w xml:id="w1" facs="#p1-wz1">First</w><lb/><w xml:id="w2">Second</w></ab>"#
+    body: String = ##"<ab><lb facs="#z-L1"/><w xml:id="w1" facs="#p1-wz1">First</w><lb/><w xml:id="w2">Second</w></ab>"##
   ) -> String {
     #"""
       <TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -59,7 +58,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
       """#
   }
 
-  // MARK: - Group 1: Contract 1 — `data-page-snapshot` on `.tei-page` & `.tei-page-zones` (F16, F20)
+  // MARK: - Group 1: `data-page-snapshot` on `.tei-page` & `.tei-page-zones`
 
   func testPageAndZonesCarrierEmitIdenticalPageSnapshotTokenAcrossModes() throws {
     let doc = baseDocument()
@@ -110,7 +109,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
     let baseToken = try XCTUnwrap(attribute("data-page-snapshot", of: basePage))
     XCTAssertEqual(baseToken, attribute("data-page-snapshot", of: baseRepeat), "Snapshot token must be deterministic")
 
-    // F16: removing line 1 shifts subsequent line numbers and must change snapshot token.
+    // Removing line 1 shifts subsequent line numbers and must change snapshot token.
     let shiftedDoc = baseDocument(body: #"<ab><lb/><w xml:id="w2">Second</w></ab>"#)
     let shiftedPage = try XCTUnwrap(classed("tei-page", in: elements(in: TEIView(teiXml: shiftedDoc).build())).first)
     let shiftedParsed = try XCTUnwrap(TEIRenderer.pages(in: shiftedDoc, marksWords: true).first)
@@ -119,7 +118,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
     XCTAssertNotEqual(shiftedToken, baseToken)
     XCTAssertEqual(attribute("data-page-snapshot", of: shiftedCarrier), shiftedToken)
 
-    // F20: moving a surface zone polygon must change snapshot token so stale `?part=zones` is rejected.
+    // Moving a surface zone polygon must change snapshot token so stale `?part=zones` is rejected.
     let movedZoneDoc = baseDocument(lineZone: #"<zone xml:id="z-L1" ulx="100" uly="140" lrx="400" lry="170"/>"#)
     let movedZonePage = try XCTUnwrap(classed("tei-page", in: elements(in: TEIView(teiXml: movedZoneDoc).build())).first)
     let movedZoneParsed = try XCTUnwrap(TEIRenderer.pages(in: movedZoneDoc, marksWords: true).first)
@@ -136,7 +135,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
     XCTAssertEqual(attribute("data-page-snapshot", of: try XCTUnwrap(TEIView.zonesCarrierView(page: baseParsed) as? DOM.Element)), baseToken)
   }
 
-  // MARK: - Group 2: Contract 2 — Precision Multi-Polygon `data-element-zones` (F19)
+  // MARK: - Group 2: Precision Multi-Polygon `data-element-zones`
 
   func testElementZonesDataSerializesMultiPolygonEntriesWithTwoDecimalPrecision() {
     let zones = [
@@ -255,7 +254,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
     XCTAssertFalse((attribute("data-scan-layout", of: page) ?? "").isEmpty)
   }
 
-  // MARK: - Group 3: `data-scan-layout` Polygon, Block & Baseline Fidelity (F18, F27)
+  // MARK: - Group 3: `data-scan-layout` Polygon, Block & Baseline Fidelity
 
   func testScanLayoutPreservesMultiColumnBlocksSkewedWordPolygonsAndLineBaselines() throws {
     let imageURL = "\(Self.service)/full/max/0/default.jpg"
@@ -302,7 +301,7 @@ final class Wave42TEISnapshotAndElementPolygonsTests: XCTestCase {
     XCTAssertEqual(Array(zones[1][11...]), ["90.12", "221.5", "450.56", "225.94"])
   }
 
-  // MARK: - Group 4: Persistent `data-word-id` Emission on `.tei-word` (F16)
+  // MARK: - Group 4: Persistent `data-word-id` Emission on `.tei-word`
 
   func testWordsEmitPersistentDataWordIDWithXMLIDPreferredOverZoneFallback() throws {
     let imageURL = "\(Self.service)/full/max/0/default.jpg"

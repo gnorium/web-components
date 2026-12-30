@@ -27,11 +27,11 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(33.45, 32.91), L(512, 511.45), L(990.55, 32.91))
+        path().d(M(32.912, 33.112), L(512, 512.17), L(991.088, 33.112))
       }
       .class(stringIsEmpty(`class`) ? "chevron-down-icon-view" : "chevron-down-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 577)
+      .viewBox(0, 0, 1024, 578)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

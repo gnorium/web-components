@@ -173,12 +173,12 @@
       return !stringIsEmpty(probe.style.getPropertyValue("position-area"))
         && !stringIsEmpty(probe.style.getPropertyValue("anchor-name"))
     }()
-    /// Ref-count of modal pane `DialogSheet` instances holding `inert` per element ID (`F59`).
+    /// Ref-count of modal pane `DialogSheet` instances holding `inert` per element ID.
     private nonisolated(unsafe) static var inertRefCounts: [Int32: Int] = [:]
-    /// The exact sibling elements this instance acquired `inert` on (`F59`).
+    /// The exact sibling elements this instance acquired `inert` on.
     private var acquiredInert: [DOM.Element] = []
     /// Observes `host` child removals while a pane-modal sheet is open so
-    /// unexpected detachment restores background inert states immediately (`F59`).
+    /// unexpected detachment restores background inert states immediately.
     private var hostDetachObserver: Int32 = -1
     private var observedHost: DOM.Element?
     /// Whether the click that opened the popover is still on its way up:
@@ -242,7 +242,7 @@
           if sibling.id == node.id || Self.shouldSkipInert(sibling) { continue }
           if sibling.hasAttribute("inert") {
             // Only share ref-counting with elements already locked by `DialogSheet`;
-            // never take ownership of externally inert elements (`F59`).
+            // never take ownership of externally inert elements.
             if Self.inertRefCounts[sibling.id] != nil {
               Self.inertRefCounts[sibling.id] = (Self.inertRefCounts[sibling.id] ?? 0) + 1
               acquiredInert.append(sibling)
@@ -323,7 +323,7 @@
         self.key(event)
       }
       // Prevent unrelated single-key global shortcuts from firing while a
-      // modal pane/viewport sheet owns keyboard focus (`F59`).
+      // modal pane/viewport sheet owns keyboard focus.
       _ = sheet.addEventListener(.keydown) { [self] event in
         guard self.isOpen, !self.isPopover, !event.metaKey, !event.ctrlKey, !event.altKey else { return }
         let k = event.key

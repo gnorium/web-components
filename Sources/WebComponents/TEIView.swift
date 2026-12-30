@@ -141,7 +141,7 @@ public enum TEISentenceSelection {
     private var documentLanguage: String = ""
     /// The effective CSS writing mode of the layer being set (`"horizontal-tb"`,
     /// `"vertical-lr"`, or `"vertical-rl"`), used to detect orthogonal inline
-    /// `xml:lang` axis switches (`F61`).
+    /// `xml:lang` axis switches.
     private var layerWritingMode: String = ""
 
     /// A translation of the markup, page by page, in its own language:
@@ -815,7 +815,7 @@ public enum TEISentenceSelection {
     /// gloss controls. When the run's writing axis differs from the enclosing
     /// layer (`vertical-lr`/`vertical-rl` vs `horizontal-tb`), emits
     /// `data-writing-mode` so CSS creates an orthogonal inline formatting
-    /// context (`F61`).
+    /// context.
     private func languageIsolated(
       _ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?
     ) -> [DOM.Node] {
@@ -1483,7 +1483,8 @@ public enum TEISentenceSelection {
                         for (place, line) in row.enumerated() {
                           if place > 0 { " " }
                           renderingLine(
-                            line, facsimileURL: facsimileURL, label: label, tabStop: tabStop, inStyledBlock: place == 0)
+                            line, facsimileURL: facsimileURL, label: label, tabStop: tabStop,
+                            inStyledBlock: place == 0, inRow: place > 0)
                         }
                       }.class("tei-row"),
                       breaksReflow
@@ -1507,7 +1508,7 @@ public enum TEISentenceSelection {
                 for piece in pieces {
                   div {
                     renderingLine(piece, facsimileURL: facsimileURL, label: label, tabStop: tabStop)
-                  }.class("tei-forme-row-\(FurniturePlace.of(piece).rawValue)")
+                  }.class("tei-forme-row-\(FurniturePlace.of(piece).rawValue)").data("rend", piece.rend)
                 }
               }.class("tei-forme-row")
             }
@@ -1593,7 +1594,7 @@ public enum TEISentenceSelection {
 
     private func renderingLine(
       _ line: TEILine, facsimileURL: String, label: String, tabStop: GlossTabStop? = nil, inStyledBlock: Bool = false,
-      leads: Bool = false, reflowBreak: Bool = false
+      leads: Bool = false, reflowBreak: Bool = false, inRow: Bool = false
     ) -> DOM.Node {
       if leads, case .text = line.kind, let leader = Self.leader(of: line.runs) {
         return leadered(line, leader, facsimileURL: facsimileURL, tabStop: tabStop)
@@ -1660,7 +1661,7 @@ public enum TEISentenceSelection {
       case .forme(let role):
         return span { inlineContent(line, facsimileURL: facsimileURL, tabStop: tabStop) }.class(
           "tei-line tei-line-forme tei-line-forme-\(role.rawValue)"
-        ).data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend, forme: true)).build()
+        ).data("rend", line.rend).addingAttribute("style", inStyledBlock ? "" : setting(line.rend, forme: !inRow)).build()
       case .figure(let type, let zone, let graphic):
         let alt = line.text.isEmpty ? "Figure on \(label)" : line.text
         // Its size and its place across as the scan has them, where its setting gives them (gnorium-python
@@ -2163,7 +2164,7 @@ public enum TEISentenceSelection {
         ) {
           CSS.Property("writing-mode", "horizontal-tb")
         }
-        // Orthogonal inline language spans (`F61`): independent inline
+        // Orthogonal inline language spans: independent inline
         // formatting context switching between vertical and horizontal axes.
         selector("& .tei-lang-span[data-writing-mode]") {
           display(.inlineBlock)
@@ -2712,14 +2713,17 @@ public enum TEISentenceSelection {
             "padding-inline", "max(var(--tei-reflow-outdent, 0rem), (100% - var(--tei-type-area-measure) * 1rem) / 2)")
         }
         selector(
-          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])"
+          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])",
+          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > [dir] > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])"
         ) {
           CSS.Property("margin-inline-end", "calc(-1 * var(--tei-reflow-room))").important()
           maxWidth(.none)
         }
         selector(
           "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])[style*='text-align:center']",
-          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])[data-rend~='align(center)']"
+          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > [dir] > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])[style*='text-align:center']",
+          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])[data-rend~='align(center)']",
+          "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > [dir] > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])[data-rend~='align(center)']"
         ) {
           CSS.Property("margin-inline-start", "calc(-1 * var(--tei-reflow-room))").important()
         }
@@ -2749,6 +2753,7 @@ public enum TEISentenceSelection {
           whiteSpace(.pre)
         }
         selector("[data-reflow='true'] & .tei-block > .tei-row > :not(:first-child)") {
+          display(.inline)
           marginInlineStart(0).important()
         }
         // A page's lines as the scan breaks them (user, 2026-10-12): each
@@ -2894,7 +2899,9 @@ public enum TEISentenceSelection {
           CSS.Property("text-indent", "calc(-1 * \(spacing24.value))")
         }
         // The furniture on one line, each piece in its place on it: all in
-        // the row's one cell, each placed across the whole row.
+        // the row's one cell, each placed across the whole row. Explicit
+        // `align(left)` / `align(right)` name physical print edges, so they
+        // flip under `:dir(rtl)` matching `.tei-block` and `.tei-rule`.
         descendant(".tei-forme-row") {
           display(.grid)
           gridTemplateColumns("minmax(0, 1fr)")
@@ -2904,10 +2911,25 @@ public enum TEISentenceSelection {
         descendant(".tei-forme-row-start") { justifySelf("start") }
         descendant(".tei-forme-row-center") { justifySelf("center") }
         descendant(".tei-forme-row-end") { justifySelf("end") }
+        selector(
+          "& .tei-forme-row-start[data-rend~='align(left)']",
+          "& .tei-forme-row-end[data-rend~='align(right)']:dir(rtl)"
+        ) {
+          justifySelf("start")
+        }
+        selector(
+          "& .tei-forme-row-end[data-rend~='align(right)']",
+          "& .tei-forme-row-start[data-rend~='align(left)']:dir(rtl)"
+        ) {
+          justifySelf("end")
+        }
         // Reflowed, forme work placed across the measure by `margin-inline-start`
         // (signatures, catchwords, running heads) stays within narrow panes:
         // near-end items align to the end, and mid-measure items scale proportionally.
-        selector("[data-reflow='true'] & .tei-forme-row > .tei-forme-row-start") {
+        selector(
+          "[data-reflow='true'] & .tei-forme-row > .tei-forme-row-start:not([data-rend~='align(left)']:dir(rtl))",
+          "[data-reflow='true'] & .tei-forme-row > .tei-forme-row-end[data-rend~='align(right)']:dir(rtl)"
+        ) {
           justifySelf("stretch")
           minWidth(0)
         }
@@ -2930,9 +2952,6 @@ public enum TEISentenceSelection {
         selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > .tei-row > *") {
           CSS.Property("grid-area", "1 / 1")
           justifySelf("start")
-        }
-        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > .tei-row > :not(:first-child)") {
-          CSS.Property("text-indent", "0")
         }
         // Paragraphs set close, as printed: the space between them is the
         // TEI's own (its margins, its vertical `<space/>`), never one the
@@ -3254,6 +3273,15 @@ public enum TEISentenceSelection {
         // Its row too: the pieces on it are no taller than a line of it.
         selector("& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) .tei-forme-row") {
           CSS.Property("line-height", "calc(var(--tei-body-leading) * 1em)")
+        }
+        // A line sharing another's row (`base_tei._rows`: a marginal `<fw facs>`
+        // or `<seg facs>`, or a turnover beside its line) aligns to its row
+        // opener's baseline without ever inflating the row's height or carrying
+        // standalone forme margins, whatever its own type size or leading.
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > .tei-row > :not(:first-child)") {
+          CSS.Property("text-indent", "0").important()
+          CSS.Property("margin-block", "0").important()
+          CSS.Property("line-height", "0").important()
         }
         // An original note, set apart from the text it annotates as the
         // work's apparatus is.

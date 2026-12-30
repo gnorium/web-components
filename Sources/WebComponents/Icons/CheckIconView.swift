@@ -26,11 +26,11 @@ public struct CheckIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(990.55, 32.72), L(332.54, 690.73), L(33.45, 391.63))
+      path().d(M(991.087, 32.963), L(332.54, 691.51), L(32.914, 391.874))
     }
     .class(stringIsEmpty(`class`) ? "check-icon-view" : "check-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 757)
+    .viewBox(0, 0, 1024, 757.34)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

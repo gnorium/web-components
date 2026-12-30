@@ -27,7 +27,7 @@ public struct MessageSquarePenIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(
-        M(560, 47.38), L(47.13, 47.38), L(47.13, 912.22),
+        M(560, 47.38), L(47.13, 47.38), L(47.13, 911.83),
         L(220.1, 739.33), L(912.06, 739.32), L(912.06, 400))
       path().d(
         M(884.24, 209.56), A(95, 95, 0, false, false, 749.88, 75.2),

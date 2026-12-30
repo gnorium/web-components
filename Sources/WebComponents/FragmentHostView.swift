@@ -1,6 +1,6 @@
 import EmbeddedSwiftUtilities
 
-/// Shared WASI-safe error and retry markup contract for `FragmentHostView` (`F47`, Contract 8).
+/// Shared WASI-safe error and retry markup contract for `FragmentHostView`.
 public enum FragmentHostErrorMarkup {
   public static let containerClass = "fragment-host-error"
   public static let messageClass = "fragment-host-error-message"
@@ -68,7 +68,7 @@ public enum FragmentHostErrorMarkup {
     /// Loads `url` into `host` and binds what it brought. The first load
     /// leaves the focus where it is; a later one, asked from inside the
     /// list, puts it on the host so the keyboard stays in the list.
-    /// On failure (`F47`), an unpopulated host replaces its spinner with an
+    /// On failure, an unpopulated host replaces its spinner with an
     /// accessible `role="alert"` Retry banner; a host with valid content
     /// (or `data-fragment-preserve-on-error="true"`) preserves it and shows
     /// the inline Retry alert above it.

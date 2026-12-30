@@ -84,7 +84,7 @@
         case .enclose(let notations, let attributes, let children):
           // Accumulate all recognized strike gradients into one comma-separated
           // `background-image` list so simultaneous strikes never overwrite each
-          // other (`F88`), and wrap independent enclosing shapes in nested
+          // other, and wrap independent enclosing shapes in nested
           // `<mrow class="tei-math-enclose-layer">` elements so `circle`, `box`,
           // etc. never clobber one another's borders or radii.
           var strikeLayers: [String] = []

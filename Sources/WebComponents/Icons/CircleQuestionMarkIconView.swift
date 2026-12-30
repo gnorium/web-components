@@ -28,7 +28,7 @@
     public func build() -> DOM.Node {
       svg {
         circle().cx(512).cy(512).r(465.45)
-        path().d(M(376.55, 372.36), A(139.64, 139.64, 0, false, true, 647.91, 418.91), C(647.91, 512, 508.28, 558.55, 508.28, 558.55))
+        path().d(M(361.098, 416.265), L(376.55, 372.36), A(139.64, 139.64, 0, false, true, 647.91, 418.91), C(647.91, 512, 508.28, 558.55, 508.28, 558.55), L(464.124, 573.271))
         path().d(M(465.69, 744.73), H(558.78))
       }
       .class(stringIsEmpty(`class`) ? "circle-question-mark-icon-view" : "circle-question-mark-icon-view \(`class`)")

@@ -26,14 +26,14 @@ public struct CalendarIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(303.95, 0.86), L(303.95, 154.97))
-      path().d(M(714.92, 0.86), L(714.92, 154.97))
-      rect().x(47.1).y(52.22).width(924.69).height(924.69)
-      path().d(M(47.1, 360.45), L(971.78, 360.45))
+      path().d(M(291.521, 0.01), L(291.521, 240.08))
+      path().d(M(683.476, 0.01), L(683.476, 240.08))
+      rect().x(46.555).y(95.539).width(881.906).height(881.906)
+      path().d(M(46.555, 389.507), L(928.452, 389.507))
     }
     .class(stringIsEmpty(`class`) ? "calendar-icon-view" : "calendar-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 1019, 1024)
+    .viewBox(0, 0, 975.03, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

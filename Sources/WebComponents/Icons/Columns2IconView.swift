@@ -19,7 +19,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        rect().x(46.55).y(46.55).width(930.91).height(930.91)
+        rect().x(46.55).y(46.55).width(930.9).height(930.9)
         path().d(M(512, 46.55), L(512, 977.45))
       }
       .class(stringIsEmpty(`class`) ? "columns2-icon-view" : "columns2-icon-view \(`class`)")

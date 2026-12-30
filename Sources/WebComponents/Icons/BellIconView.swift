@@ -25,7 +25,7 @@ public struct BellIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(384.81, 930.91), A(93.09, 93.09, 0, false, false, 546.04, 930.91))
+      path().d(M(361.535, 890.602), L(384.81, 930.91), A(93.09, 93.09, 0, false, false, 546.04, 930.91), L(569.315, 890.602))
       path().d(M(58.71, 666.81), A(46.55, 46.55, 0, false, false, 93.06, 744.73), L(837.79, 744.73), A(46.55, 46.55, 0, false, false, 872.23, 666.86), C(810.33, 603.05, 744.7, 535.23, 744.7, 325.82), A(279.27, 279.27, 0, false, false, 186.15, 325.82), C(186.15, 535.23, 120.47, 603.05, 58.71, 666.81))
     }
     .class(stringIsEmpty(`class`) ? "bell-icon-view" : "bell-icon-view \(`class`)")

@@ -26,7 +26,7 @@ public struct StepForwardIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(256, 80.62), L(930.91, 470.5), L(256, 860.38), Z())
+      path().d(M(256, 80.65), L(930.91, 470.5), L(256, 860.35), Z())
       path().d(M(46.55, 0), L(46.55, 941))
     }
     .class(stringIsEmpty(`class`) ? "step-forward-icon-view" : "step-forward-icon-view \(`class`)")

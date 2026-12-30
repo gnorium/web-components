@@ -26,7 +26,7 @@ public struct BookmarkCheckIconView: HTMLContent {
   public func build() -> DOM.Node {
     svg {
       path().d(M(621.62, 47.45), L(717.33, 47.45), L(717.34, 861.02), L(717.3, 943.43), L(429.81, 779.19), L(382.33, 752.07), L(118.93, 902.56), L(47.38, 943.43), L(47.34, 143.16), L(47.35, 47.46), Z())
-      path().d(M(238.77, 382.44), L(334.48, 478.16), L(525.91, 286.73))
+      path().d(M(205.859, 349.526), L(334.48, 478.16), L(558.822, 253.818))
     }
     .class(stringIsEmpty(`class`) ? "bookmark-check-icon-view" : "bookmark-check-icon-view \(`class`)")
     .style { height(iconSize) }

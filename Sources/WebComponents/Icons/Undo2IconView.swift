@@ -25,12 +25,12 @@ public struct Undo2IconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(350.98, 602.32), L(66.32, 317.65), L(350.98, 32.99))
-      path().d(M(66.32, 317.65), L(664.11, 317.65), A(313.13, 313.13, 0, false, true, 977.25, 630.78), A(313.13, 313.13, 0, false, true, 664.11, 943.92), L(464.85, 943.92))
+      path().d(M(383.892, 668.072), L(66.32, 350.49), L(383.892, 32.917))
+      path().d(M(66.32, 350.49), L(664.11, 350.49), A(313.13, 313.13, 0, false, true, 977.25, 663.62), A(313.13, 313.13, 0, false, true, 664.11, 976.76), L(418.305, 976.76))
     }
     .class(stringIsEmpty(`class`) ? "undo-2-icon-view" : "undo-2-icon-view \(`class`)")
     .style { width(iconSize) }
-    .viewBox(0, 0, 1024, 991)
+    .viewBox(0, 0, 1024, 1023.31)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

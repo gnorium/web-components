@@ -30,7 +30,7 @@ public struct MarkdownIconView: HTMLContent {
     svg {
       path().d(M(46.55, 46.55), L(977.45, 46.55), L(977.45, 601.33), L(46.55, 601.33), Z())
       path().d(M(215.65, 478.79), L(215.65, 280.28), L(349.65, 412.28), L(483.65, 280.28), L(483.65, 478.79))
-      path().d(M(729.91, 169.1), L(729.91, 412.97), M(637.82, 320.88), L(729.91, 412.97), L(822.0, 320.88))
+      path().d(M(729.91, 169.1), L(729.91, 412.97), M(604.908, 287.968), L(729.91, 412.97), L(854.912, 287.968))
     }
     .class(stringIsEmpty(`class`) ? "markdown-icon-view" : "markdown-icon-view \(`class`)")
     .style { width(iconSize) }

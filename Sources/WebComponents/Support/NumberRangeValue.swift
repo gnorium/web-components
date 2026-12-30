@@ -40,7 +40,7 @@ public struct NumberRangeValue: Sendable, Equatable {
   }
 
   /// Validation outcome for two raw endpoint strings so callers distinguish
-  /// a valid empty range from invalid syntax or an inverted range (`F53`).
+  /// a valid empty range from invalid syntax or an inverted range.
   public enum ValidationState: Sendable, Equatable {
     case empty
     case valid(NumberRangeValue)

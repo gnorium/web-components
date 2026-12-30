@@ -26,8 +26,8 @@ public struct PauseIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      rect().x(512).y(46.55).width(258.59).height(930.91)
-      rect().x(46.55).y(46.55).width(258.59).height(930.91)
+      rect().x(512).y(46.55).width(258.59).height(930.9)
+      rect().x(46.55).y(46.55).width(258.59).height(930.9)
     }
     .class(stringIsEmpty(`class`) ? "pause-icon-view" : "pause-icon-view \(`class`)")
     .style { height(iconSize) }

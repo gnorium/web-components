@@ -8,21 +8,20 @@ import XCTest
 import XMLUtilities
 @testable import WebComponents
 
-/// Wave 47 (`WP-47F`, Astra Audit #47 Findings F02, F09, F10, F12, F13, F14,
-/// F16, F42, F43):
-/// - `F02`: `CodeBlockView` polite status region & verified copy-outcome contract.
-/// - `F09`: Interactive tooltip & popover `--tooltip-max-height` + vertical scroll.
-/// - `F10`/`F12`: Disabled-descendant keyboard trigger resolution in `TooltipView`
+/// Unit tests covering tooltips, outliner controls, TEI tab stops/lang, diff writing mode, and code blocks:
+/// - `CodeBlockView` polite status region & verified copy-outcome contract.
+/// - Interactive tooltip & popover `--tooltip-max-height` + vertical scroll.
+/// - Disabled-descendant keyboard trigger resolution in `TooltipView`
 ///   and `ButtonGroupView`.
-/// - `F13`: Unified `TEIView.GlossTabStop` (words, rendered figures/elements, notes).
-/// - `F14`: Document `lang` stamped on `.tei-page-text[data-layer="rendering"]`
+/// - Unified `TEIView.GlossTabStop` (words, rendered figures/elements, notes).
+/// - Document `lang` stamped on `.tei-page-text[data-layer="rendering"]`
 ///   while preserving `<bdi>` islands and excluding Raw XML & translations.
-/// - `F16`: Inverted tooltip semantic link/tone/focus token remapping without
+/// - Inverted tooltip semantic link/tone/focus token remapping without
 ///   affecting `.popover` surfaces.
-/// - `F42`: `.plain` weight on `OutlinerView` toolbar move arrow buttons.
-/// - `F43`: Script-aware `DiffView(writingMode:)` applying vertical writing mode
+/// - `.plain` weight on `OutlinerView` toolbar move arrow buttons.
+/// - Script-aware `DiffView(writingMode:)` applying vertical writing mode
 ///   strictly to `.diff-box[data-writing-mode='...'] > .diff-lines`.
-final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
+final class TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
   private struct CSSRuleEntry {
     let index: Int
     let selectors: [String]
@@ -106,7 +105,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     return merged
   }
 
-  // MARK: - F09: Interactive Tooltip & Popover Vertical Scrolling
+  // MARK: - Interactive Tooltip & Popover Vertical Scrolling
 
   func testInteractiveTooltipAndPopoverEmitMaxHeightAndVerticalScrollCSS() throws {
     let (_, rawCSS) = try capture {
@@ -142,7 +141,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertEqual(contentRule.declarations["padding"], "0px")
   }
 
-  // MARK: - F16: Inverted Tooltip Semantic Token Remapping
+  // MARK: - Inverted Tooltip Semantic Token Remapping
 
   func testInvertedTooltipRemapsLinkGreenRedGrayAndFocusTokens() throws {
     let (_, rawCSS) = try capture {
@@ -179,7 +178,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertEqual(invertedRule.declarations["--outline-color-blue-focus"], colorLinkInvertedFocus.value)
   }
 
-  // MARK: - F10 & F12: Disabled-Descendant Trigger Resolution
+  // MARK: - Disabled-Descendant Trigger Resolution
 
   func testDisabledButtonInsideActiveTooltipReceivesTabIndexOnWrapperWithoutButtonRole() throws {
     let (group, _) = try capture {
@@ -262,7 +261,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertEqual(attribute("tabindex", in: negTabTrigger), "0")
   }
 
-  // MARK: - F02: CodeBlockView Clipboard Status & Outcome Contract
+  // MARK: - CodeBlockView Clipboard Status & Outcome Contract
 
   func testCodeBlockViewEmitsPoliteCopyStatusAndVerifiedOutcomeContract() throws {
     let (root, rawCSS) = try capture {
@@ -301,7 +300,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertTrue(failed.shouldSelectCode)
   }
 
-  // MARK: - F13: TEIView Unified GlossTabStop (Figure-Only, Mixed Order, Translator Notes)
+  // MARK: - TEIView Unified GlossTabStop (Figure-Only, Mixed Order, Translator Notes)
 
   func testFigureOnlyTEIPageAssignsTabIndexZeroToFirstFigure() throws {
     let imageURL = "https://web-tests.invalid/iiif/wave47-fig/full/max/0/default.jpg"
@@ -414,7 +413,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertEqual(attribute("tabindex", in: noted[1]), "-1")
   }
 
-  // MARK: - F14: TEIView Document Language on Rendering Layer
+  // MARK: - TEIView Document Language on Rendering Layer
 
   func testTEIViewSetsLangOnRenderingLayerOnlyAndPreservesBidiIslandsAndTranslation() throws {
     let imageURL = "https://web-tests.invalid/iiif/wave47-lang/full/max/0/default.jpg"
@@ -477,7 +476,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     XCTAssertNil(attribute("lang", in: untaggedRendering))
   }
 
-  // MARK: - F42: OutlinerView Toolbar Move Buttons Use Plain Weight
+  // MARK: - OutlinerView Toolbar Move Buttons Use Plain Weight
 
   func testOutlinerToolbarMoveButtonsUsePlainWeightWithZeroQuiet() throws {
     let (root, _) = try capture {
@@ -502,7 +501,7 @@ final class Wave47TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
     }
   }
 
-  // MARK: - F43: DiffView Vertical Writing Mode (Contract 9)
+  // MARK: - DiffView Vertical Writing Mode
 
   func testDiffViewVerticalWritingModeScopesWritingModeToDiffLinesAndKeepsLabelHorizontal() throws {
     for mode in ["vertical-rl", "vertical-lr"] {

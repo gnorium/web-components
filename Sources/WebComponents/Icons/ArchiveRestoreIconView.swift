@@ -25,11 +25,11 @@ public struct ArchiveRestoreIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      rect().x(46.55).y(46.55).width(930.91).height(232.73)
-      path().d(M(139.64, 279.27), L(139.64, 791.27), L(139.64, 884.36), L(325.82, 884.36))
-      path().d(M(884.36, 279.27), L(884.36, 791.27), L(884.36, 884.36), L(698.18, 884.36))
-      path().d(M(372.36, 605.09), L(512, 465.45), L(651.64, 605.09))
-      path().d(M(512, 465.45), L(512, 884.36))
+      rect().x(46.55).y(46.55).width(930.9).height(232.73)
+      path().d(M(139.64, 279.27), L(139.64, 791.27), L(139.64, 884.36), L(372.365, 884.36))
+      path().d(M(884.36, 279.27), L(884.36, 791.27), L(884.36, 884.36), L(651.635, 884.36))
+      path().d(M(339.448, 638.002), L(512, 465.45), L(684.552, 638.002))
+      path().d(M(512, 465.45), L(512, 930.905))
     }
     .class(stringIsEmpty(`class`) ? "archive-restore-icon-view" : "archive-restore-icon-view \(`class`)")
     .style { width(iconSize) }

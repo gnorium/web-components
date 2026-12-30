@@ -3,12 +3,11 @@ import MarkdownUtilities
 import XCTest
 @testable import WebComponents
 
-/// Wave 43 (`WP-43D`, Finding `F16`):
 /// Verifies `MarkdownView` defaults to `MarkdownRenderer.ImagePolicy.sameOriginOnly`
 /// so discussions, prompts, and session views never auto-load third-party images,
 /// while preserving same-origin images, framed code blocks, and explicit opt-in to
 /// `.allowRemoteNoReferrer`.
-final class Wave43MarkdownViewImagePolicyTests: XCTestCase {
+final class MarkdownViewImagePolicyTests: XCTestCase {
 
   func testMarkdownViewDefaultsToSameOriginOnlyAndBlocksRemoteImageBeacons() {
     let standalone = MarkdownView("![track](https://evil.example/pixel.gif)").render()

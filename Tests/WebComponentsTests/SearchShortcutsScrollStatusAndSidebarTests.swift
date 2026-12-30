@@ -6,12 +6,11 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 47 (WP-47H, Astra 6.3 Audit #47 Findings F22, F30, F31, F32):
 /// Verifies configurable global search shortcuts (`/` default + Cmd/Ctrl+K +
 /// persistent `localStorage["gnorium:search-shortcut"]`), desktop `"Toggle sidebar"`
 /// naming, unified search reset state, and explicit polite status/error region
 /// strictly outside `[role="listbox"]`.
-final class Wave47SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
+final class SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
   private func capture(_ build: () -> DOM.Node) throws -> (root: DOM.Element, html: String, css: String) {
     var node: DOM.Node?
     let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
@@ -38,7 +37,7 @@ final class Wave47SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
     return found
   }
 
-  // MARK: - F22: Search shortcut preference & shouldOpenSearch matrix
+  // MARK: - Search shortcut preference & shouldOpenSearch matrix
 
   func testSearchShortcutStorageKeyAndModeParsing() {
     XCTAssertEqual(KeyboardShortcuts.storageKey, "gnorium:search-shortcut")
@@ -161,7 +160,7 @@ final class Wave47SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
     XCTAssertFalse(css.contains("box-shadow"), css)
   }
 
-  // MARK: - F31: Unified search reset state
+  // MARK: - Unified search reset state
 
   func testTypeaheadSearchStateResetClearsQueryAndInvalidatesPreviousGeneration() {
     var state = TypeaheadSearchState()
@@ -201,7 +200,7 @@ final class Wave47SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
     XCTAssertNil(attribute("disabled", in: filledClear))
   }
 
-  // MARK: - F32: Polite status region outside listbox & strict response parsing
+  // MARK: - Polite status region outside listbox & strict response parsing
 
   func testTypeaheadSearchEmitsPoliteStatusRegionStrictlyOutsideListbox() throws {
     let (root, _, css) = try capture {
@@ -278,7 +277,7 @@ final class Wave47SearchShortcutsScrollStatusAndSidebarTests: XCTestCase {
     XCTAssertNil(SearchMenuResponse.parse(#"{"exact":"not-an-array"}"#, textKey: "text", subtextKey: "language"))
   }
 
-  // MARK: - F30: SidebarMenuButtonView initial & desktop/mobile naming
+  // MARK: - SidebarMenuButtonView initial & desktop/mobile naming
 
   func testSidebarMenuButtonEmitsExpectedInitialAttributesAndDesktopLabelMapping() throws {
     let (root, _, _) = try capture {

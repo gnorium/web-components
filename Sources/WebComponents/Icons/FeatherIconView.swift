@@ -25,13 +25,13 @@ public struct FeatherIconView: HTMLContent {
 
   public func build() -> DOM.Node {
     svg {
-      path().d(M(603.61, 821.26), A(94.34, 94.34, 0, false, true, 536.82, 849), L(175, 849), L(175, 487.09), A(94.34, 94.34, 0, false, true, 202.65, 420.39), L(493.42, 129.61), A(283.03, 283.03, 0, true, true, 893.91, 530.11), Z())
-      path().d(M(693.9, 330.1), L(33.5, 990.5))
-      path().d(M(764.09, 660.3), L(363.7, 660.3))
+      path().d(M(616.481, 794.703), A(91.119, 91.119, 0, false, true, 551.971, 821.496), L(202.504, 821.496), L(202.504, 471.942), A(91.119, 91.119, 0, false, true, 229.21, 407.519), L(510.053, 126.666), A(273.367, 273.367, 0, true, true, 896.87, 513.493), Z())
+      path().d(M(736.601, 287.399), L(32.922, 991.078))
+      path().d(M(771.482, 639.238), L(384.762, 639.238))
     }
     .class(stringIsEmpty(`class`) ? "feather-icon-view" : "feather-icon-view \(`class`)")
     .style { height(iconSize) }
-    .viewBox(0, 0, 1024, 1024)
+    .viewBox(0, 0, 1023.56, 1024)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)

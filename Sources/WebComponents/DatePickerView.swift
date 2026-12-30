@@ -1326,7 +1326,7 @@ public struct DatePickerView: HTMLContent {
       instances.append(DatePickerInstance(root: element))
     }
 
-    /// Synchronizes disabled state across visible controls and the named hidden value input (`F69`).
+    /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
       if let hydration = instance,
         let match = hydration.instances.first(where: { $0.isInside(root) })

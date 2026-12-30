@@ -8,22 +8,22 @@ import XCTest
 import XMLUtilities
 @testable import WebComponents
 
-/// Wave 58 Track B (`WP-58V`) integration tests for `WebComponents`:
-/// - `F21`: `DiffView.lineCount` and rendered `DiffView(.passage)` parity on
+/// Integration tests for `WebComponents`:
+/// - `DiffView.lineCount` and rendered `DiffView(.passage)` parity on
 ///   `[A, B] * 65` vs `[B, A] * 65` (minimal 2-edit script via budgeted Myers).
-/// - `F24`: `DiffView(.rendered)` marks both complete old and new MathML
+/// - `DiffView(.rendered)` marks both complete old and new MathML
 ///   `.formula` spans `.diff-changed` when formula tokens differ.
-/// - `F96`: `SVG.Path` `Bool` arc flags serialize strictly as `"0"` / `"1"` in
+/// - `SVG.Path` `Bool` arc flags serialize strictly as `"0"` / `"1"` in
 ///   migrated icon views (including `AnchorIconView`).
-/// - `F128`: `AnchorIconView` retains exact geometry and exports all 4 vector
+/// - `AnchorIconView` retains exact geometry and exports all 4 vector
 ///   shapes via `SVG.XMLDocument` even when rendered under `DOM.IconSprite`.
-/// - `F171` & `F175`: `TEIView` emits stable `data-tei-column="<index>"` on
+/// - `TEIView` emits stable `data-tei-column="<index>"` on
 ///   `.tei-column` containers and preserves ink/`currentColor`/typography rules.
-/// - `F182`: `SelectView(ariaRequired: true)` emits `aria-required="true"` and
+/// - `SelectView(ariaRequired: true)` emits `aria-required="true"` and
 ///   `data-required="true"` with matching hidden input wiring.
-/// - `F99`: Synchronous DOM-holding structs instantiate cleanly without
+/// - Synchronous DOM-holding structs instantiate cleanly without
 ///   redundant `: Sendable`.
-final class Wave58WebComponentsIntegrationTests: XCTestCase {
+final class WebComponentsIntegrationTests: XCTestCase {
   private func elements(in node: DOM.Node) -> [DOM.Element] {
     guard let element = node as? DOM.Element else { return [] }
     return [element] + element.children.flatMap { elements(in: $0) }
@@ -55,9 +55,9 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     return (try XCTUnwrap(node as? DOM.Element), sheets.map(\.css).joined(separator: "\n"))
   }
 
-  // MARK: - F21 & F24: DiffView Parity & Atomic Formula Highlight
+  // MARK: - DiffView Parity & Atomic Formula Highlight
 
-  func testF21DiffViewLineCountAndRenderedPassageMatchMinimalTwoEditScript() throws {
+  func testDiffViewLineCountAndRenderedPassageMatchMinimalTwoEditScript() throws {
     let oldText = (0..<65).flatMap { _ in ["A", "B"] }.joined(separator: "\n")
     let newText = (0..<65).flatMap { _ in ["B", "A"] }.joined(separator: "\n")
 
@@ -76,7 +76,7 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     XCTAssertEqual(unchanged, 129)
   }
 
-  func testF24RenderedDiffViewHighlightsWholeOldAndNewFormulas() throws {
+  func testRenderedDiffViewHighlightsWholeOldAndNewFormulas() throws {
     let oldFormula = TEIMath(
       display: false,
       content: [.token(name: "mi", attributes: [], runs: [.init(text: "x")])]
@@ -122,9 +122,9 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     XCTAssertEqual(insertedChangedMath.count, 1)
   }
 
-  // MARK: - F96 & F128: Icon Arc Booleans & AnchorIconView Sprite XML Export
+  // MARK: - Icon Arc Booleans & AnchorIconView Sprite XML Export
 
-  func testF96AndF128AnchorIconViewExportsExactGeometryUnderIconSprite() throws {
+  func testAnchorIconViewExportsExactGeometryUnderIconSprite() throws {
     var exportedXML = ""
     let renderedHTML = DOM.IconSprite.renderingStandalone {
       let node = AnchorIconView(size: px(16)).build()
@@ -151,7 +151,7 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     XCTAssertFalse(exportedXML.contains("true"), exportedXML)
   }
 
-  func testF96MigratedIconViewsEmitNumericSVGArcFlags() throws {
+  func testMigratedIconViewsEmitNumericSVGArcFlags() throws {
     let sampleIcons: [DOM.Node] = [
       BellIconView(size: px(16)).build(),
       QuoteIconView(size: px(16)).build(),
@@ -166,9 +166,9 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     }
   }
 
-  // MARK: - F171 & F175: TEIView Column Identity & Ink/Rule/Typography Preservation
+  // MARK: - TEIView Column Identity & Ink/Rule/Typography Preservation
 
-  func testF171AndF175TEIViewEmitsColumnIndicesAndPreservesInkAndTypographyRules() throws {
+  func testTEIViewEmitsColumnIndicesAndPreservesInkAndTypographyRules() throws {
     let tei = #"""
       <TEI><text><body>
         <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
@@ -186,9 +186,9 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     XCTAssertTrue(css.contains("[data-ink="), css)
   }
 
-  // MARK: - F182: SelectView Required Validation Attributes
+  // MARK: - SelectView Required Validation Attributes
 
-  func testF182SelectViewEmitsRequiredAttributesOnlyWhenAriaRequired() throws {
+  func testSelectViewEmitsRequiredAttributesOnlyWhenAriaRequired() throws {
     let requiredRoot = try XCTUnwrap(
       SelectView(
         id: "lang-select",
@@ -222,9 +222,9 @@ final class Wave58WebComponentsIntegrationTests: XCTestCase {
     XCTAssertNil(attribute("aria-required", of: optionalHandle))
   }
 
-  // MARK: - F99: Non-Sendable Synchronous DOM-Holding View Structs
+  // MARK: - Non-Sendable Synchronous DOM-Holding View Structs
 
-  func testF99DOMHoldingStructsBuildCleanly() throws {
+  func testDOMHoldingStructsBuildCleanly() throws {
     let marker = DOM.Text("x")
     let crumb = BreadcrumbView(items: [.init(label: marker)]).build()
     let group = ButtonGroupView(buttons: [.init(value: "v", label: "L", icon: marker)]).build()

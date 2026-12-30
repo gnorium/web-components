@@ -167,7 +167,7 @@
       var walker: DOM.TreeWalker? = nil
       var walked = true
       /// Mutation observer handle releasing detached text nodes after native
-      /// contenteditable edits (`F23`).
+      /// contenteditable edits.
       var mutationHandle: Int32 = -1
 
       init(code: DOM.Element, input: HTML.HTMLTextAreaElement?) {

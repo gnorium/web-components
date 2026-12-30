@@ -9,7 +9,7 @@ final class UnitedStatesFlagIconViewTests: XCTestCase {
     let html = UnitedStatesFlagIconView(size: px(23)).build().render()
     XCTAssertTrue(html.contains("viewBox=\"0 0 1024 1024\""))
     XCTAssertEqual(html.components(separatedBy: "<path").count - 1, 1)
-    XCTAssertTrue(html.contains("d=\"M 1024,512 A 512,512 0 0 0 1016.84,426.67"))
+    XCTAssertTrue(html.contains("d=\"M 1024,512 A 512,512 0 0 0 1016.839,426.67"))
     XCTAssertTrue(html.contains("fill-rule=\"evenodd\""))
   }
 }

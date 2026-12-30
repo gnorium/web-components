@@ -154,7 +154,7 @@ public struct PaginationView: HTMLContent {
   /// Resolves a raw pager input string into a committed page number in
   /// `1...max(1, totalPages)`. Strict integers (parsed as `Int64` to avoid
   /// wasm32 `Int32` overflow) clamp to bounds; empty, fractional, or malformed
-  /// values restore `currentPage` clamped to bounds (`F68`).
+  /// values restore `currentPage` clamped to bounds.
   public static func resolvePageInput(_ raw: String, currentPage: Int, totalPages: Int) -> Int {
     let safeTotal = max(1, totalPages)
     let fallback = max(1, min(safeTotal, currentPage))
@@ -622,7 +622,7 @@ public struct PaginationView: HTMLContent {
       }
     }
 
-    /// Unified page-input commit routine (`F68`): clamps strict integers to
+    /// Unified page-input commit routine: clamps strict integers to
     /// `1...totalPages` (via `PaginationView.resolvePageInput`), restores the
     /// committed page on malformed/fractional/empty text, and skips redundant
     /// navigation for an already-committed page.

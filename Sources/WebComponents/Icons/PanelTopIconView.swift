@@ -23,7 +23,7 @@
 
     public func build() -> DOM.Node {
       svg {
-        rect().x(46.55).y(46.55).width(930.91).height(930.91)
+        rect().x(46.55).y(46.55).width(930.9).height(930.9)
         path().d(M(46.55, 356.85), L(977.45, 356.85))
       }
       .class(stringIsEmpty(`class`) ? "panel-top-icon-view" : "panel-top-icon-view \(`class`)")

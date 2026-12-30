@@ -378,7 +378,7 @@ public struct TableView: HTMLContent {
   /// Compares two strict ASCII signed decimal sort keys (`[+-]?[0-9]+(\.[0-9]+)?`)
   /// with arbitrary precision: exact sign, integer digit count (after stripping
   /// leading zeros), lexicographic integer digits, and right-zero-padded fraction
-  /// digits. Avoids wasm32 `Int32` overflow (`F22`) and `Double` rounding (`F54`).
+  /// digits. Avoids wasm32 `Int32` overflow and `Double` rounding.
   /// Returns `-1`, `0`, or `1`, or `nil` if either string is not a valid decimal key.
   public static func compareNumericSortKeys(_ a: String, _ b: String) -> Int? {
     guard let parsedA = parseSignedDecimalKey(a), let parsedB = parseSignedDecimalKey(b) else {
@@ -426,7 +426,7 @@ public struct TableView: HTMLContent {
 
   /// Normalizes a formatted integer string (allowing ASCII thousands separators `,`
   /// and surrounding whitespace) into a strict ASCII signed integer string, kept
-  /// strictly separate from machine `data-sort-value` parsing (`F22`).
+  /// strictly separate from machine `data-sort-value` parsing.
   public static func normalizedFormattedInt(_ text: String) -> String? {
     let trimmed = stringTrim(text)
     let bytes = Array(trimmed.utf8)
@@ -458,7 +458,7 @@ public struct TableView: HTMLContent {
     return String(decoding: out, as: UTF8.self)
   }
 
-  /// Shared sort ordering predicate for table cells (`F22`, `F54`, `F55`):
+  /// Shared sort ordering predicate for table cells:
   /// missing values (`""`, `"—"`) always sort last regardless of direction;
   /// `data-sort-value` keys compare via `compareNumericSortKeys` before text;
   /// unvalued cells compare formatted integers numerically before text.
@@ -3311,7 +3311,7 @@ public struct TableView: HTMLContent {
       guard let tbodyEl = self.table.querySelector("tbody") else { return }
       // Ensure localized `<time datetime="...">` cells carry fresh machine sort keys
       // (`YYYYMMDD` for dates, local seconds `0...86399` for times, epoch ms for instants)
-      // even if `loader.js` ran earlier or rows arrived dynamically (`F55`).
+      // even if `loader.js` ran earlier or rows arrived dynamically.
       LocalTimeHydration.refreshSortValues(in: tbodyEl, column: columnIndex)
       let allRows = Array(tbodyEl.querySelectorAll("tr"))
       let sortableRows = allRows
@@ -3491,7 +3491,7 @@ public struct TableView: HTMLContent {
     /// Commits a page-box edit via the single shared `PaginationView.resolvePageInput`
     /// policy: clamps valid integers into `1...maxPage`, restores the committed page
     /// on malformed/fractional/empty input, syncs every pager input/metadata attribute,
-    /// and skips duplicate `table-page-change` notifications (`F68`).
+    /// and skips duplicate `table-page-change` notifications.
     private func commitPageInput(_ input: HTML.HTMLInputElement) {
       guard hasOwnedClientPager else { return }
       let metrics = paginationMetrics()

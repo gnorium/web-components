@@ -27,16 +27,16 @@
 
     public func build() -> DOM.Node {
       svg {
-        path().d(M(0.67, 47.37), H(98.06))
-        path().d(M(0.67, 426.12), H(98.06))
-        path().d(M(0.67, 804.87), H(98.06))
-        path().d(M(319.63, 47.37), L(1023.03, 47.37))
-        path().d(M(319.63, 426.12), L(1023.03, 426.12))
-        path().d(M(319.63, 804.87), L(1023.03, 804.87))
+        path().d(M(0.01, 46.555), H(93.12))
+        path().d(M(0.01, 408.662), H(93.12))
+        path().d(M(0.01, 770.769), H(93.12))
+        path().d(M(258.409, 46.555), L(1023.99, 46.555))
+        path().d(M(258.409, 408.662), L(1023.99, 408.662))
+        path().d(M(258.409, 770.769), L(1023.99, 770.769))
       }
       .class(stringIsEmpty(`class`) ? "list-icon-view" : "list-icon-view \(`class`)")
       .style { width(iconSize) }
-      .viewBox(0, 0, 1024, 852)
+      .viewBox(0, 0, 1024, 817.34)
       .xmlns("http://www.w3.org/2000/svg")
       .fill(.none)
       .stroke(.currentColor)

@@ -240,7 +240,7 @@ extension ViewerZone {
 
   /// Whether a query holds a range counting back from now on either bound:
   /// `=-7d..`, `=..-2d`, `=-7d..-1d`, `=2026-10-01T00:00Z..-2d`, `=..-1h`,
-  /// including single percent-encoded values such as `%2D1d%2E%2E` (`F49`).
+  /// including single percent-encoded values such as `%2D1d%2E%2E`.
   static func countsRelativeRange(_ query: String) -> Bool {
     let bytes = Array(query.utf8)
     for pair in bytes.split(separator: 38) {  // "&"

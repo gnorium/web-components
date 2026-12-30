@@ -5,11 +5,10 @@ import WebTypes
 import XCTest
 @testable import WebComponents
 
-/// Wave 23 (WP-23D, Astra 6.3 Audit #28 Finding #24):
 /// Verifies bidi isolation (`<bdi dir="auto">`) and optional `lang` propagation
 /// on text items in `BreadcrumbView` across linked, current, and unlinked crumbs,
 /// while leaving custom graphic crumbs untouched.
-final class Wave23BreadcrumbBidiTests: XCTestCase {
+final class BreadcrumbBidiTests: XCTestCase {
   private func render(_ build: () -> DOM.Node) throws -> (root: DOM.Element, html: String) {
     var node: DOM.Node?
     _ = HTMLGlobalStyle.collecting { node = build() }

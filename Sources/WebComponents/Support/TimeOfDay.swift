@@ -127,13 +127,13 @@ public struct TimeRangeValue: Sendable {
   public var isReadersZone: Bool { stringEquals(zone, ViewerZone.name()) }
 
   /// Wall-clock times in the span's own source `zone` without conversion or
-  /// dropping implicit midnight boundaries (`F50`).
+  /// dropping implicit midnight boundaries.
   public var editingParts: (start: TimeOfDay?, end: TimeOfDay?) { (start, end) }
 
   /// The span on the reader's clock today: its own times when it was set in
   /// the reader's zone; else each end moved through today's moment in its
   /// zone, filling in the implicit `00:00` or `23:59` boundary in `zone` so
-  /// an open-ended recurring foreign-zone filter never loses its midnight wrap (`F50`).
+  /// an open-ended recurring foreign-zone filter never loses its midnight wrap.
   public var local: (start: TimeOfDay?, end: TimeOfDay?) {
     if isReadersZone { return (start, end) }
     let today = ViewerZone.today()
@@ -149,7 +149,7 @@ public struct TimeRangeValue: Sendable {
   /// "9:00 AM–5:30 PM", "Since 9:00 AM", "Until 5:30 PM" in the reader's zone.
   /// For a foreign-zone recurring span, preserves the source wall-clock bounds
   /// and appends the explicit source zone (e.g. "Since 9:00 AM (UTC)") so the
-  /// implicit midnight boundary in that zone is never silently lost (`F50`).
+  /// implicit midnight boundary in that zone is never silently lost.
   public var label: String {
     Self.words(start, end, zone: zone)
   }
@@ -162,7 +162,7 @@ public struct TimeRangeValue: Sendable {
   }
 
   /// Zone-aware display wording: omits the zone suffix when it matches
-  /// `ViewerZone.name()`, and exposes `(\(zone))` for foreign-zone spans (`F50`).
+  /// `ViewerZone.name()`, and exposes `(\(zone))` for foreign-zone spans.
   public static func words(_ first: TimeOfDay?, _ last: TimeOfDay?, zone: String) -> String {
     let base = words(first, last)
     if stringIsEmpty(base) || stringIsEmpty(zone) || stringEquals(zone, ViewerZone.name()) {
