@@ -965,10 +965,11 @@ enum SearchMenuResponse {
       }
 
       document.addEventListener(.keydown) { [self] event in
+        guard !event.defaultPrevented else { return }
         let key = event.key
 
         // Open menu using user-configured global shortcut (default: '/' or Cmd/Ctrl+K)
-        if !self.isMenuOpen && !event.defaultPrevented && !SheetMotion.hasBlockingTopLayerOverlay() {
+        if !self.isMenuOpen && !SheetMotion.hasBlockingTopLayerOverlay() {
           let isEditable = KeyboardShortcuts.isEditable(event.target)
             || KeyboardShortcuts.isEditable(document.activeElement)
           if KeyboardShortcuts.shouldOpenSearch(
@@ -1326,7 +1327,7 @@ enum SearchMenuResponse {
       for (index, result) in limitedResults.enumerated() {
         let item = document.createElement(.div)
         // Its own id, for the input's aria-activedescendant.
-        item.setAttribute("id", "search-menu-result-\(index)")
+        item.setAttribute("id", stringJoin(["search-menu-result-", intToString(index)], separator: ""))
         let isBiblioResult = stringEquals(resultUrlBase, "/biblio-records")
         item.className = isBiblioResult
           ? "menu-item-view search-menu-result search-menu-biblio-result"
@@ -1428,13 +1429,7 @@ enum SearchMenuResponse {
       guard let overlay = document.querySelector("[data-search-menu=\"true\"]"),
         let container = overlay.querySelector("[data-search-menu-container=\"true\"]")
       else { return }
-      let focusable = container.querySelectorAll(
-        "button:not([disabled]):not([tabindex=\"-1\"]), a[href]:not([tabindex=\"-1\"]), area[href]:not([tabindex=\"-1\"]), summary:not([tabindex=\"-1\"]), input:not([disabled]):not([type=\"hidden\"]):not([tabindex=\"-1\"]), select:not([disabled]):not([tabindex=\"-1\"]), textarea:not([disabled]):not([tabindex=\"-1\"]), [contenteditable]:not([contenteditable=\"false\"]):not([tabindex=\"-1\"]), [tabindex]:not([tabindex=\"-1\"])"
-      ).filter { el in
-        if el.closest("[hidden], [inert]") != nil { return false }
-        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
-        return true
-      }
+      let focusable = TabFocus.stops(in: container)
       guard !focusable.isEmpty else {
         event.preventDefault()
         return

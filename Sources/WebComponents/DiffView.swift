@@ -558,7 +558,7 @@ public struct DiffView: HTMLContent {
         minWidth(perc(100))
       }
       // The shift in each row, so the row's own color runs under it.
-      selector("& .diff-box[style*='--passage-shift'] > .diff-lines > .diff-row") {
+      selector("& .diff-box[style*='--passage-shift']:not([style*='--code-start']) > .diff-lines > .diff-row") {
         // The sign kept where every diff's is, under its "± Diff" (user,
         // 2026-11-17); the gap after it takes the shift, so the text still
         // meets its code's.

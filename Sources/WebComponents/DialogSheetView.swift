@@ -190,6 +190,8 @@
     /// Open `DialogSheet` instances ordered by most recent open/pop so only the
     /// topmost sheet handles Escape, Tab focus trapping, and arrow suppression.
     private nonisolated(unsafe) static var openStack: [DialogSheet] = []
+    private nonisolated(unsafe) static var listening = false
+    private var placementQueued = false
 
     private static func pushOpen(_ instance: DialogSheet) {
       pruneDisconnectedOpenSheets()
@@ -309,18 +311,13 @@
       self.view = view
       self.moving = moving ?? view
       self.sheet = sheet
-      _ = document.addEventListener(.click) { [self] event in
-        self.click(event)
-      }
+      Self.listen()
       if let closeButton = sheet.querySelector(".dialog-sheet-close") {
         _ = closeButton.addEventListener(.click) { [self] event in
           guard self.isOpen else { return }
           event.stopPropagation()
           self.close(fromKeyboard: false)
         }
-      }
-      _ = document.addEventListener(.keydown) { [self] event in
-        self.key(event)
       }
       // Prevent unrelated single-key global shortcuts from firing while a
       // modal pane/viewport sheet owns keyboard focus.
@@ -330,52 +327,52 @@
         if stringEquals(k, "Escape") || stringEquals(k, "Tab") { return }
         event.stopPropagation()
       }
-      // One thing at a time: a menu over the page closes it.
-      _ = document.addEventListener("ellipsis-menu-opened") { [self] _ in
-        if self.isOpen { self.close(fromKeyboard: false) }
+    }
+
+    // Only the open stack owns document events. A sheet removed from the
+    // stack no longer has global listeners retaining it.
+    private static func listen() {
+      guard !listening else { return }
+      listening = true
+      _ = document.addEventListener(.click) { event in
+        pruneDisconnectedOpenSheets()
+        openStack.last?.click(event)
       }
-      _ = document.addEventListener("search-menu-opened") { [self] _ in
-        if self.isOpen { self.close(fromKeyboard: false) }
+      _ = document.addEventListener(.keydown) { event in
+        pruneDisconnectedOpenSheets()
+        openStack.last?.key(event)
       }
-      // A popover stays by what it stands beside: placed again as the page
-      // or a pane scrolls (closed when it stood by a point), never on a
-      // scroll inside it. Passive + rAF-coalesced so scrolling stays off the main thread.
-      final class ScrollState: @unchecked Sendable { var queued = false }
-      let scrollState = ScrollState()
-      _ = document.addEventListener("scroll", { [self] event in
-        guard self.isPopover else { return }
-        if self.cssAnchored { return }
-        if let target = event.target, let _ = target.closest(".dialog-sheet") { return }
-        if self.followsOpener {
-          if scrollState.queued { return }
-          scrollState.queued = true
-          _ = window.requestAnimationFrame { [self] in
-            scrollState.queued = false
-            guard self.isPopover, !self.cssAnchored, self.followsOpener, let opener = self.opener,
-              let box = opener.getBoundingClientRect()
-            else {
-              return
-            }
-            self.anchor = box
-            self.place()
-          }
-        } else {
-          self.close(fromKeyboard: false)
+      _ = document.addEventListener("ellipsis-menu-opened") { _ in
+        for sheet in openStack.reversed() { sheet.close(fromKeyboard: false) }
+      }
+      _ = document.addEventListener("search-menu-opened") { _ in
+        for sheet in openStack.reversed() { sheet.close(fromKeyboard: false) }
+      }
+      _ = document.addEventListener("scroll", { event in
+        guard !openStack.isEmpty, event.target?.closest(".dialog-sheet") == nil else { return }
+        for sheet in openStack where sheet.isPopover && !sheet.cssAnchored {
+          if sheet.followsOpener { sheet.schedulePlacement() }
+          else { sheet.close(fromKeyboard: false) }
         }
       }, capture: true, passive: true)
-      _ = window.addEventListener("resize", { [self] _ in
-        guard self.isPopover, !self.cssAnchored else { return }
-        if scrollState.queued { return }
-        scrollState.queued = true
-        _ = window.requestAnimationFrame { [self] in
-          scrollState.queued = false
-          guard self.isPopover, !self.cssAnchored else { return }
-          if self.followsOpener, let opener = self.opener, let box = opener.getBoundingClientRect() {
-            self.anchor = box
-          }
-          self.place()
+      _ = window.addEventListener("resize", { _ in
+        for sheet in openStack where sheet.isPopover && !sheet.cssAnchored {
+          sheet.schedulePlacement()
         }
       }, capture: false, passive: true)
+    }
+
+    private func schedulePlacement() {
+      guard !placementQueued else { return }
+      placementQueued = true
+      _ = window.requestAnimationFrame { [self] in
+        placementQueued = false
+        guard isPopover, !cssAnchored else { return }
+        if followsOpener, let opener, let box = opener.getBoundingClientRect() {
+          anchor = box
+        }
+        place()
+      }
     }
 
     public var isOpen: Bool { SheetMotion.isOpen(sheet) }
@@ -639,26 +636,22 @@
     /// Tab stays in the dialog while it is open, coming round at either end.
     private func trapTab(_ event: Event) {
       guard let content else { return }
-      let focusable = content.querySelectorAll(
-        "button:not([disabled]), a[href], area[href], summary, input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable]:not([contenteditable=\"false\"]), [tabindex]:not([tabindex=\"-1\"])"
-      ).filter { el in
-        if el.closest("[hidden], [inert]") != nil { return false }
+      let focusable = TabFocus.stops(in: content).filter { el in
         if let covered = el.closest("[data-sheet-covered='true']"), content.contains(covered),
           el.closest(".dialog-sheet")?.id == sheet.id
         {
           return false
         }
-        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
         return true
       }
       guard !focusable.isEmpty else {
         event.preventDefault()
         return
       }
-      guard let active = document.activeElement else { return }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]
-      guard let inside = active.closest(".dialog-sheet-content"), inside.id == content.id else {
+      guard let active = document.activeElement,
+        let inside = active.closest(".dialog-sheet-content"), inside.id == content.id else {
         event.preventDefault()
         focusInside(event.shiftKey ? last : first)
         return

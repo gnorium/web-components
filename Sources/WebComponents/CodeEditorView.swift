@@ -1,3 +1,12 @@
+extension CodeLines {
+  /// The gutter includes the empty line after a final line feed.
+  static func count(in text: String) -> Int {
+    var lines = 1
+    for byte in text.utf8 where byte == 0x0A { lines += 1 }
+    return lines
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import DesignTokens
@@ -279,7 +288,7 @@
           // A line added or removed is numbered in the same frame (user,
           // 2026-10-15): the gutter never trails the text. A wrap changed
           // by typing within a line waits for the pause, as coloring does.
-          if code.hasAttribute("data-code-lined"), lineCount(text) != numberedLines(code) { number(code) }
+          if code.hasAttribute("data-code-lined"), CodeLines.count(in: text) != numberedLines(code) { number(code) }
           // Colored in the same frame, only what the edit touched (`color`).
           color(editor)
           // Its listeners hear the edit as the textarea's own.
@@ -906,19 +915,6 @@
         }
         start += length
       }
-    }
-
-    /// How many lines `text` starts, as `number` counts them: a line
-    /// begins at each character that opens the text or follows a line feed.
-    static func lineCount(_ text: String) -> Int {
-      var count = 0
-      var atStart = true
-      for byte in text.utf8 where byte & 0xC0 != 0x80 {
-        if atStart { count += 1 }
-        atStart = byte == 0x0A
-      }
-      // An empty text shows its first line's number.
-      return max(count, 1)
     }
 
     /// How many numbers the editor's gutter shows now.

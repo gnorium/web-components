@@ -135,7 +135,7 @@
       let hasDescription = description != nil && !(description ?? "").isEmpty
       let hasIcon = icon != nil
       let hasThumbnail = showThumbnail
-      let safeURL = LinkView.isSafeURL(url) ? url : nil
+      let safeURL = !disabled && LinkView.isSafeURL(url) ? url : nil
 
       @HTMLBuilder
       func renderLabelWithHighlight() -> [DOM.Node] {
@@ -505,7 +505,7 @@
   import WebTypes
 
   private class MenuItemInstance: @unchecked Sendable {
-    private var menuItem: DOM.Element
+    let menuItem: DOM.Element
 
     init(menuItem: DOM.Element) {
       self.menuItem = menuItem
@@ -533,6 +533,7 @@
 
       // Mouse enter for highlighting
       _ = menuItem.addEventListener(.mouseenter) { [self] _ in
+        guard !stringEquals(self.menuItem.getAttribute("aria-disabled") ?? "", "true") else { return }
         self.menuItem.dataset["highlighted"] = "true"
 
         let event = CustomEvent(type: "menu-item-highlight", detail: "")
@@ -565,6 +566,7 @@
     }
 
     public static func hydrateIfPresent() {
+      pruneDisconnected()
       guard document.querySelector(".menu-item-view") != nil else { return }
       if let instance {
         instance.hydrateAllMenuItems()
@@ -573,9 +575,15 @@
       }
     }
 
+    static func pruneDisconnected() {
+      instance?.instances.removeAll { !$0.menuItem.isConnected }
+      fragments.removeAll { !$0.menuItem.isConnected }
+    }
+
     /// The items a fragment brought in after the page was hydrated, each
     /// bound once. Before their menu's, which listens for what they dispatch.
     public static func hydrate(in root: DOM.Element) {
+      pruneDisconnected()
       for item in root.querySelectorAll(".menu-item-view") {
         guard !item.hasAttribute("data-menu-item-hydrated") else { continue }
         item.setAttribute(data("menu-item-hydrated"), "true")

@@ -37,6 +37,106 @@ final class TableDropdownTabsTests: XCTestCase {
     return found
   }
 
+  func testDisabledTabsCannotOwnTheTabStopOrNavigate() throws {
+    for links in [false, true] {
+      let (root, _) = try capture {
+        TabsView(
+          tabs: [
+            TabView(name: "closed", disabled: true, url: links ? "/closed" : nil) {},
+            TabView(name: "open", url: links ? "/open" : nil) {},
+          ],
+          activeTab: "closed"
+        ).build()
+      }
+      let tabs = descendants(of: root).filter { hasClass("tab-view", in: $0) }
+      let disabled = try XCTUnwrap(tabs.first)
+      let enabled = try XCTUnwrap(tabs.last)
+      XCTAssertEqual(attribute("data-active-tab", in: root), "open")
+      XCTAssertEqual(attribute("tabindex", in: disabled), "-1")
+      XCTAssertNil(attribute("href", in: disabled))
+      if links {
+        XCTAssertEqual(attribute("aria-disabled", in: disabled), "true")
+        XCTAssertEqual(attribute("href", in: enabled), "/open")
+        XCTAssertEqual(attribute("aria-current", in: enabled), "page")
+      } else {
+        XCTAssertNotNil(attribute("disabled", in: disabled))
+        XCTAssertEqual(attribute("tabindex", in: enabled), "0")
+        XCTAssertEqual(attribute("aria-selected", in: enabled), "true")
+      }
+    }
+  }
+
+  func testNoneditableChipsCannotBeRemovedOrAddExtraTabStops() throws {
+    for separate in [false, true] {
+      for (disabled, readonly) in [(false, false), (true, false), (false, true)] {
+        let (root, css) = try capture {
+          ChipInputView(
+            id: "genres", name: "genres", chips: [.init(id: "verse", value: "Verse")],
+            separateInput: separate, disabled: disabled, readonly: readonly
+          ).build()
+        }
+        let nodes = descendants(of: root)
+        let chip = try XCTUnwrap(nodes.first { hasClass("chip", in: $0) })
+        let button = try XCTUnwrap(nodes.first { hasClass("chip-button", in: $0) })
+        XCTAssertNil(attribute("tabindex", in: chip))
+        XCTAssertEqual(attribute("disabled", in: button) != nil, disabled || readonly)
+        XCTAssertTrue(css.contains(".chip-button:not(:disabled):hover"))
+        XCTAssertTrue(nodes.contains { $0.tag == "input" && hasClass("text-input-input", in: $0) })
+      }
+    }
+  }
+
+  func testDisabledSelectDoesNotSubmitItsHiddenValue() throws {
+    let (root, _) = try capture {
+      SelectView(id: "status", name: "status", selectedValue: "closed", disabled: true).build()
+    }
+    let input = try XCTUnwrap(descendants(of: root).first { hasClass("select-hidden-input", in: $0) })
+    XCTAssertNotNil(attribute("disabled", in: input))
+    XCTAssertEqual(attribute("value", in: input), "closed")
+  }
+
+  func testDisabledMenuOptionHasNoNavigableLink() throws {
+    let (item, _) = try capture {
+      MenuItemView(id: "closed", value: "Closed", disabled: true, url: "/closed").build()
+    }
+    XCTAssertEqual(attribute("aria-disabled", in: item), "true")
+    XCTAssertNil(attribute("href", in: item))
+  }
+
+  func testLookupKeepsInitialTextInBothChipLayouts() throws {
+    for separate in [false, true] {
+      let (root, _) = try capture {
+        MultiselectLookupView(
+          id: "genres", name: "genres", inputValue: "Verse", separateInput: separate
+        ).build()
+      }
+      let input = try XCTUnwrap(descendants(of: root).first { hasClass("text-input-input", in: $0) })
+      XCTAssertEqual(attribute("value", in: input), "Verse")
+    }
+  }
+
+  func testCodeGutterAndShiftStylesAreMutuallyExclusive() throws {
+    let (_, css) = try capture { DiffView(.passage(old: "old", new: "new")).build() }
+    XCTAssertTrue(css.contains("[style*='--passage-shift']:not([style*='--code-start'])"))
+  }
+
+  func testTablePageSizeIsPositiveBeforeComputingPageCount() throws {
+    for size in [0, -1, Int.max] {
+      let (root, _) = try capture {
+        TableView(
+          captionContent: "Records",
+          columns: [.init(id: "name", label: "Name")],
+          data: [
+            .init(cells: [TableView.NodePair("name", DOM.Text("A"))]),
+            .init(cells: [TableView.NodePair("name", DOM.Text("B"))]),
+          ],
+          paginate: true, paginationSizeDefault: size
+        ).build()
+      }
+      XCTAssertEqual(attribute("data-pagination-size", in: root), String(max(1, size)))
+    }
+  }
+
   // MARK: - AnimatedRightDownChevronView & TableView row-group disclosure
 
   func testAnimatedRightDownChevronRendersAriaHiddenSVG() throws {

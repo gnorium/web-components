@@ -753,7 +753,7 @@ public struct TableView: HTMLContent {
     self.pending = pending
     self.paginate = paginate
     self.paginationPosition = paginationPosition
-    self.paginationSizeDefault = paginationSizeDefault
+    self.paginationSizeDefault = max(1, paginationSizeDefault)
     self.paginationControlSize = paginationControlSize
     self.totalItems = totalItems
     self.totalPages = totalPages
@@ -786,7 +786,7 @@ public struct TableView: HTMLContent {
     let computedTotalItems = totalItems ?? topLevelCount
     let computedTotalPages =
       totalPages
-      ?? (topLevelCount == 0 ? 1 : (topLevelCount + paginationSizeDefault - 1) / paginationSizeDefault)
+      ?? (topLevelCount == 0 ? 1 : (topLevelCount - 1) / paginationSizeDefault + 1)
     let safeTotalPages = max(1, computedTotalPages)
 
     let startRange: Int
@@ -2002,7 +2002,7 @@ public struct TableView: HTMLContent {
 
   public class TableInstance: @unchecked Sendable {
     public static func updateZebraStriping(for table: DOM.Element) {
-      let rows = table.querySelectorAll(".table-tbody tr")
+      let rows = table.querySelectorAll(".table-tbody > tr").filter { $0.closest(".table-view")?.id == table.id }
       var visibleIndex = 0
       for row in rows {
         let isCollapsed = row.classList.contains("table-row-hidden")
@@ -2025,6 +2025,15 @@ public struct TableView: HTMLContent {
     func matches(_ element: DOM.Element) -> Bool { table.id == element.id }
     private var wrapper: DOM.Element
     private var tableTable: DOM.Element
+    private var columnHeaders: [DOM.Element] {
+      Array(tableTable.querySelectorAll(":scope > thead > tr > th"))
+    }
+
+    // A nested table hydrates independently, even when column or group IDs coincide.
+    private func owned(_ selector: String, in root: DOM.Element? = nil) -> [DOM.Element] {
+      (root ?? table).querySelectorAll(selector).filter { $0.closest(".table-view")?.id == table.id }
+    }
+
     private var selectAllCheckbox: DOM.Element?
     private var rowInputs: [DOM.Element] = []
     private var sortButtons: [DOM.Element] = []
@@ -2117,14 +2126,14 @@ public struct TableView: HTMLContent {
       }
       guard let columnID = header.getAttribute(data("table-column-id")) else { return }
       var column: DOM.Element?
-      for candidate in tableTable.querySelectorAll("col[data-table-column-id]") {
+      for candidate in tableTable.querySelectorAll(":scope > colgroup > col[data-table-column-id]") {
         if let candidateID = candidate.getAttribute(data("table-column-id")), stringEquals(candidateID, columnID) {
           column = candidate
           break
         }
       }
       if column == nil && stringEquals(columnID, "selection") {
-        column = tableTable.querySelector("col.table-col-selection")
+        column = tableTable.querySelector(":scope > colgroup > col.table-col-selection")
       }
       guard let column else { return }
       column.setAttribute("width", rounded)
@@ -2143,7 +2152,7 @@ public struct TableView: HTMLContent {
 
     private func findHeader(columnID: String) -> DOM.Element? {
       guard !stringIsEmpty(columnID) else { return nil }
-      for header in table.querySelectorAll("thead th") {
+      for header in columnHeaders {
         if stringEquals(columnKey(header), columnID) {
           return header
         }
@@ -2190,7 +2199,7 @@ public struct TableView: HTMLContent {
     }
 
     private func syncResizerAria() {
-      let headers = Array(self.table.querySelectorAll("thead th"))
+      let headers = columnHeaders
         .filter { !$0.classList.contains("table-th-spacer") }
       var entries: [(resizer: DOM.Element, header: DOM.Element)] = []
       for header in headers {
@@ -2235,7 +2244,7 @@ public struct TableView: HTMLContent {
       minWidth: Double?,
       useStartWidths: Bool
     ) {
-      let headers = Array(self.table.querySelectorAll("thead th")).filter {
+      let headers = columnHeaders.filter {
         !$0.classList.contains("table-th-spacer")
       }
       let activeID = columnKey(activeHeader)
@@ -2256,7 +2265,7 @@ public struct TableView: HTMLContent {
         spacerWidth = startSpacerWidth
       } else {
         spacerWidth = Double(
-          tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
+          tableTable.querySelector(":scope > thead > tr > th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
         )
       }
       tableTable.setAttribute(data("manually-resized"), "true")
@@ -2377,7 +2386,7 @@ public struct TableView: HTMLContent {
     /// incurs a single layout pass rather than O(N) synchronous reflows.
     private func fitHeaderLabels() {
       guard let tableWidth = self.table.getBoundingClientRect()?.width, tableWidth > 0 else { return }
-      let headers = Array(self.table.querySelectorAll("thead th"))
+      let headers = columnHeaders
         .filter { !$0.classList.contains("table-th-spacer") }
       guard !headers.isEmpty else { return }
 
@@ -2480,7 +2489,7 @@ public struct TableView: HTMLContent {
       for (index, header) in headers.enumerated() {
         setColumnWidth(for: header, width: fittedWidths[index])
       }
-      let spacerWidth = Double(tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0)
+      let spacerWidth = Double(tableTable.querySelector(":scope > thead > tr > th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0)
       setTableWidth(total + ceil(spacerWidth))
     }
 
@@ -2497,16 +2506,15 @@ public struct TableView: HTMLContent {
         currentPage = p
       }
 
-      selectAllCheckbox = table.querySelector("input[name='select-all']")
+      selectAllCheckbox = owned("input[name='select-all']").first
       // Query for both checkbox and radio inputs
-      rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
-      sortButtons = Array(table.querySelectorAll(".table-sort-button"))
-      groupHeaders = Array(table.querySelectorAll(".table-group-header"))
+      sortButtons = owned(".table-sort-button")
+      groupHeaders = owned(".table-group-header")
 
       // Pre-populate collapsedGroups with any groups that start collapsed
       for header in groupHeaders {
         if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
-          if let toggle = header.querySelector(".table-group-toggle"),
+          if let toggle = owned(".table-group-toggle", in: header).first,
             let ariaExpanded = toggle.getAttribute("aria-expanded")
           {
             if !stringEquals(ariaExpanded, "true") {
@@ -2567,22 +2575,13 @@ public struct TableView: HTMLContent {
 
       let sortColumn = table.getAttribute(data("sort-column")) ?? ""
       let sortOrder = table.getAttribute(data("sort-order")) ?? ""
-      let hasInitialSort = !stringIsEmpty(sortColumn) && !stringIsEmpty(sortOrder)
-      if hasInitialSort {
-        currentSort = (sortColumn, sortOrder)
-      }
-
       fitHeaderLabels()
       bindEvents()
       refreshRows()
 
       if !isServerPaginated {
-        if hasInitialSort {
-          // Apply initial sort by setting the opposite direction first so toggleSort
-          // flips it back to the intended direction and reorders the DOM.
-          let opposite = stringEquals(sortOrder, "asc") ? "desc" : "asc"
-          currentSort = (sortColumn, opposite)
-          toggleSort(columnID: sortColumn)
+        if !stringIsEmpty(sortColumn) && !stringIsEmpty(sortOrder) {
+          applySort(columnID: sortColumn, direction: sortOrder, initial: true)
         }
         if hasOwnedClientPager {
           self.goToPage(currentPage, emitEvent: false)
@@ -2709,7 +2708,7 @@ public struct TableView: HTMLContent {
         self.tableTable = currentTable
       }
       syncResizerAria()
-      rowInputs = Array(table.querySelectorAll("input[name='row-selection']"))
+      rowInputs = owned("input[name='row-selection']")
       for input in rowInputs {
         guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
         input.setAttribute(data("table-row-bound"), "true")
@@ -2718,9 +2717,9 @@ public struct TableView: HTMLContent {
         }
       }
 
-      groupHeaders = Array(table.querySelectorAll(".table-group-header"))
+      groupHeaders = owned(".table-group-header")
       for header in groupHeaders {
-        if let toggle = header.querySelector(".table-group-toggle"),
+        if let toggle = owned(".table-group-toggle", in: header).first,
           !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
         {
           toggle.setAttribute(data("table-row-bound"), "true")
@@ -2746,26 +2745,24 @@ public struct TableView: HTMLContent {
         }
       }
 
-      let subrowToggleRows = Array(
-        table.querySelectorAll(".table-tbody tr:has(.lemma-history-toggle), .table-tbody tr:has(.table-subrow-toggle)"))
-      for row in subrowToggleRows {
-        if let toggle = row.querySelector(".lemma-history-toggle") ?? row.querySelector(".table-subrow-toggle"),
+      for toggle in owned(".lemma-history-toggle, .table-subrow-toggle") {
+        guard let row = toggle.closest("tr"),
           !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
-        {
-          toggle.setAttribute(data("table-row-bound"), "true")
-          _ = toggle.addEventListener(.click) { [self] _ in
-            if let parentID = row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id") {
-              self.toggleSubrowGroup(row, parentID: parentID)
-            }
+        else { continue }
+        toggle.setAttribute(data("table-row-bound"), "true")
+        _ = toggle.addEventListener(.click) { [self] _ in
+          if let parentID = row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id") {
+            self.toggleSubrowGroup(row, parentID: parentID)
           }
         }
       }
 
-      let linkRows = table.querySelectorAll("tr[data-url]:not([data-url=''])")
+      let linkRows = owned("tr[data-url]:not([data-url=''])")
       for row in linkRows {
         guard !stringEquals(row.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
         row.setAttribute(data("table-row-bound"), "true")
         _ = row.addEventListener(.click) { (event: Event) in
+          guard event.target?.closest("tr")?.id == row.id else { return }
           if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 { return }
           if let target = event.target,
             target.closest(
@@ -2780,7 +2777,7 @@ public struct TableView: HTMLContent {
       }
 
       AnimatedUpDownChevronFactory.hydrateAll(in: table)
-      let pageCells = table.querySelectorAll(
+      let pageCells = owned(
         ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), .table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
       for box in pageCells {
         _ = box.setAttribute(data("edge-fade-view"), "expand")
@@ -2791,7 +2788,7 @@ public struct TableView: HTMLContent {
 
     private func initResize(_ event: Event, resizer: DOM.Element, isPointer: Bool) {
       if activeResizer != nil {
-        stopResize(event)
+        stopResize()
       }
       guard let th = resizer.closest("th") ?? resizer.parentElement else { return }
       activeResizer = resizer
@@ -2804,7 +2801,7 @@ public struct TableView: HTMLContent {
       let currentRect = th.getBoundingClientRect()
       startWidth = Double(currentRect?.width ?? 0)
       startSpacerWidth = Double(
-        tableTable.querySelector("thead th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
+        tableTable.querySelector(":scope > thead > tr > th.table-th-spacer")?.getBoundingClientRect()?.width ?? 0
       )
 
       th.setAttribute(data("original-width"), intToString(Int(startWidth)))
@@ -2812,7 +2809,7 @@ public struct TableView: HTMLContent {
       // Snapshot the starting width of EVERY header in the table to avoid reading
       // getBoundingClientRect() during pointer moves, preventing layout thrashing and width trading.
       startWidths.removeAll()
-      let headers = Array(self.table.querySelectorAll("thead th"))
+      let headers = columnHeaders
       for header in headers {
         let id = columnKey(header)
         if !stringIsEmpty(id) {
@@ -2844,9 +2841,9 @@ public struct TableView: HTMLContent {
         cancelListenerID = window.addEventListener(.pointercancel) { [self] e in self.stopPointerResize(e) }
       } else {
         moveListenerID = window.addEventListener(.mousemove) { [self] e in self.onResize(e) }
-        upListenerID = window.addEventListener(.mouseup) { [self] e in self.stopResize(e) }
+        upListenerID = window.addEventListener(.mouseup) { [self] _ in self.stopResize() }
       }
-      blurListenerID = window.addEventListener(.blur) { [self] e in self.stopResize(e) }
+      blurListenerID = window.addEventListener(.blur) { [self] _ in self.stopResize() }
 
       // Prevent text selection during drag
       event.preventDefault()
@@ -2859,7 +2856,7 @@ public struct TableView: HTMLContent {
 
     private func stopPointerResize(_ event: Event) {
       if activePointerID >= 0 && event.pointerId >= 0 && event.pointerId != activePointerID { return }
-      stopResize(event)
+      stopResize()
     }
 
     private func onResize(_ event: Event) {
@@ -2931,7 +2928,7 @@ public struct TableView: HTMLContent {
 
       // Measure body cells at the same column index (only for currently visible rows to prevent hidden content from skewing widths)
       // A column that fits its heading snaps to its heading alone.
-      let bodyRows = fitsHeader(th) ? [] : table.querySelectorAll(".table-tbody tr")
+      let bodyRows = fitsHeader(th) ? [] : owned(".table-tbody > tr")
       for row in bodyRows {
         if row.querySelector("[colspan]") != nil { continue }
         if let rect = row.getBoundingClientRect(), rect.height > 0 {
@@ -2969,9 +2966,17 @@ public struct TableView: HTMLContent {
       }
     }
 
-    private func stopResize(_ event: Event) {
+    fileprivate func dispose() {
+      if activeResizer != nil { stopResize() }
+      for entry in groupTimers { window.clearTimeout(entry.timer) }
+      for entry in subrowTimers { window.clearTimeout(entry.timer) }
+      groupTimers.removeAll()
+      subrowTimers.removeAll()
+    }
+
+    private func stopResize() {
       if let resizer = activeResizer {
-        if activeIsPointerDrag && activePointerID >= 0 {
+        if activeIsPointerDrag && activePointerID >= 0 && resizer.isConnected {
           resizer.releasePointerCapture(activePointerID)
         }
         resizer.classList.remove("resizing")
@@ -3011,7 +3016,7 @@ public struct TableView: HTMLContent {
 
       // Animate child rows (avoid CSS selector interpolation)
       var matchedChildRows: [DOM.Element] = []
-      for candidate in self.table.querySelectorAll(".table-group-child[data-group-id], .batch-group-child[data-group-id]") {
+      for candidate in owned(".table-group-child[data-group-id], .batch-group-child[data-group-id]") {
         if let gid = candidate.getAttribute("data-group-id"), stringEquals(gid, groupID) {
           matchedChildRows.append(candidate)
         }
@@ -3045,7 +3050,7 @@ public struct TableView: HTMLContent {
           if let childRunID = nestedParentID, !stringIsEmpty(childRunID) {
             cancelTimer(for: childRunID, in: &subrowTimers)
             expandedSubrowGroups = expandedSubrowGroups.filter { !stringEquals($0, childRunID) }
-            for subRow in self.table.querySelectorAll("[data-parent-child-run-id], [data-parent-row-id], [data-subrow-parent-id]") {
+            for subRow in owned("[data-parent-child-run-id], [data-parent-row-id], [data-subrow-parent-id]") {
               let matchesChildRun =
                 subRow.getAttribute("data-parent-child-run-id").map { stringEquals($0, childRunID) } ?? false
               let matchesParentRow =
@@ -3059,11 +3064,11 @@ public struct TableView: HTMLContent {
             }
             
             // Reset any rotated chevrons and disclosure toggles inside the child row
-            let childChevrons = child.querySelectorAll("[data-expanded='true']")
+            let childChevrons = owned("[data-expanded='true']", in: child)
             for chevron in childChevrons {
               chevron.setAttribute(data("expanded"), "false")
             }
-            let childToggles = child.querySelectorAll(".table-group-toggle[aria-expanded='true'], .lemma-history-toggle[aria-expanded='true'], .table-subrow-toggle[aria-expanded='true']")
+            let childToggles = owned(".table-group-toggle[aria-expanded='true'], .lemma-history-toggle[aria-expanded='true'], .table-subrow-toggle[aria-expanded='true']", in: child)
             for childToggle in childToggles {
               childToggle.setAttribute("aria-expanded", "false")
             }
@@ -3084,7 +3089,7 @@ public struct TableView: HTMLContent {
         setTimer(timer, for: groupID, in: &groupTimers)
       }
 
-      if let toggle = header.querySelector(".table-group-toggle") {
+      if let toggle = owned(".table-group-toggle", in: header).first {
         toggle.setAttribute("aria-expanded", isCollapsed ? "true" : "false")
       }
       // Morph / rotate chevrons on header generically (supports both SMIL morph up/down and CSS rotate right/down chevrons)
@@ -3116,7 +3121,7 @@ public struct TableView: HTMLContent {
 
       // Query sub-rows generically without CSS selector interpolation
       var matchedSubRows: [DOM.Element] = []
-      for candidate in table.querySelectorAll(".lemma-history-sub-row[data-parent-child-run-id], .table-sub-row[data-subrow-parent-id]") {
+      for candidate in owned(".lemma-history-sub-row[data-parent-child-run-id], .table-sub-row[data-subrow-parent-id]") {
         let matchesHistory =
           candidate.getAttribute("data-parent-child-run-id").map { stringEquals($0, parentID) } ?? false
         let matchesGeneric =
@@ -3179,7 +3184,7 @@ public struct TableView: HTMLContent {
       let historyChevronID = "lemma-history-\(parentID)-chevron"
       let subrowChevronID = "subrow-toggle-\(parentID)-chevron"
       var matchedChevron: DOM.Element? = nil
-      for candidate in parentRow.querySelectorAll("[id], .lemma-history-toggle, .table-subrow-toggle") {
+      for candidate in owned("[id], .lemma-history-toggle, .table-subrow-toggle", in: parentRow) {
         if let cid = candidate.getAttribute("id"),
           stringEquals(cid, historyChevronID) || stringEquals(cid, subrowChevronID)
         {
@@ -3274,23 +3279,18 @@ public struct TableView: HTMLContent {
     }
 
     private func toggleSort(columnID: String) {
-      // Toggle sort direction
-      if let current = currentSort, stringEquals(current.columnID, columnID) {
-        let newDirection = stringEquals(current.direction, "asc") ? "desc" : "asc"
-        currentSort = (columnID, newDirection)
-      } else {
-        currentSort = (columnID, "asc")
-      }
+      let descending = currentSort.map {
+        stringEquals($0.columnID, columnID) && stringEquals($0.direction, "asc")
+      } ?? false
+      applySort(columnID: columnID, direction: descending ? "desc" : "asc", initial: false)
+    }
 
-      let isAscending: Bool
-      if let current = currentSort {
-        isAscending = stringEquals(current.direction, "asc")
-      } else {
-        isAscending = true
-      }
+    private func applySort(columnID: String, direction: String, initial: Bool) {
+      let isAscending = stringEquals(direction, "asc")
+      currentSort = (columnID, direction)
 
       // Find column index by locating the th with the matching sort button
-      let headerCells = Array(self.table.querySelectorAll("thead th"))
+      let headerCells = columnHeaders
       var columnIndex = -1
       for i in 0..<headerCells.count {
         var matched = false
@@ -3308,13 +3308,12 @@ public struct TableView: HTMLContent {
       guard columnIndex >= 0 else { return }
 
       // Get tbody and its rows.
-      guard let tbodyEl = self.table.querySelector("tbody") else { return }
+      guard let tbodyEl = tableTable.querySelector(":scope > tbody") else { return }
       // Ensure localized `<time datetime="...">` cells carry fresh machine sort keys
       // (`YYYYMMDD` for dates, local seconds `0...86399` for times, epoch ms for instants)
       // even if `loader.js` ran earlier or rows arrived dynamically.
       LocalTimeHydration.refreshSortValues(in: tbodyEl, column: columnIndex)
-      let allRows = Array(tbodyEl.querySelectorAll("tr"))
-      let sortableRows = allRows
+      let sortableRows = tbodyEl.querySelectorAll(":scope > tr")
       guard sortableRows.count > 1 else { return }
 
       // Build row groups hierarchically:
@@ -3402,18 +3401,14 @@ public struct TableView: HTMLContent {
         }
       }
 
-      // Dispatch sort event
-      let directionStr: String
-      if let current = currentSort {
-        directionStr = current.direction
-      } else {
-        directionStr = "asc"
+      // Restoring the rendered order must preserve the requested page and
+      // must not announce a user sort or page change.
+      if !initial {
+        let sortData = stringJoin([columnID, direction], separator: ":")
+        self.table.dispatchEvent(CustomEvent(type: "table-sort-change", detail: sortData))
       }
-      let sortData = "\(columnID):\(directionStr)"
-      let event = CustomEvent(type: "table-sort-change", detail: sortData)
-      self.table.dispatchEvent(event)
       if hasOwnedClientPager {
-        self.goToPage(1)
+        if !initial { goToPage(1) }
       } else {
         TableInstance.updateZebraStriping(for: self.table)
       }
@@ -3430,8 +3425,7 @@ public struct TableView: HTMLContent {
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
       let sizeStr = table.getAttribute(data("pagination-size")) ?? ""
       let pageSize = max(1, parseInt(sizeStr) ?? PaginationView.perPage)
-      let rows = table.querySelectorAll(".table-tbody tr")
-      let allDataRows = Array(rows).filter {
+      let allDataRows = owned(".table-tbody > tr").filter {
         !$0.classList.contains("table-empty-row")
           && !$0.classList.contains("table-sub-row")
           && !$0.classList.contains("lemma-history-sub-row")
@@ -3631,9 +3625,11 @@ public struct TableView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".table-view") != nil else { return }
-      if instance == nil { instance = TableHydration() }
-      else { instance?.hydrate(in: document.body) }
+      if let instance {
+        instance.hydrate(in: document.body)
+      } else if document.querySelector(".table-view") != nil {
+        instance = TableHydration()
+      }
     }
 
     /// Bind tables inserted by a live region without rebinding existing ones.
@@ -3646,8 +3642,20 @@ public struct TableView: HTMLContent {
       hydrate(in: document.body)
     }
 
+    static func pruneDisconnected() {
+      instance?.pruneTables()
+    }
+
+    private func pruneTables() {
+      instances.removeAll { table in
+        guard !table.isAttached else { return false }
+        table.dispose()
+        return true
+      }
+    }
+
     private func hydrate(in root: DOM.Element) {
-      instances.removeAll { !$0.isAttached }
+      pruneTables()
       for table in root.querySelectorAll(".table-view") {
         if stringEquals(table.getAttribute(data("table-hydrated")) ?? "", "true") {
           for existing in instances where existing.matches(table) {

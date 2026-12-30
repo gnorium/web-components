@@ -1,6 +1,18 @@
+import EmbeddedSwiftUtilities
+
+enum PassageDiffAlignment {
+  static func gutter(codeLeft: Double, boxLeft: Double, borderStart: Double) -> Double {
+    max(0, codeLeft - boxLeft - borderStart)
+  }
+
+  /// The row's 8px gap can shrink only to zero.
+  static func shift(current: Double, delta: Double) -> Double {
+    max(-8.0, current + delta)
+  }
+}
+
 #if CLIENT
 import DOMBuilder
-import EmbeddedSwiftUtilities
 import HTMLBuilder
 import WebAPIs
 import WebTypes
@@ -12,6 +24,7 @@ import WebTypes
 /// 2026-11-05), its sideways scroll the pane's.
 public enum PassageDiffSyncViewHydration {
   public static func hydrate(in root: DOM.Element) {
+    pruneDisconnected()
     for field in root.querySelectorAll(".field-diff-view") {
       if let source = field.querySelector(".diff-field-input .code-code, .diff-field-input textarea, textarea") {
         // A plain text field (a Note's TextAreaView), no code pane in it:
@@ -205,6 +218,20 @@ public enum PassageDiffSyncViewHydration {
       box.removeAttribute("data-passage-linked")
     }
 
+    // The scope observes its own style mutations. A settled frame must write nothing.
+    private func setStyle(_ element: DOM.Element, _ property: String, _ value: String) {
+      let current = element.style.getPropertyValue(property)
+      guard !stringEquals(current, value) else { return }
+      element.style.setProperty(property, value)
+    }
+
+    private func setGutter(_ gutter: Double) {
+      if !stringIsEmpty(box.style.getPropertyValue("--passage-shift")) {
+        _ = box.style.removeProperty("--passage-shift")
+      }
+      setStyle(box, "--code-start", pxString(gutter))
+    }
+
     /// The diff follows the source's wrapping mode and effective code size.
     /// Its different viewport width is handled by logical-line geometry.
     func presentation() {
@@ -241,36 +268,37 @@ public enum PassageDiffSyncViewHydration {
       // gutter width to the source's padding-inline-start without applying a
       // horizontal `--passage-shift` across separate columns.
       if box.closest(".artifact-compare") != nil {
-        let gutter = max(0, padStart * scale)
-        box.style.setProperty("--code-start", pxString(gutter))
-        _ = box.style.removeProperty("--passage-shift")
+        setGutter(max(0, padStart * scale))
       } else if box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
-        let line = first?.getBoundingClientRect(),
-        let text = box.querySelector(".diff-content")?.getBoundingClientRect()
+        let line = first?.getBoundingClientRect()
       {
         let codeLeft = line.left + padStart * scale
         // A reader's page diff (user, 2026-11-17): one edge for all of it,
         // its code's: its lines' text there, each sign centered in the
         // gutter before it as the code's numbers are, and its "± Diff" the
         // same—the icon centered in it, its word at the edge.
-        if box.closest(".frame-diff-view, .testament-translation-diff") != nil,
-          let boxRect = box.getBoundingClientRect()
-        {
-          let gutter = max(0, codeLeft - boxRect.left)
-          box.style.setProperty("--code-start", pxString(gutter))
+        if box.closest(".frame-diff-view, .testament-translation-diff") != nil {
+          guard let boxRect = box.getBoundingClientRect() else { return }
+          let border = pixels(window.getComputedStyle(box).getPropertyValue("border-inline-start-width"))
+          let gutter = PassageDiffAlignment.gutter(codeLeft: codeLeft, boxLeft: boxRect.left, borderStart: border)
+          setGutter(gutter)
           if let label = box.parentElement?.querySelector(".diff-label"),
             let icon = label.querySelector("svg")?.getBoundingClientRect()
           {
             let side = pxString(max(0, (gutter - icon.width) / 2))
-            label.style.setProperty("padding-inline-start", side)
-            (label.querySelector(".icon-label-view") ?? label).style.setProperty("gap", side)
+            setStyle(label, "padding-inline-start", side)
+            setStyle(label.querySelector(".icon-label-view") ?? label, "gap", side)
           }
-        }
-        let shift = pixels(box.style.getPropertyValue("--passage-shift")) + codeLeft - text.left
-        // Either way (user, 2026-11-17: a diff's text stood 3px right of
-        // its code's and could never move left): the row's inset takes it.
-        if abs(codeLeft - text.left) >= 0.5 {
-          box.style.setProperty("--passage-shift", pxString(shift))
+        } else if !stringIsEmpty(box.style.getPropertyValue("--code-start")) {
+          // A box moved out of the reader. Measure its ordinary gap next frame.
+          _ = box.style.removeProperty("--code-start")
+        } else if let text = box.querySelector(".diff-content")?.getBoundingClientRect() {
+          let delta = codeLeft - text.left
+          if abs(delta) >= 0.5 {
+            let current = pixels(box.style.getPropertyValue("--passage-shift"))
+            let shift = PassageDiffAlignment.shift(current: current, delta: delta)
+            setStyle(box, "--passage-shift", pxString(shift))
+          }
         }
       }
       if stringEquals(signature, presentationKey) { return }
@@ -279,15 +307,15 @@ public enum PassageDiffSyncViewHydration {
       box.setAttribute("data-passage-linked", "true")
       box.setAttribute("data-passage-wrap", wraps ? "true" : "false")
       if column > 0 {
-        box.style.setProperty("--passage-column", pxString(column))
+        setStyle(box, "--passage-column", pxString(column))
       } else {
         _ = box.style.removeProperty("--passage-column")
       }
-      lines.style.setProperty("font-family", family)
-      lines.style.setProperty("font-size", pxString(size))
+      setStyle(lines, "font-family", family)
+      setStyle(lines, "font-size", pxString(size))
       if leading > 0 {
-        lines.style.setProperty("line-height", pxString(leading))
-        box.style.setProperty("--passage-line-height", pxString(leading))
+        setStyle(lines, "line-height", pxString(leading))
+        setStyle(box, "--passage-line-height", pxString(leading))
       }
     }
 

@@ -348,9 +348,8 @@
       }
 
       // Get all menu items (MenuItemView instances)
-      let items = menu.querySelectorAll(".menu-item-view:not(.menu-footer-item)")
-      for item in items {
-        menuItems.append(item)
+      menuItems = menu.querySelectorAll(".menu-item-view:not(.menu-footer-item)").filter {
+        $0.closest(".menu-view")?.id == menu.id
       }
 
       bindEvents()
@@ -360,6 +359,7 @@
       // Listen for menu-item-change events from MenuItemView
       for (index, item) in menuItems.enumerated() {
         _ = item.addEventListener("menu-item-change") { [self] (event: Event) in
+          guard event.target?.id == item.id, !self.isItemDisabled(item) else { return }
           let value = event.detail
 
           // Get current selection state
@@ -390,6 +390,7 @@
 
         // Listen for highlight events
         _ = item.addEventListener("menu-item-highlight") { [self] (event: Event) in
+          guard event.target?.id == item.id, !self.isItemDisabled(item) else { return }
           self.highlightedIndex = index
           self.updateHighlight()
         }
@@ -512,6 +513,7 @@
     }
 
     public static func hydrateIfPresent() {
+      pruneDisconnected()
       guard document.querySelector(".menu-view") != nil else { return }
       if let instance {
         instance.hydrateAllMenus()
@@ -520,10 +522,15 @@
       }
     }
 
+    static func pruneDisconnected() {
+      instance?.instances.removeAll { !$0.menu.isConnected }
+      fragments.removeAll { !$0.menu.isConnected }
+    }
+
     /// The menus a fragment brought in after the page was hydrated, each
     /// bound once.
     public static func hydrate(in root: DOM.Element) {
-      fragments.removeAll { !$0.menu.isConnected }
+      pruneDisconnected()
       for menu in root.querySelectorAll(".menu-view") {
         guard !menu.hasAttribute("data-menu-hydrated") else { continue }
         menu.setAttribute(data("menu-hydrated"), "true")

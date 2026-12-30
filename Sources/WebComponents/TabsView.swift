@@ -49,7 +49,11 @@
       controlsID: String? = nil
     ) {
       self.tabs = tabs
-      self.activeTab = activeTab ?? tabs.first?.name
+      if let activeTab, tabs.contains(where: { $0.name == activeTab && !$0.disabled }) {
+        self.activeTab = activeTab
+      } else {
+        self.activeTab = tabs.first(where: { !$0.disabled })?.name
+      }
       self.bordered = bordered
       self.variant = variant
       self.`class` = `class`
@@ -61,7 +65,7 @@
     }
 
     public func build() -> DOM.Node {
-      let active = activeTab ?? tabs.first?.name ?? ""
+      let active = activeTab ?? ""
       let isNavigationMode =
         !tabs.isEmpty
         && tabs.allSatisfy {
@@ -86,17 +90,19 @@
               // Solid tabs: the active tab's pill glides to the tab chosen.
               if variant == .solid { SlidingPillView() }
               for tab in tabs {
-                let isActive = tab.name == active
+                let isActive = !tab.disabled && tab.name == active
                 let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
                 if let url = tab.url, LinkView.isSafeURL(url) {
                   var link = a { tab.label.isEmpty ? tab.name : tab.label }
-                    .href(url)
                     .class(tabClass)
                     .id("\(idPrefix)tab-\(tab.name)")
                     .data("tab-name", tab.name)
                     .data("active", isActive ? "true" : "false")
-                  if isActive {
-                    link = link.ariaCurrent("page")
+                  if tab.disabled {
+                    link = link.ariaDisabled(true).tabindex(-1)
+                  } else {
+                    link = link.href(url)
+                    if isActive { link = link.ariaCurrent("page") }
                   }
                   link
                 }
@@ -109,18 +115,20 @@
               // Solid tabs: the active tab's pill glides to the tab chosen.
               if variant == .solid { SlidingPillView() }
               for tab in tabs {
-                let isActive = tab.name == active
+                let isActive = !tab.disabled && tab.name == active
                 let tabClass = tab.`class`.isEmpty ? "tab-view" : "tab-view \(tab.`class`)"
 
                 if let url = tab.url, LinkView.isSafeURL(url) {
                   var link = a { tab.label.isEmpty ? tab.name : tab.label }
-                    .href(url)
                     .class(tabClass)
                     .id("\(idPrefix)tab-\(tab.name)")
                     .data("tab-name", tab.name)
                     .data("active", isActive ? "true" : "false")
-                  if isActive {
-                    link = link.ariaCurrent("page")
+                  if tab.disabled {
+                    link = link.ariaDisabled(true).tabindex(-1)
+                  } else {
+                    link = link.href(url)
+                    if isActive { link = link.ariaCurrent("page") }
                   }
                   link
                 } else {
@@ -160,7 +168,7 @@
 
         if !isNavigationMode {
           for tab in tabs where !tab.content.isEmpty {
-            let isActive = tab.name == active
+            let isActive = !tab.disabled && tab.name == active
             section {
               tab.content
             }
@@ -383,7 +391,8 @@
     private var scrollPrevButton: DOM.Element?
     private var scrollNextButton: DOM.Element?
     private var tabsList: DOM.Element?
-    private var activeTabName: String = ""
+    private var resizeHandle: Int32 = -1
+    private var pillResizeHandle: Int32 = -1
 
     init(tabs: DOM.Element) {
       self.tabsElement = tabs
@@ -399,17 +408,16 @@
       self.scrollNextButton = tabs.querySelectorAll("[\(data("scroll"))='next']").first {
         $0.closest(".tabs-view")?.id == tabs.id
       }
-      self.activeTabName = tabs.getAttribute(data("active-tab")) ?? ""
 
       bindEvents()
       updateScrollButtons()
       if let list = tabsList {
-        _ = list.observeResize { [self] _, _ in
+        resizeHandle = list.observeResize { [self] _, _ in
           guard self.tabsElement.isConnected else { return }
           self.updateScrollButtons()
         }
         if let pill = list.querySelector(":scope > .sliding-pill-view") {
-          SlidingPill.attach(pill, in: list) { list.querySelector(".tab-view[data-active='true']") }
+          pillResizeHandle = SlidingPill.attach(pill, in: list) { list.querySelector(".tab-view[data-active='true']") }
         }
       }
       restoreOrSaveTabPreference()
@@ -437,7 +445,9 @@
       }
 
       if let tab = queryTab, !stringIsEmpty(tab) {
-        localStorage.setItem(lsKey, tab)
+        if tabButtons.contains(where: { !isTabDisabled($0) && stringEquals($0.getAttribute(data("tab-name")) ?? "", tab) }) {
+          localStorage.setItem(lsKey, tab)
+        }
         return
       }
 
@@ -450,7 +460,7 @@
       if stringEquals(active, saved) { return }
 
       for button in tabButtons {
-        guard stringEquals(button.getAttribute(data("tab-name")) ?? "", saved) else { continue }
+        guard !isTabDisabled(button), stringEquals(button.getAttribute(data("tab-name")) ?? "", saved) else { continue }
 
         // Panel tabs switch in place; only link tabs need a page.
         guard let url = button.getAttribute(.href), !stringIsEmpty(url) else {
@@ -485,7 +495,7 @@
     private func bindEvents() {
       for button in tabButtons {
         _ = button.addEventListener(.click) { [self, button] (event: Event) in
-          if self.isTabDisabled(button) { return }
+          if self.isTabDisabled(button) { event.preventDefault(); return }
           if let href = button.getAttribute(.href), !stringIsEmpty(href) {
             if event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0 {
               return
@@ -520,8 +530,6 @@
     }
 
     private func selectTab(_ tabName: String, setFocus: Bool) {
-      activeTabName = tabName
-
       let lsKey = tabsElement.getAttribute(data("local-storage-key")) ?? ""
       if !stringIsEmpty(lsKey) {
         localStorage.setItem(lsKey, tabName)
@@ -531,7 +539,7 @@
         let isActive = stringEquals(button.getAttribute(data("tab-name")) ?? "", tabName)
         button.setAttribute(data("active"), isActive ? "true" : "false")
 
-        if button.hasAttribute("href") {
+        if stringEquals(button.tagName, "A") {
           if isActive {
             button.setAttribute("aria-current", "page")
           } else {
@@ -580,12 +588,7 @@
 
     private func handleKeydown(event: Event, currentButton: DOM.Element) {
       let key = event.key
-      let currentID = currentButton.getAttribute(.id) ?? ""
-      guard
-        let currentIndex = tabButtons.firstIndex(where: {
-          stringEquals($0.getAttribute(.id) ?? "", currentID)
-        })
-      else { return }
+      guard let currentIndex = tabButtons.firstIndex(where: { $0.id == currentButton.id }) else { return }
 
       let isRTL = stringEquals(window.getComputedStyle(tabsElement).getPropertyValue("direction"), "rtl")
       var targetIndex: Int?
@@ -679,7 +682,14 @@
       }
     }
 
-    fileprivate var isConnected: Bool { tabsElement.isConnected }
+    fileprivate func pruneIfDisconnected() -> Bool {
+      guard !tabsElement.isConnected else { return false }
+      if let list = tabsList {
+        if resizeHandle >= 0 { list.unobserveResize(resizeHandle) }
+        if pillResizeHandle >= 0 { list.unobserveResize(pillResizeHandle) }
+      }
+      return true
+    }
   }
 
   public class TabsHydration: @unchecked Sendable {
@@ -691,16 +701,15 @@
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".tabs-view") != nil else { return }
       if let instance {
         instance.hydrateAllTabs()
-      } else {
+      } else if document.querySelector(".tabs-view") != nil {
         instance = TabsHydration()
       }
     }
 
     private func hydrateAllTabs() {
-      instances.removeAll { !$0.isConnected }
+      instances.removeAll { $0.pruneIfDisconnected() }
       let allTabs = document.querySelectorAll(".tabs-view")
 
       for tabs in allTabs {

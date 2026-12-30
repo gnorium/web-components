@@ -861,8 +861,6 @@ public struct TooltipView: HTMLContent {
       ".tooltip-trigger-content button, .tooltip-trigger-content a[href], .tooltip-trigger-content input:not([type='hidden']), .tooltip-trigger-content select, .tooltip-trigger-content textarea, .tooltip-trigger-content [tabindex]"
     private static let interactiveContentSelector =
       "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])"
-    private static let focusableContentSelector =
-      "a[href]:not([tabindex='-1']), button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([type='hidden']):not([tabindex='-1']), select:not([disabled]):not([tabindex='-1']), textarea:not([disabled]):not([tabindex='-1']), [tabindex]:not([tabindex='-1'])"
 
     fileprivate static func enabledDescendantControl(in trigger: DOM.Element) -> DOM.Element? {
       for candidate in trigger.querySelectorAll(enabledTriggerControlSelector) {
@@ -993,11 +991,7 @@ public struct TooltipView: HTMLContent {
 
     private func focusableInContent() -> [DOM.Element] {
       guard let content else { return [] }
-      return content.querySelectorAll(Self.focusableContentSelector).filter { el in
-        if el.closest("[hidden], [inert]") != nil { return false }
-        if let rect = el.getBoundingClientRect(), rect.width == 0 && rect.height == 0 { return false }
-        return true
-      }
+      return TabFocus.stops(in: content)
     }
 
     private func hasFocusInside() -> Bool {
@@ -1277,7 +1271,7 @@ public struct TooltipView: HTMLContent {
         }
       }))
       contentListeners.append(("keydown", content.addEventListener(.keydown) { [self] (event: Event) in
-        guard self.interactiveBubble, self.isVisible else { return }
+        guard self.interactiveBubble, self.isVisible, !event.defaultPrevented else { return }
         guard stringEquals(event.key, "Tab"), !event.altKey, !event.ctrlKey, !event.metaKey else { return }
         let focusable = self.focusableInContent()
         guard let first = focusable.first, let last = focusable.last, let active = document.activeElement else { return }
@@ -1346,6 +1340,7 @@ public struct TooltipView: HTMLContent {
         self.togglePinned()
       }))
       triggerListeners.append(("keydown", trigger.addEventListener(.keydown) { [self] (event: Event) in
+        guard !event.defaultPrevented else { return }
         if self.interactiveBubble, self.isVisible, !event.altKey, !event.ctrlKey, !event.metaKey {
           let enterBubble =
             stringEquals(event.key, "ArrowDown")
@@ -1798,10 +1793,9 @@ public struct TooltipView: HTMLContent {
     /// never replaced by an empty one, or `bubble(of:)` and `release(in:)`
     /// would find none of them.
     public static func hydrateIfPresent() {
-      guard document.querySelector(".tooltip-view") != nil else { return }
       if let instance {
         instance.bind(in: document.body)
-      } else {
+      } else if document.querySelector(".tooltip-view") != nil {
         instance = TooltipHydration()
       }
     }

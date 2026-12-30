@@ -25,6 +25,7 @@
     let id: String
     let name: String
     let chips: [Chip]
+    let value: String
     let placeholder: String
     let separateInput: Bool
     let disabled: Bool
@@ -41,6 +42,7 @@
       id: String,
       name: String,
       chips: [Chip] = [],
+      value: String = "",
       placeholder: String = "",
       separateInput: Bool = false,
       disabled: Bool = false,
@@ -51,6 +53,7 @@
       self.id = id
       self.name = name
       self.chips = chips
+      self.value = value
       self.placeholder = placeholder
       self.separateInput = separateInput
       self.disabled = disabled
@@ -76,13 +79,13 @@
               .ariaHidden(true)
           }
           .type(.button)
+          .disabled(disabled || readonly)
           .class("chip-button")
           .ariaLabel("Remove \(chip.value)")
           .data("chip-id", chip.id)
         }
         .class("chip")
         .data("chip-id", chip.id)
-        .tabindex(0)
 
       }
 
@@ -100,6 +103,7 @@
               id: id,
               name: name,
               placeholder: placeholder,
+              value: value,
               type: .text,
               status: status == .error ? .error : .default,
               disabled: disabled,
@@ -115,6 +119,7 @@
             id: id,
             name: name,
             placeholder: placeholder,
+            value: value,
             type: .text,
             status: status == .error ? .error : .default,
             disabled: disabled,
@@ -130,6 +135,7 @@
       }
       .class(`class`.isEmpty ? "chip-input-view" : "chip-input-view \(`class`)")
       .data("disabled", disabled)
+      .data("readonly", readonly)
       .data("status", status.rawValue)
       .style {
         selector("&[data-disabled='true']") {
@@ -152,15 +158,10 @@
           cursor(cursorBase)
           transition(.all, s(0.2), .easeInOut)
           userSelect(.none)
-          pseudoClass(.hover) {
-            backgroundColor(backgroundColorInteractiveSubtleHover).important()
-            borderColor(borderColorBase).important()
-          }
-          pseudoClass(.focus) {
-            borderColor(borderColorBlueFocus).important()
-            outline(borderWidthBase, .solid, borderColorBlueFocus).important()
-            outlineOffset(px(0)).important()
-          }
+        }
+        selector("&[data-disabled='false'][data-readonly='false'] .chip:hover") {
+          backgroundColor(backgroundColorInteractiveSubtleHover).important()
+          borderColor(borderColorBase).important()
         }
         descendant(".chip-icon") { display(.inlineFlex) }
         descendant(".chip-button") {
@@ -172,19 +173,22 @@
           height(lineHeightSmall22)
           padding(0)
           backgroundColor(.transparent)
-          border(.none)
+          border(borderWidthBase, .solid, borderColorTransparent)
           color(colorSubtle)
           cursor(cursorBase)
           borderRadius(borderRadiusCircle)
-          pseudoClass(.hover) {
-            backgroundColor(backgroundColorInteractiveSubtleHover).important()
-            color(colorBase).important()
-          }
-          pseudoClass(.active) { backgroundColor(backgroundColorInteractiveSubtleActive).important() }
           pseudoClass(.focus) {
-            outline(px(2), .solid, borderColorBlueFocus).important()
-            outlineOffset(px(-2)).important()
+            borderColor(borderColorBlueFocus).important()
+            outline(borderWidthBase, .solid, borderColorBlueFocus).important()
+            outlineOffset(px(0)).important()
           }
+        }
+        selector("& .chip-button:not(:disabled):hover") {
+          backgroundColor(backgroundColorInteractiveSubtleHover).important()
+          color(colorBase).important()
+        }
+        selector("& .chip-button:not(:disabled):active") {
+          backgroundColor(backgroundColorInteractiveSubtleActive).important()
         }
         selector("&[data-disabled='true']") {
           descendant(".chip-button") {

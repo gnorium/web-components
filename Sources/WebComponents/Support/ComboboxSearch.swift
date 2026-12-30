@@ -6,6 +6,11 @@ struct ComboboxSearch {
   private(set) var sequence = 0
   private var resultQuery: String?
 
+  var hasResponse: Bool {
+    if case .some = resultQuery { return true }
+    return false
+  }
+
   mutating func begin() -> Int {
     sequence += 1
     resultQuery = nil

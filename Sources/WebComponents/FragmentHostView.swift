@@ -153,14 +153,24 @@ public enum FragmentHostErrorMarkup {
           host.appendChild(banner)
         }
       } else {
+        FilterBarHydration.disposeControls(in: host)
         host.replaceChildren([banner])
+        MenuItemHydration.pruneDisconnected()
+        MenuHydration.pruneDisconnected()
+        SelectHydration.pruneDisconnected()
+        TableHydration.pruneDisconnected()
       }
     }
 
     /// The components a list is built of, bound once each.
     private static func hydrate(_ host: DOM.Element) {
+      // loadFragment has already replaced the children. Prune every registry
+      // even if the new fragment has no controls of that kind.
+      TooltipHydration.releaseDisconnected()
       DropdownHydration.hydrate(in: host)
       ComboboxHydration.hydrate(in: host)
+      MenuItemHydration.hydrate(in: host)
+      MenuHydration.hydrate(in: host)
       SelectHydration.hydrate(in: host)
       TextInputHydration.hydrate(in: host)
       DatePickerHydration.hydrateIfPresent()
@@ -173,7 +183,6 @@ public enum FragmentHostErrorMarkup {
       // bubbles away; the page's own, already written, are left as they are
       // (the pass is idempotent).
       LocalTimeHydration.hydrateIfPresent()
-      TooltipHydration.releaseDisconnected()
       TooltipHydration.hydrate(in: host)
     }
 

@@ -767,9 +767,9 @@ public struct TimeInputView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
+      instance?.pruneDisconnectedInstances()
       guard document.querySelector(".time-input-view") != nil else { return }
       if let instance {
-        instance.pruneDisconnectedInstances()
         for root in document.querySelectorAll(".time-input-view") {
           instance.hydrate(element: root)
         }

@@ -891,9 +891,9 @@ public struct TextInputView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
+      instance?.pruneDisconnectedInstances()
       guard document.querySelector(".text-input-view") != nil else { return }
       if let instance {
-        instance.pruneDisconnectedInstances()
         instance.hydrateAllTextInputs()
       } else {
         instance = TextInputHydration()
@@ -926,6 +926,7 @@ public struct TextInputView: HTMLContent {
     /// (`FragmentHostView`), each bound once.
     public static func hydrate(in root: DOM.Element) {
       let hydrator = shared()
+      hydrator.pruneDisconnectedInstances()
       for textInput in root.querySelectorAll(".text-input-view") {
         hydrator.hydrate(element: textInput)
       }

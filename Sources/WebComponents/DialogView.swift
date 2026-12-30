@@ -467,8 +467,12 @@
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".dialog-view") != nil else { return }
-      if let instance { instance.hydrateAllDialogs(); instance.hydrateTriggers() } else { instance = DialogHydration() }
+      if let instance {
+        instance.hydrateAllDialogs()
+        instance.hydrateTriggers()
+      } else if document.querySelector(".dialog-view") != nil {
+        instance = DialogHydration()
+      }
     }
 
     public static func hydrateNew() { hydrateIfPresent() }
@@ -587,6 +591,8 @@
       // dialog was open), resolve the current matching host button or fall
       // back to the enclosing reaction picker trigger.
       _ = dialog.addEventListener(.close) { [self] _ in
+        // A queued close can arrive after showModal has set a new opener.
+        guard !self.dialog.hasAttribute("open") else { return }
         self.pressedOnBackdrop = false
         let opener = self.opener
         let hostID = self.openerHostID

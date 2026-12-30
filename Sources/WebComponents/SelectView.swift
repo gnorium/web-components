@@ -148,6 +148,7 @@
           .type(.hidden)
           .name(name)
           .value(selectedValue ?? "")
+          .disabled(disabled)
           .class("select-hidden-input")
       }
       .class(selectClass)
@@ -266,6 +267,7 @@
     private var isOpen: Bool = false
     private var blurTimer: Int32 = 0
     private var requiredErrorID: String = ""
+    private var validation: (form: DOM.Element, listener: Int32)?
 
     var isConnected: Bool { select.isConnected }
 
@@ -360,7 +362,7 @@
       let errorID = stringJoin([handleID, "-required-error"], separator: "")
       requiredErrorID = errorID
 
-      _ = form.addEventListener(.submit) { [self] (event: Event) in
+      let listener = form.addEventListener(.submit) { [self] (event: Event) in
         guard !stringEquals(handle.getAttribute("aria-disabled") ?? "", "true") else { return }
         if stringIsEmpty(stringTrim(hiddenInput.value)) {
           let shouldFocus = !event.defaultPrevented
@@ -373,6 +375,16 @@
           self.clearRequiredError(errorID: errorID)
         }
       }
+      validation = (form, listener)
+    }
+
+    func dispose() {
+      if let validation {
+        validation.form.removeEventListener(.submit, validation.listener)
+        self.validation = nil
+      }
+      if blurTimer != 0 { clearTimeout(blurTimer); blurTimer = 0 }
+      Self.openSelects.removeAll { $0.select.id == select.id }
     }
 
     private func showRequiredError(errorID: String) {
@@ -515,6 +527,7 @@
     }
 
     private func handleKeydown(_ event: Event) {
+      guard let handle, !stringEquals(handle.getAttribute("aria-disabled") ?? "", "true") else { return }
       let key = event.key
 
       if stringEquals(key, "ArrowDown") || stringEquals(key, "ArrowUp") {
@@ -540,7 +553,7 @@
           event.preventDefault()
           event.stopPropagation()
           closeMenu()
-          handle?.focus()
+          handle.focus()
         }
       }
     }
@@ -555,6 +568,7 @@
     }
 
     public static func hydrateIfPresent() {
+      pruneDisconnected()
       guard document.querySelector(".select-view") != nil else { return }
       if let instance {
         instance.hydrateAllSelects()
@@ -563,10 +577,20 @@
       }
     }
 
+    static func pruneDisconnected() {
+      func prune(_ select: SelectInstance) -> Bool {
+        guard !select.isConnected else { return false }
+        select.dispose()
+        return true
+      }
+      instance?.instances.removeAll(where: prune)
+      fragments.removeAll(where: prune)
+    }
+
     /// The selects a fragment brought in after the page was hydrated, each
     /// bound once.
     public static func hydrate(in root: DOM.Element) {
-      fragments.removeAll { !$0.isConnected }
+      pruneDisconnected()
       for select in root.querySelectorAll(".select-view") {
         guard !select.hasAttribute("data-select-hydrated") else { continue }
         select.setAttribute(data("select-hydrated"), "true")

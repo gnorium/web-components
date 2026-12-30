@@ -408,15 +408,16 @@ public struct PopoverView: HTMLContent {
       _ = popover.addEventListener(.keydown) { [self] (event: Event) in
         self.handleEscape(event)
       }
+    }
 
-      // Non-modal popovers (`aria-modal="false"`) let Tab move on and close
-      // cleanly when focus leaves both the popover and its opener.
-      _ = popover.addEventListener("focusout") { [self] (event: Event) in
-        guard self.isOpen, let next = event.payload.relatedTarget else { return }
-        if self.popover.contains(next) { return }
-        if let opener = self.openerElement(), opener.contains(next) { return }
-        self.closePopover(restoreFocus: false)
-      }
+    // Tab can leave through the opener after Shift-Tab returns there.
+    func handleFocusOut(from previous: DOM.Element, to next: DOM.Node) {
+      guard isOpen, !popover.contains(next) else { return }
+      let opener = openerElement()
+      guard popover.contains(previous) || opener?.contains(previous) == true,
+        opener?.contains(next) != true
+      else { return }
+      closePopover(restoreFocus: false)
     }
 
     func handleOutsideClick(_ target: DOM.Element) {
@@ -489,7 +490,7 @@ public struct PopoverView: HTMLContent {
 
   public class PopoverHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: PopoverHydration?
-    private static nonisolated(unsafe) var documentClickListening = false
+    private static nonisolated(unsafe) var listening = false
     private var instances: [PopoverInstance] = []
 
     public init() {
@@ -498,10 +499,9 @@ public struct PopoverView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".popover-view:not([data-popover-managed='true'])") != nil else { return }
       if let instance {
         instance.hydrateAllPopovers()
-      } else {
+      } else if document.querySelector(".popover-view:not([data-popover-managed='true'])") != nil {
         instance = PopoverHydration()
       }
     }
@@ -519,8 +519,15 @@ public struct PopoverView: HTMLContent {
     }
 
     private func installSharedDocumentListener() {
-      guard !Self.documentClickListening else { return }
-      Self.documentClickListening = true
+      guard !Self.listening else { return }
+      Self.listening = true
+      _ = document.addEventListener(.focusout) { (event: Event) in
+        guard let hydration = PopoverHydration.instance, let previous = event.target,
+          let next = event.payload.relatedTarget else { return }
+        for item in hydration.instances where item.popover.isConnected {
+          item.handleFocusOut(from: previous, to: next)
+        }
+      }
       _ = document.addEventListener(.click) { (event: Event) in
         guard let hydration = PopoverHydration.instance, let target = event.target else { return }
         hydration.pruneDisconnected()

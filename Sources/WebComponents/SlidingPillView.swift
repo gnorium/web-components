@@ -93,14 +93,15 @@
     /// Place the thumb under `current()` now, without moving, mark the host
     /// ready, and place it again whenever the host changes size or a slide
     /// ends or is cancelled.
+    @discardableResult
     public static func attach(
       _ layer: DOM.Element, in host: DOM.Element, current: @escaping @Sendable () -> DOM.Element?
-    ) {
+    ) -> Int32 {
       place(layer, in: host, under: current(), animate: false)
-      host.observeResize { _, _ in
+      let handle = host.observeResize { _, _ in
         place(layer, in: host, under: current(), animate: false)
       }
-      guard let thumb = layer.querySelector(".sliding-pill-thumb") else { return }
+      guard let thumb = layer.querySelector(".sliding-pill-thumb") else { return handle }
       // A slide is its transform's transition (a move always changes the
       // position, not always the size). A slide still running is a newer
       // move's, which settles when it ends; else the pill is settled now.
@@ -114,6 +115,7 @@
       }
       _ = thumb.addEventListener(.transitionend, settle)
       _ = thumb.addEventListener(.transitioncancel, settle)
+      return handle
     }
 
     /// The thumb under `item`, gliding there when `animate`; hidden, and

@@ -947,10 +947,12 @@ public struct AccordionView: HTMLContent {
 
     private var instances: [AccordionInstance] = []
 
-    public init() {
-      hydrateAllAccordions()
+    public init(followFragment: Bool = true) {
       AccordionHydration.current = self
-      Self.followFragment()
+      if followFragment {
+        hydrateAllAccordions()
+        Self.followFragment()
+      }
     }
 
     /// Whether the fragment is already followed on every change.
@@ -1007,31 +1009,44 @@ public struct AccordionView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".accordion-view") != nil else { return }
       if let existing = current {
         existing.hydrateAllAccordions()
-      } else {
+      } else if document.querySelector(".accordion-view") != nil {
         current = AccordionHydration()
+      }
+    }
+
+    /// Inserting a card must leave the page's current scroll position alone.
+    public static func hydrate(_ element: DOM.Element) {
+      let hydration = current ?? AccordionHydration(followFragment: false)
+      hydration.hydrate(element)
+    }
+
+    public static func hydrate(in root: DOM.Element) {
+      let hydration = current ?? AccordionHydration(followFragment: false)
+      hydration.instances.removeAll { $0.shouldPrune() }
+      if root.classList.contains("accordion-view") { hydration.bind(root) }
+      for accordion in root.querySelectorAll(".accordion-view") {
+        hydration.bind(accordion)
       }
     }
 
     private func hydrateAllAccordions() {
       instances.removeAll { $0.shouldPrune() }
-      let allAccordions = document.querySelectorAll(".accordion-view")
-
-      for accordion in allAccordions {
-        guard !stringEquals(accordion.dataset["accordion-hydrated"] ?? "false", "true") else { continue }
-        let instance = AccordionInstance(accordion: accordion)
-        instances.append(instance)
+      for accordion in document.querySelectorAll(".accordion-view") {
+        bind(accordion)
       }
     }
 
     /// Hydrates a dynamically created accordion element (e.g. from AccordionFactory).
     public func hydrate(_ element: DOM.Element) {
       instances.removeAll { $0.shouldPrune() }
-      guard !stringEquals(element.dataset["accordion-hydrated"] ?? "false", "true") else { return }
-      let instance = AccordionInstance(accordion: element)
-      instances.append(instance)
+      bind(element)
+    }
+
+    private func bind(_ element: DOM.Element) {
+      guard !stringEquals(element.getAttribute(data("accordion-hydrated")) ?? "", "true") else { return }
+      instances.append(AccordionInstance(accordion: element))
     }
 
     /// Opens every closed accordion around `element`, and `element` itself

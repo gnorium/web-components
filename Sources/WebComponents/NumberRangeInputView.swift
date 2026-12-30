@@ -633,9 +633,9 @@ public struct NumberRangeInputView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
+      instance?.pruneDisconnectedInstances()
       guard document.querySelector(".number-range-input-view") != nil else { return }
       if let instance {
-        instance.pruneDisconnectedInstances()
         for root in document.querySelectorAll(".number-range-input-view") {
           instance.hydrate(element: root)
         }

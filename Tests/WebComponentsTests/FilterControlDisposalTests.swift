@@ -48,6 +48,50 @@ final class FilterControlDisposalTests: XCTestCase {
     element.attributes.first { $0.0 == name }?.1
   }
 
+  func testLastControlIsPrunedBeforeAnEmptyDocumentCanReturn() throws {
+    for name in ["DatePicker", "TimeInput", "NumberRangeInput", "TextInput"] {
+      let source = try sourceText(for: "\(name)View.swift")
+      let beforePresenceCheck = try slice(
+        source, from: "public static func hydrateIfPresent()", to: "guard document.querySelector(")
+      XCTAssertTrue(beforePresenceCheck.contains("instance?.pruneDisconnectedInstances()"), name)
+    }
+    let fragment = try slice(
+      sourceText(for: "TextInputView.swift"),
+      from: "public static func hydrate(in root:", to: "for textInput in root.querySelectorAll")
+    XCTAssertTrue(fragment.contains("hydrator.pruneDisconnectedInstances()"))
+  }
+
+  func testFragmentReplacementPrunesEvenWithoutReplacementControls() throws {
+    let host = try sourceText(for: "FragmentHostView.swift")
+    let swap = try slice(host, from: "private static func hydrate(_ host:", to: "private static func bind(")
+    for name in ["DatePicker", "TimeInput", "NumberRangeInput"] {
+      XCTAssertTrue(swap.contains("\(name)Hydration.hydrateIfPresent()"))
+    }
+    XCTAssertTrue(swap.contains("TooltipHydration.releaseDisconnected()"))
+    let beforeSelect = try slice(swap, from: "MenuItemHydration.hydrate(in: host)", to: "SelectHydration.hydrate(in: host)")
+    XCTAssertTrue(beforeSelect.contains("MenuHydration.hydrate(in: host)"))
+    let replace = try slice(host, from: "if preserveContent {", to: "host.replaceChildren([banner])")
+    XCTAssertTrue(replace.contains("FilterBarHydration.disposeControls(in: host)"))
+    let afterReplace = try slice(host, from: "host.replaceChildren([banner])", to: "private static func hydrate(_ host:")
+    for name in ["MenuItem", "Menu", "Select", "Table"] {
+      XCTAssertTrue(afterReplace.contains("\(name)Hydration.pruneDisconnected()"))
+    }
+  }
+
+  func testFragmentMenusAndSelectsReleasePageAndFragmentInstances() throws {
+    for name in ["MenuItem", "Menu", "Select"] {
+      let source = try sourceText(for: "\(name)View.swift")
+      let pruning = try slice(source, from: "static func pruneDisconnected()", to: "public static func hydrate(in root:")
+      XCTAssertTrue(pruning.contains("instance?.instances.removeAll"), name)
+      XCTAssertTrue(pruning.contains("fragments.removeAll"), name)
+    }
+    let select = try sourceText(for: "SelectView.swift")
+    let disposal = try slice(select, from: "func dispose()", to: "private func showRequiredError")
+    XCTAssertTrue(disposal.contains("validation.form.removeEventListener(.submit, validation.listener)"))
+    XCTAssertTrue(disposal.contains("clearTimeout(blurTimer)"))
+    XCTAssertTrue(disposal.contains("Self.openSelects.removeAll"))
+  }
+
   // MARK: - FilterControlLifecycle State Machine
 
   func testLifecycleMountedOnRegistrationPrunesWithoutInterveningHydration() {

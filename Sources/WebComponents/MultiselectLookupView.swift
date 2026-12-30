@@ -68,6 +68,7 @@
           id: id,
           name: name,
           chips: inputChips,
+          value: inputValue,
           placeholder: placeholder,
           separateInput: separateInput,
           disabled: disabled,
@@ -119,7 +120,7 @@
   private class MultiselectLookupInstance: @unchecked Sendable {
     private var lookup: DOM.Element
     private var chipInput: DOM.Element?
-    private var input: DOM.Element?
+    private var input: HTML.HTMLInputElement?
     private var menu: DOM.Element?
     private var isOpen: Bool = false
     private var keepInputOnSelection: Bool = false
@@ -129,7 +130,7 @@
       self.lookup = lookup
 
       chipInput = lookup.querySelector(".chip-input-view")
-      input = lookup.querySelector(".chip-input-input, .text-input-view input")
+      input = chipInput?.querySelector("input.text-input-input") as? HTML.HTMLInputElement
       menu = lookup.querySelector(".menu-view")
 
       // Get keep input on selection setting
@@ -141,7 +142,7 @@
     }
 
     private func bindEvents() {
-      guard let input else { return }
+      guard let input, !input.hasAttribute("disabled"), !input.hasAttribute("readonly") else { return }
 
       // Input focus - open menu
       _ = input.addEventListener(.focus) { [self] _ in
@@ -165,7 +166,7 @@
         self.openMenu()
         // Dispatch input event for filtering
         let event = CustomEvent(
-          type: "multiselect-lookup-input", detail: (input as? HTML.HTMLInputElement)?.value ?? "")
+          type: "multiselect-lookup-input", detail: input.value)
         self.lookup.dispatchEvent(event)
       }
 
@@ -176,6 +177,7 @@
 
       // Listen for menu-item-select events from MenuView
       if let menu = menu {
+        _ = menu.addEventListener(.mousedown) { event in event.preventDefault() }
         _ = menu.addEventListener("menu-item-select") { [self] (event: Event) in
           let value = event.detail
           self.toggleSelection(value)
@@ -211,6 +213,12 @@
       isOpen = false
     }
 
+    func pruneIfDisconnected() -> Bool {
+      guard !lookup.isConnected else { return false }
+      if blurTimer != 0 { clearTimeout(blurTimer); blurTimer = 0 }
+      return true
+    }
+
     private func toggleSelection(_ value: String) {
       // Emit select event (MenuView already handles aria-selected state)
       let event = CustomEvent(type: "multiselect-lookup-select", detail: value)
@@ -218,9 +226,7 @@
 
       // Clear input unless keepInputOnSelection is true
       if !keepInputOnSelection {
-        if let input = input {
-          (input as? HTML.HTMLInputElement)?.value = ""
-        }
+        input?.value = ""
         closeMenu()
       }
     }
@@ -237,22 +243,23 @@
       let key = event.key
 
       if stringEquals(key, "ArrowDown") || stringEquals(key, "ArrowUp") {
-        if !isOpen {
-          openMenu()
-        }
+        if !isOpen { openMenu() }
+        if let menu, MenuHydration.handleKeydown(in: menu, key: key) { event.preventDefault() }
+      } else if stringEquals(key, "Enter"), isOpen, let menu {
+        if MenuHydration.handleKeydown(in: menu, key: key) { event.preventDefault() }
       } else if stringEquals(key, "Escape") {
         if isOpen {
+          event.preventDefault()
+          event.stopPropagation()
           closeMenu()
         }
       } else if stringEquals(key, "Backspace") {
         // If input is empty, focus last live chip
-        if let input = input, stringEquals((input as? HTML.HTMLInputElement)?.value ?? "", ""),
-          let chipInput = chipInput
+        if let input, stringIsEmpty(input.value),
+          let button = chipInput?.querySelectorAll(".chip-button:not(:disabled)").last
         {
-          let liveChips = chipInput.querySelectorAll(".chip")
-          if !liveChips.isEmpty {
-            liveChips[liveChips.count - 1].focus()
-          }
+          event.preventDefault()
+          button.focus()
         }
       }
     }
@@ -267,15 +274,15 @@
     }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".multiselect-lookup-view") != nil else { return }
       if let existing = instance {
         existing.hydrateAllMultiselectLookups()
-      } else {
+      } else if document.querySelector(".multiselect-lookup-view") != nil {
         instance = MultiselectLookupHydration()
       }
     }
 
     private func hydrateAllMultiselectLookups() {
+      instances.removeAll { $0.pruneIfDisconnected() }
       let allLookups = document.querySelectorAll(".multiselect-lookup-view")
 
       for lookup in allLookups {

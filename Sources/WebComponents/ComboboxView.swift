@@ -634,8 +634,8 @@ public struct ComboboxView: HTMLContent {
     /// Whether the latest query's answer failed.
     private var searchFailed = false
     private var isOpen = false
-    /// The id of the suggestion a press began on, until its click.
-    private var pressed = ""
+    /// Remote results reuse HTML ids by position. A press belongs to one node.
+    private var pressed: Int32?
     /// The suggestion the arrow keys are on, in `shown`; -1 for none.
     private var active = -1
 
@@ -720,16 +720,6 @@ public struct ComboboxView: HTMLContent {
       cancelSearch()
       close()
       Self.opened.removeAll { $0.number == number }
-      for option in results {
-        option.remove()
-        option.forgetIfDetached()
-      }
-      if let oldNote = resultNote {
-        oldNote.remove()
-        oldNote.forgetIfDetached()
-      }
-      results = []
-      resultNote = nil
       root.removeAttribute(data("hydrated"))
     }
 
@@ -762,13 +752,12 @@ public struct ComboboxView: HTMLContent {
         // dialog body) cannot steal focus and close the listbox on focusout
         // before click fires.
         event.preventDefault()
-        self.pressed = option.getAttribute("id") ?? ""
+        self.pressed = option.id
       }
       _ = listbox.addEventListener(.click) { [self] event in
         guard let option = event.target?.closest("[data-combobox-option='true']") else { return }
-        let id = option.getAttribute("id") ?? ""
-        guard !stringIsEmpty(id), stringEquals(id, self.pressed) else { return }
-        self.pressed = ""
+        defer { self.pressed = nil }
+        guard self.isOpen, option.id == self.pressed, !self.isHidden(option) else { return }
         self.choose(option)
       }
 
@@ -984,7 +973,7 @@ public struct ComboboxView: HTMLContent {
     /// Opens the list: every suggestion (`all`), or those matching the text.
     private func open(all: Bool) {
       let currentQuery = stringTrim(text)
-      if !results.isEmpty && !searchState.matches(currentQuery) { showOwn() }
+      if searchState.hasResponse && !searchState.matches(currentQuery) { cancelSearch() }
       if !stringIsEmpty(searchURL) && isNarrowing && !searchState.matches(currentQuery) {
         // Asked again after a failure too: its next open asks again.
         search(currentQuery, keepOpen: true)
@@ -1006,7 +995,7 @@ public struct ComboboxView: HTMLContent {
     private func reveal() {
       guard visibleCount() > 0 || resultNote != nil || searchBusy || searchFailed else { return }
       lifecycle.noteConnected(isConnected)
-      pressed = ""
+      pressed = nil
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
       menu.setAttribute(data("open"), true)
@@ -1027,6 +1016,7 @@ public struct ComboboxView: HTMLContent {
     }
 
     private func close() {
+      pressed = nil
       setActive(-1)
       // Dismissing via Escape, outside click, focusout, or Tab cancels any
       // pending debounce and invalidates in-flight remote searches so a late
@@ -1186,6 +1176,8 @@ public struct ComboboxView: HTMLContent {
         clearTimeout(searchTimer)
         searchTimer = 0
       }
+      // Even an empty server answer replaced the local list and its note.
+      if searchState.hasResponse { showOwn() }
       _ = searchState.begin()
       searchBusy = false
       searchFailed = false
