@@ -617,23 +617,33 @@
             return
           }
           if let fallback = reactionsView.querySelector(
-            ".reactions-count-button:not([disabled]), .reactions-actions-trigger:not([disabled]), .reactions-when[tabindex]"
+            ".reactions-count-button:not([disabled]), .reactions-actions-trigger:not([disabled]), .reactions-when:not([disabled])"
           ), fallback.isConnected {
             fallback.focus(DOM.FocusOptions(preventScroll: true))
           }
         }
       }
 
-      if let primaryButton = dialog.querySelector(".dialog-primary-button") {
+      if let primaryButton = dialog.querySelector(".dialog-primary-button button")
+        ?? dialog.querySelector(".dialog-primary-button")
+      {
         _ = primaryButton.addEventListener(.click) { [self] event in
+          guard !primaryButton.hasAttribute("disabled"),
+            !stringEquals(primaryButton.getAttribute("aria-disabled") ?? "", "true")
+          else { return }
           event.stopPropagation()
           let customEvent = CustomEvent(type: "dialog-primary", detail: "")
           self.dialog.dispatchEvent(customEvent)
         }
       }
 
-      if let defaultButton = dialog.querySelector(".dialog-default-button") {
+      if let defaultButton = dialog.querySelector(".dialog-default-button button")
+        ?? dialog.querySelector(".dialog-default-button")
+      {
         _ = defaultButton.addEventListener(.click) { [self] event in
+          guard !defaultButton.hasAttribute("disabled"),
+            !stringEquals(defaultButton.getAttribute("aria-disabled") ?? "", "true")
+          else { return }
           event.stopPropagation()
           let customEvent = CustomEvent(type: "dialog-default", detail: "")
           self.dialog.dispatchEvent(customEvent)

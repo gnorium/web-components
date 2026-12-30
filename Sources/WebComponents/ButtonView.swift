@@ -713,7 +713,7 @@ public struct ButtonView: HTMLContent {
             borderColor(borderColorDisabled).important()
           }
           selector("&[data-weight='quiet']:disabled, &[data-weight='plain']:disabled") {
-            backgroundColor(backgroundColorBase).important()
+            backgroundColor(backgroundColorTransparent).important()
             borderColor(.transparent).important()
           }
           selector("&[data-weight='subtle']:disabled, &[data-weight='solid']:disabled, &[data-weight='static']:disabled") {
@@ -944,398 +944,398 @@ public struct ButtonView: HTMLContent {
           }
 
           // Hover / Active—cacheable via data-attributes (covers all solid/subtle/quiet/plain)
-          selector("&[data-weight='subtle'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveSubtleHover).important()
           }
-          selector("&[data-weight='subtle'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveSubtleActive).important()
             color(colorEmphasized).important()
             borderColor(borderColorBase).important()
           }
-          selector("&[data-weight='solid'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveHover).important()
           }
-          selector("&[data-weight='solid'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveActive).important()
             color(colorEmphasized).important()
             borderColor(borderColorBase).important()
           }
-          selector("&[data-weight='quiet'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorBaseHover).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='quiet'][data-color='gray']:active:not(:disabled)", "&[data-weight='quiet'][data-color='gray'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='gray'][aria-pressed='true']") {
             backgroundColor(backgroundColorBaseActive).important()
             color(colorEmphasized).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='plain'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorBase).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='plain'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             color(colorEmphasized).important()
             borderColor(.transparent).important()
           }
 
-          selector("&[data-weight='subtle'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle-hover")).important()
             borderColor(`var`("--border-color-red-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle-hover")).important()
             borderColor(`var`("--border-color-orange-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle-hover")).important()
             borderColor(`var`("--border-color-yellow-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle-hover")).important()
             borderColor(`var`("--border-color-lime-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle-hover")).important()
             borderColor(`var`("--border-color-green-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle-hover")).important()
             borderColor(`var`("--border-color-mint-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle-hover")).important()
             borderColor(`var`("--border-color-cyan-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle-hover")).important()
             borderColor(`var`("--border-color-blue-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle-hover")).important()
             borderColor(`var`("--border-color-indigo-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle-hover")).important()
             borderColor(`var`("--border-color-violet-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle-hover")).important()
             borderColor(`var`("--border-color-magenta-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle-hover")).important()
             borderColor(`var`("--border-color-pink-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle-active")).important()
             borderColor(`var`("--border-color-red-active")).important()
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle-active")).important()
             borderColor(`var`("--border-color-orange-active")).important()
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle-active")).important()
             borderColor(`var`("--border-color-yellow-active")).important()
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle-active")).important()
             borderColor(`var`("--border-color-lime-active")).important()
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle-active")).important()
             borderColor(`var`("--border-color-green-active")).important()
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle-active")).important()
             borderColor(`var`("--border-color-mint-active")).important()
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle-active")).important()
             borderColor(`var`("--border-color-cyan-active")).important()
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle-active")).important()
             borderColor(`var`("--border-color-blue-active")).important()
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle-active")).important()
             borderColor(`var`("--border-color-indigo-active")).important()
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle-active")).important()
             borderColor(`var`("--border-color-violet-active")).important()
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle-active")).important()
             borderColor(`var`("--border-color-magenta-active")).important()
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle-active")).important()
             borderColor(`var`("--border-color-pink-active")).important()
             color(`var`("--color-pink-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-hover")).important()
             borderColor(`var`("--border-color-red-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-hover")).important()
             borderColor(`var`("--border-color-orange-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-hover")).important()
             borderColor(`var`("--border-color-yellow-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-hover")).important()
             borderColor(`var`("--border-color-lime-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-hover")).important()
             borderColor(`var`("--border-color-green-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-hover")).important()
             borderColor(`var`("--border-color-mint-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-hover")).important()
             borderColor(`var`("--border-color-cyan-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-hover")).important()
             borderColor(`var`("--border-color-blue-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-hover")).important()
             borderColor(`var`("--border-color-indigo-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-hover")).important()
             borderColor(`var`("--border-color-violet-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-hover")).important()
             borderColor(`var`("--border-color-magenta-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-hover")).important()
             borderColor(`var`("--border-color-pink-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-active")).important()
             borderColor(`var`("--border-color-red-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-active")).important()
             borderColor(`var`("--border-color-orange-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-active")).important()
             borderColor(`var`("--border-color-yellow-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-active")).important()
             borderColor(`var`("--border-color-lime-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-active")).important()
             borderColor(`var`("--border-color-green-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-active")).important()
             borderColor(`var`("--border-color-mint-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-active")).important()
             borderColor(`var`("--border-color-cyan-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-active")).important()
             borderColor(`var`("--border-color-blue-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-active")).important()
             borderColor(`var`("--border-color-indigo-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-active")).important()
             borderColor(`var`("--border-color-violet-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-active")).important()
             borderColor(`var`("--border-color-magenta-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-active")).important()
             borderColor(`var`("--border-color-pink-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='red']:active:not(:disabled)", "&[data-weight='quiet'][data-color='red'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='red'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-red-subtle-active")).important()
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='orange']:active:not(:disabled)", "&[data-weight='quiet'][data-color='orange'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='orange'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-orange-subtle-active")).important()
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='yellow']:active:not(:disabled)", "&[data-weight='quiet'][data-color='yellow'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='yellow'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-yellow-subtle-active")).important()
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='lime']:active:not(:disabled)", "&[data-weight='quiet'][data-color='lime'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='lime'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-lime-subtle-active")).important()
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='green']:active:not(:disabled)", "&[data-weight='quiet'][data-color='green'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='green'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-green-subtle-active")).important()
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='mint']:active:not(:disabled)", "&[data-weight='quiet'][data-color='mint'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='mint'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-mint-subtle-active")).important()
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='cyan']:active:not(:disabled)", "&[data-weight='quiet'][data-color='cyan'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='cyan'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-cyan-subtle-active")).important()
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='blue']:active:not(:disabled)", "&[data-weight='quiet'][data-color='blue'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='blue'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-blue-subtle-active")).important()
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='indigo']:active:not(:disabled)", "&[data-weight='quiet'][data-color='indigo'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='indigo'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-indigo-subtle-active")).important()
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='violet']:active:not(:disabled)", "&[data-weight='quiet'][data-color='violet'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='violet'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-violet-subtle-active")).important()
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='magenta']:active:not(:disabled)", "&[data-weight='quiet'][data-color='magenta'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='magenta'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-magenta-subtle-active")).important()
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='pink']:active:not(:disabled)", "&[data-weight='quiet'][data-color='pink'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='pink'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-pink-subtle-active")).important()
             color(`var`("--color-pink-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorRedHover).important()
           }
-          selector("&[data-weight='plain'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorOrangeHover).important()
           }
-          selector("&[data-weight='plain'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorYellowHover).important()
           }
-          selector("&[data-weight='plain'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorLimeHover).important()
           }
-          selector("&[data-weight='plain'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorGreenHover).important()
           }
-          selector("&[data-weight='plain'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorMintHover).important()
           }
-          selector("&[data-weight='plain'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorCyanHover).important()
           }
-          selector("&[data-weight='plain'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorBlueHover).important()
           }
-          selector("&[data-weight='plain'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorIndigoHover).important()
           }
-          selector("&[data-weight='plain'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorVioletHover).important()
           }
-          selector("&[data-weight='plain'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorMagentaHover).important()
           }
-          selector("&[data-weight='plain'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorPinkHover).important()
           }
-          selector("&[data-weight='plain'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-pink-active")).important()
           }
 
@@ -1606,7 +1606,7 @@ public struct ButtonView: HTMLContent {
           selector("&[data-weight='quiet'][data-color='magenta'], &[data-weight='plain'][data-color='magenta']") { color(`var`("--color-magenta")).important() }
           selector("&[data-weight='quiet'][data-color='pink'], &[data-weight='plain'][data-color='pink']") { color(`var`("--color-pink")).important() }
           selector("&[data-weight='quiet']:disabled, &[data-weight='plain']:disabled") {
-            backgroundColor(backgroundColorBase).important()
+            backgroundColor(backgroundColorTransparent).important()
             borderColor(.transparent).important()
           }
           selector("&[data-weight='subtle']:disabled, &[data-weight='solid']:disabled, &[data-weight='static']:disabled") {
@@ -1837,398 +1837,398 @@ public struct ButtonView: HTMLContent {
           }
 
           // Hover / Active—cacheable via data-attributes (covers all solid/subtle/quiet/plain)
-          selector("&[data-weight='subtle'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveSubtleHover).important()
           }
-          selector("&[data-weight='subtle'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveSubtleActive).important()
             color(colorEmphasized).important()
             borderColor(borderColorBase).important()
           }
-          selector("&[data-weight='solid'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveHover).important()
           }
-          selector("&[data-weight='solid'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveActive).important()
             color(colorEmphasized).important()
             borderColor(borderColorBase).important()
           }
-          selector("&[data-weight='quiet'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(backgroundColorBaseHover).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='quiet'][data-color='gray']:active:not(:disabled)", "&[data-weight='quiet'][data-color='gray'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='gray'][aria-pressed='true']") {
             backgroundColor(backgroundColorBaseActive).important()
             color(colorEmphasized).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='plain'][data-color='gray']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='gray']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorBase).important()
             borderColor(.transparent).important()
           }
-          selector("&[data-weight='plain'][data-color='gray']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='gray']:active:not(:disabled):not([aria-disabled='true'])") {
             color(colorEmphasized).important()
             borderColor(.transparent).important()
           }
 
-          selector("&[data-weight='subtle'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle-hover")).important()
             borderColor(`var`("--border-color-red-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle-hover")).important()
             borderColor(`var`("--border-color-orange-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle-hover")).important()
             borderColor(`var`("--border-color-yellow-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle-hover")).important()
             borderColor(`var`("--border-color-lime-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle-hover")).important()
             borderColor(`var`("--border-color-green-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle-hover")).important()
             borderColor(`var`("--border-color-mint-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle-hover")).important()
             borderColor(`var`("--border-color-cyan-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle-hover")).important()
             borderColor(`var`("--border-color-blue-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle-hover")).important()
             borderColor(`var`("--border-color-indigo-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle-hover")).important()
             borderColor(`var`("--border-color-violet-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle-hover")).important()
             borderColor(`var`("--border-color-magenta-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle-hover")).important()
             borderColor(`var`("--border-color-pink-hover")).important()
           }
-          selector("&[data-weight='subtle'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle-active")).important()
             borderColor(`var`("--border-color-red-active")).important()
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle-active")).important()
             borderColor(`var`("--border-color-orange-active")).important()
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle-active")).important()
             borderColor(`var`("--border-color-yellow-active")).important()
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle-active")).important()
             borderColor(`var`("--border-color-lime-active")).important()
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle-active")).important()
             borderColor(`var`("--border-color-green-active")).important()
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle-active")).important()
             borderColor(`var`("--border-color-mint-active")).important()
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle-active")).important()
             borderColor(`var`("--border-color-cyan-active")).important()
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle-active")).important()
             borderColor(`var`("--border-color-blue-active")).important()
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle-active")).important()
             borderColor(`var`("--border-color-indigo-active")).important()
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle-active")).important()
             borderColor(`var`("--border-color-violet-active")).important()
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle-active")).important()
             borderColor(`var`("--border-color-magenta-active")).important()
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='subtle'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='subtle'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle-active")).important()
             borderColor(`var`("--border-color-pink-active")).important()
             color(`var`("--color-pink-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-hover")).important()
             borderColor(`var`("--border-color-red-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-hover")).important()
             borderColor(`var`("--border-color-orange-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-hover")).important()
             borderColor(`var`("--border-color-yellow-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-hover")).important()
             borderColor(`var`("--border-color-lime-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-hover")).important()
             borderColor(`var`("--border-color-green-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-hover")).important()
             borderColor(`var`("--border-color-mint-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-hover")).important()
             borderColor(`var`("--border-color-cyan-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-hover")).important()
             borderColor(`var`("--border-color-blue-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-hover")).important()
             borderColor(`var`("--border-color-indigo-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-hover")).important()
             borderColor(`var`("--border-color-violet-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-hover")).important()
             borderColor(`var`("--border-color-magenta-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-hover")).important()
             borderColor(`var`("--border-color-pink-hover")).important()
           }
-          selector("&[data-weight='solid'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-active")).important()
             borderColor(`var`("--border-color-red-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-active")).important()
             borderColor(`var`("--border-color-orange-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-active")).important()
             borderColor(`var`("--border-color-yellow-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-active")).important()
             borderColor(`var`("--border-color-lime-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-active")).important()
             borderColor(`var`("--border-color-green-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-active")).important()
             borderColor(`var`("--border-color-mint-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-active")).important()
             borderColor(`var`("--border-color-cyan-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-active")).important()
             borderColor(`var`("--border-color-blue-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-active")).important()
             borderColor(`var`("--border-color-indigo-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-active")).important()
             borderColor(`var`("--border-color-violet-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-active")).important()
             borderColor(`var`("--border-color-magenta-active")).important()
           }
-          selector("&[data-weight='solid'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='solid'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-active")).important()
             borderColor(`var`("--border-color-pink-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-red-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-orange-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-yellow-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-lime-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-green-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-mint-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-cyan-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-blue-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-indigo-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-violet-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-magenta-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='quiet'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             backgroundColor(`var`("--background-color-pink-subtle")).important()
           }
-          selector("&[data-weight='quiet'][data-color='red']:active:not(:disabled)", "&[data-weight='quiet'][data-color='red'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='red'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-red-subtle-active")).important()
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='orange']:active:not(:disabled)", "&[data-weight='quiet'][data-color='orange'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='orange'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-orange-subtle-active")).important()
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='yellow']:active:not(:disabled)", "&[data-weight='quiet'][data-color='yellow'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='yellow'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-yellow-subtle-active")).important()
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='lime']:active:not(:disabled)", "&[data-weight='quiet'][data-color='lime'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='lime'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-lime-subtle-active")).important()
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='green']:active:not(:disabled)", "&[data-weight='quiet'][data-color='green'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='green'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-green-subtle-active")).important()
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='mint']:active:not(:disabled)", "&[data-weight='quiet'][data-color='mint'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='mint'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-mint-subtle-active")).important()
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='cyan']:active:not(:disabled)", "&[data-weight='quiet'][data-color='cyan'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='cyan'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-cyan-subtle-active")).important()
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='blue']:active:not(:disabled)", "&[data-weight='quiet'][data-color='blue'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='blue'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-blue-subtle-active")).important()
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='indigo']:active:not(:disabled)", "&[data-weight='quiet'][data-color='indigo'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='indigo'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-indigo-subtle-active")).important()
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='violet']:active:not(:disabled)", "&[data-weight='quiet'][data-color='violet'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='violet'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-violet-subtle-active")).important()
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='magenta']:active:not(:disabled)", "&[data-weight='quiet'][data-color='magenta'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='magenta'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-magenta-subtle-active")).important()
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='quiet'][data-color='pink']:active:not(:disabled)", "&[data-weight='quiet'][data-color='pink'][aria-pressed='true']") {
+          selector("&[data-weight='quiet'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])", "&[data-weight='quiet'][data-color='pink'][aria-pressed='true']") {
             backgroundColor(`var`("--background-color-pink-subtle-active")).important()
             color(`var`("--color-pink-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='red']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='red']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorRedHover).important()
           }
-          selector("&[data-weight='plain'][data-color='orange']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='orange']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorOrangeHover).important()
           }
-          selector("&[data-weight='plain'][data-color='yellow']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='yellow']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorYellowHover).important()
           }
-          selector("&[data-weight='plain'][data-color='lime']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='lime']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorLimeHover).important()
           }
-          selector("&[data-weight='plain'][data-color='green']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='green']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorGreenHover).important()
           }
-          selector("&[data-weight='plain'][data-color='mint']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='mint']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorMintHover).important()
           }
-          selector("&[data-weight='plain'][data-color='cyan']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='cyan']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorCyanHover).important()
           }
-          selector("&[data-weight='plain'][data-color='blue']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='blue']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorBlueHover).important()
           }
-          selector("&[data-weight='plain'][data-color='indigo']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='indigo']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorIndigoHover).important()
           }
-          selector("&[data-weight='plain'][data-color='violet']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='violet']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorVioletHover).important()
           }
-          selector("&[data-weight='plain'][data-color='magenta']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='magenta']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorMagentaHover).important()
           }
-          selector("&[data-weight='plain'][data-color='pink']:hover:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='pink']:hover:not(:disabled):not([aria-disabled='true'])") {
             color(colorPinkHover).important()
           }
-          selector("&[data-weight='plain'][data-color='red']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='red']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-red-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='orange']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='orange']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-orange-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='yellow']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='yellow']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-yellow-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='lime']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='lime']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-lime-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='green']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='green']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-green-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='mint']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='mint']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-mint-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='cyan']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='cyan']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-cyan-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='blue']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='blue']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-blue-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='indigo']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='indigo']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-indigo-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='violet']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='violet']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-violet-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='magenta']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='magenta']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-magenta-active")).important()
           }
-          selector("&[data-weight='plain'][data-color='pink']:active:not(:disabled)") {
+          selector("&[data-weight='plain'][data-color='pink']:active:not(:disabled):not([aria-disabled='true'])") {
             color(`var`("--color-pink-active")).important()
           }
 

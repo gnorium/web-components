@@ -321,9 +321,12 @@ final class AccessibilityAndLayoutTests: XCTestCase {
     }
     let all = descendants(of: root)
 
+    let input = try XCTUnwrap(all.first { hasClass("toggle-switch-input", in: $0) })
+    XCTAssertEqual(attribute("role", in: input), "switch")
+
     let track = try XCTUnwrap(all.first { hasClass("toggle-switch-switch", in: $0) })
-    XCTAssertEqual(track.tag, "label")
-    XCTAssertEqual(attribute("for", in: track), "notifications")
+    XCTAssertEqual(track.tag, "span")
+    XCTAssertNil(attribute("for", in: track))
     XCTAssertEqual(attribute("aria-hidden", in: track), "true")
 
     let gripRule = try XCTUnwrap(

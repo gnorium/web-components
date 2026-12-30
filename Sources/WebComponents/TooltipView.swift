@@ -1337,8 +1337,12 @@ public struct TooltipView: HTMLContent {
         event.preventDefault()
         self.togglePinned()
       }))
-      triggerListeners.append(("click", trigger.addEventListener(.click) { [self] _ in
+      triggerListeners.append(("click", trigger.addEventListener(.click) { [self] (event: Event) in
         guard self.pins, !self.isOff() else { return }
+        if Self.enabledDescendantControl(in: self.trigger) == nil {
+          event.preventDefault()
+          event.stopPropagation()
+        }
         self.togglePinned()
       }))
       triggerListeners.append(("keydown", trigger.addEventListener(.keydown) { [self] (event: Event) in

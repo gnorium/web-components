@@ -69,24 +69,27 @@
     .data("align-switch", alignSwitch)
 
     return div {
-      input()
-        .type(.checkbox)
-        .id(id)
-        .name(name)
-        .value(inputValue)
-        .checked(checked)
-        .disabled(disabled)
-        .ariaDescribedby(descriptionID)
-        .class("toggle-switch-input")
+      span {
+        input()
+          .type(.checkbox)
+          .role("switch")
+          .id(id)
+          .name(name)
+          .value(inputValue)
+          .checked(checked)
+          .disabled(disabled)
+          .ariaDescribedby(descriptionID)
+          .class("toggle-switch-input")
 
-      label {
-        span {}
-          .class("toggle-switch-grip")
-          .ariaHidden(true)
+        span {
+          span {}
+            .class("toggle-switch-grip")
+            .ariaHidden(true)
+        }
+        .class("toggle-switch-switch")
+        .ariaHidden(true)
       }
-      .for(id)
-      .class("toggle-switch-switch")
-      .ariaHidden(true)
+      .class("toggle-switch-control")
 
       labelWrapper
     }
@@ -102,6 +105,11 @@
       selector("&[data-align-switch='true']") {
         justifyContent(.spaceBetween).important()
       }
+      descendant(".toggle-switch-control") {
+        position(.relative)
+        display(.inlineFlex)
+        flexShrink(0)
+      }
       descendant(".toggle-switch-label-wrapper") {
         fontWeight(fontWeightNormal).important()
         cursor(cursorBase).important()
@@ -110,31 +118,30 @@
       selector("& .toggle-switch-label-wrapper[data-align-switch='true']") {
         flex(1).important()
       }
-      selector("&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper") {
+      selector("&:has(> .toggle-switch-control > .toggle-switch-input:disabled) > .toggle-switch-label-wrapper") {
         cursor(cursorNotAllowed).important()
       }
       selector(
-        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text",
-        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-icon",
-        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-description"
+        "&:has(> .toggle-switch-control > .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text",
+        "&:has(> .toggle-switch-control > .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-icon",
+        "&:has(> .toggle-switch-control > .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-description"
       ) {
         color(colorDisabled)
       }
       selector(
-        "&:has(> .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-optional-flag"
+        "&:has(> .toggle-switch-control > .toggle-switch-input:disabled) > .toggle-switch-label-wrapper > .label-view > .label-text .label-optional-flag"
       ) {
         display(.none)
       }
       descendant(".toggle-switch-input") {
         position(.absolute)
-        width(px(1))
-        height(px(1))
-        margin(px(-1))
-        padding(0)
-        overflow(.hidden)
-        clip(rect(0, 0, 0, 0))
-        whiteSpace(.nowrap)
-        borderWidth(0)
+        top(0)
+        left(0)
+        width(perc(100))
+        height(perc(100))
+        margin(0)
+        opacity(0)
+        zIndex(zIndexAboveContent)
         cursor(cursorBase)
         pseudoClass(.disabled) {
           cursor(cursorNotAllowed)
@@ -155,11 +162,11 @@
             backgroundColor(backgroundColorInputBinaryChecked).important()
           }
         }
-        pseudoClass(.focus) {
+        pseudoClass(.focusVisible) {
           nextSibling(".toggle-switch-switch") {
             borderColor(borderColorInputBinaryFocus).important()
-            outline(borderWidthBase, .solid, borderColorBlueFocus).important()
-            outlineOffset(px(0)).important()
+            outline(borderWidthThick, .solid, borderColorBlueFocus).important()
+            outlineOffset(borderWidthBase).important()
           }
         }
         pseudoClass(.hover, .not(.disabled)) {
@@ -171,6 +178,7 @@
       descendant(".toggle-switch-switch") {
         position(.relative)
         display(.inlineBlock)
+        pointerEvents(.none)
         flexShrink(0)
         width(widthToggleSwitch)
         height(heightToggleSwitch)
@@ -181,6 +189,7 @@
         borderRadius(borderRadiusPill)
         transition(transitionPropertyBase, transitionDurationBase, transitionTimingFunctionSystem)
         cursor(cursorBase)
+        media(prefersReducedMotion(.reduce)) { transition(.none).important() }
       }
       descendant(".toggle-switch-grip") {
         position(.absolute)
@@ -192,6 +201,7 @@
         backgroundColor(colorInvertedFixed)
         borderRadius(borderRadiusCircle)
         transition(transitionPropertyBase, transitionDurationBase, transitionTimingFunctionSystem)
+        media(prefersReducedMotion(.reduce)) { transition(.none).important() }
         // Its edge a border, never a shadow: only what floats casts one.
         border(borderWidthBase, .solid, borderColorBase)
       }

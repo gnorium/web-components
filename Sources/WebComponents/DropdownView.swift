@@ -371,15 +371,20 @@ public struct DropdownView: HTMLContent {
     div {
       // Label
       if hasVisibleLabel {
-        label {
-          span { labelText }
-            .class("dropdown-label-text")
+        div {
+          label {
+            span { labelText }
+              .class("dropdown-label-text")
 
-          if optional {
-            span { optionalFlag }
-              .class("dropdown-optional-flag")
-              .data("optional-flag", true)
+            if optional {
+              span { optionalFlag }
+                .class("dropdown-optional-flag")
+                .data("optional-flag", true)
+            }
           }
+          .id("\(id)-label")
+          .for("\(id)-trigger")
+          .class("dropdown-label-control")
 
           labelMarks
 
@@ -389,8 +394,6 @@ public struct DropdownView: HTMLContent {
             }
           }
         }
-        .id("\(id)-label")
-        .for("\(id)-trigger")
         .class("dropdown-label")
       } else if let hiddenText = resolvedHiddenLabel {
         span { hiddenText }
@@ -747,6 +750,11 @@ public struct DropdownView: HTMLContent {
       // The label and its tooltip in a row, 8px apart, as every field's.
       descendant(".dropdown-label") {
         display(.flex)
+        alignItems(.center)
+        gap(spacing8)
+      }
+      descendant(".dropdown-label-control") {
+        display(.inlineFlex)
         alignItems(.center)
         gap(spacing8)
       }
@@ -1759,7 +1767,10 @@ public struct DropdownView: HTMLContent {
       // words (to copy them) leaves the focus, and the selection, alone.
       // A link in the label's words (a claimed field's, a citation's
       // Claim) is a link: it leads where it points, the field left alone.
-      if let label = container?.closest(".dropdown-view")?.querySelector(".dropdown-label") {
+      if let dropdownView = container?.closest(".dropdown-view"),
+        let label = dropdownView.querySelector(".dropdown-label-control")
+          ?? dropdownView.querySelector(".dropdown-label")
+      {
         _ = label.addEventListener(.click) { [self] event in
           if let target = event.target, let _ = target.closest("a[href]") { return }
           event.preventDefault()
