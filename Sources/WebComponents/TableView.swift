@@ -319,6 +319,15 @@ public struct TableView: HTMLContent {
     return closestTableID == owningTableID
   }
 
+  /// Expansion persists across pages, but a detail row only appears alongside its parent.
+  static func isSubrowVisible(
+    parentID: String?, visibleParentIDs: [String], expandedParentIDs: [String]
+  ) -> Bool {
+    guard let parentID, !stringIsEmpty(parentID) else { return false }
+    return visibleParentIDs.contains { stringEquals($0, parentID) }
+      && expandedParentIDs.contains { stringEquals($0, parentID) }
+  }
+
   /// Parses a strict ASCII signed decimal matching `[+-]?[0-9]+(\.[0-9]+)?`
   /// (after optional leading/trailing ASCII whitespace) into normalized digits
   /// with leading integer zeros and trailing fraction zeros stripped.
@@ -2750,8 +2759,14 @@ public struct TableView: HTMLContent {
           !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
         else { continue }
         toggle.setAttribute(data("table-row-bound"), "true")
+        let expanded = toggle.getAttribute("aria-expanded") ?? toggle.getAttribute(data("expanded")) ?? "false"
+        if stringEquals(expanded, "true"), let id = subrowGroupID(of: row),
+          !expandedSubrowGroups.contains(where: { stringEquals($0, id) })
+        {
+          expandedSubrowGroups.append(id)
+        }
         _ = toggle.addEventListener(.click) { [self] _ in
-          if let parentID = row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id") {
+          if let parentID = self.subrowGroupID(of: row) {
             self.toggleSubrowGroup(row, parentID: parentID)
           }
         }
@@ -3046,7 +3061,7 @@ public struct TableView: HTMLContent {
           child.classList.add("table-row-collapsed")
           
           // Recursively collapse and hide any nested sub-rows belonging to this child row
-          let nestedParentID = child.getAttribute("data-run-id") ?? child.getAttribute("data-row-id")
+          let nestedParentID = subrowGroupID(of: child) ?? child.getAttribute("data-row-id")
           if let childRunID = nestedParentID, !stringIsEmpty(childRunID) {
             cancelTimer(for: childRunID, in: &subrowTimers)
             expandedSubrowGroups = expandedSubrowGroups.filter { !stringEquals($0, childRunID) }
@@ -3110,6 +3125,18 @@ public struct TableView: HTMLContent {
       self.table.dispatchEvent(event)
     }
 
+    private func subrowGroupID(of row: DOM.Element) -> String? {
+      row.getAttribute("data-run-id") ?? row.getAttribute("data-subrow-id")
+    }
+
+    private func subrowParentID(of row: DOM.Element) -> String? {
+      row.getAttribute("data-parent-child-run-id") ?? row.getAttribute("data-subrow-parent-id")
+    }
+
+    private func subrows() -> [DOM.Element] {
+      owned(".lemma-history-sub-row, .table-sub-row")
+    }
+
     private func toggleSubrowGroup(_ parentRow: DOM.Element, parentID: String) {
       let isExpanded = expandedSubrowGroups.contains(where: { stringEquals($0, parentID) })
       
@@ -3119,18 +3146,10 @@ public struct TableView: HTMLContent {
         expandedSubrowGroups.append(parentID)
       }
 
-      // Query sub-rows generically without CSS selector interpolation
-      var matchedSubRows: [DOM.Element] = []
-      for candidate in owned(".lemma-history-sub-row[data-parent-child-run-id], .table-sub-row[data-subrow-parent-id]") {
-        let matchesHistory =
-          candidate.getAttribute("data-parent-child-run-id").map { stringEquals($0, parentID) } ?? false
-        let matchesGeneric =
-          candidate.getAttribute("data-subrow-parent-id").map { stringEquals($0, parentID) } ?? false
-        if matchesHistory || matchesGeneric {
-          matchedSubRows.append(candidate)
-        }
+      let subRows = subrows().filter { row in
+        guard let id = subrowParentID(of: row) else { return false }
+        return stringEquals(id, parentID)
       }
-      let subRows = matchedSubRows
       
       cancelTimer(for: parentID, in: &subrowTimers)
       if isExpanded {
@@ -3197,11 +3216,8 @@ public struct TableView: HTMLContent {
         }
       }
       if let svg = matchedChevron {
-        if isExpanded {
-          svg.setAttribute(data("expanded"), "false")
-        } else {
-          svg.setAttribute(data("expanded"), "true")
-        }
+        svg.setAttribute(data("expanded"), !isExpanded)
+        if svg.hasAttribute("aria-expanded") { svg.setAttribute(.ariaExpanded, !isExpanded) }
       }
     }
 
@@ -3546,6 +3562,26 @@ public struct TableView: HTMLContent {
             row.classList.remove("table-row-hidden")
           } else {
             row.classList.add("table-row-hidden")
+          }
+        }
+
+        // Group children can themselves own details. Resolve their visibility
+        // after both the page and the parent group's state have been applied.
+        let details = subrows()
+        if !details.isEmpty {
+          var visibleParentIDs: [String] = []
+          for row in metrics.allDataRows where !row.classList.contains("table-row-hidden") {
+            if let id = subrowGroupID(of: row) { visibleParentIDs.append(id) }
+          }
+          for row in details {
+            if TableView.isSubrowVisible(
+              parentID: subrowParentID(of: row), visibleParentIDs: visibleParentIDs,
+              expandedParentIDs: expandedSubrowGroups)
+            {
+              row.classList.remove("table-row-hidden")
+            } else {
+              row.classList.add("table-row-hidden")
+            }
           }
         }
 

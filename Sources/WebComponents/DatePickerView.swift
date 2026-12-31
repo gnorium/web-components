@@ -1328,25 +1328,14 @@ public struct DatePickerView: HTMLContent {
 
     /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
-      if let hydration = instance,
-        let match = hydration.instances.first(where: { $0.isInside(root) })
-      {
-        match.setDisabled(disabled)
-        return
+      if let instance {
+        for control in instance.instances where control.isInside(root) {
+          control.setDisabled(disabled)
+        }
       }
-      root.setAttribute(data("disabled"), disabled)
-      let hidden = root.querySelector(".date-picker-value")
-      let field = root.querySelector(".date-picker-field .text-input-input")
-      let toggle = root.querySelector(".date-picker-toggle")
-      if disabled {
-        hidden?.setAttribute("disabled", "")
-        field?.setAttribute("disabled", "")
-        toggle?.setAttribute("disabled", "")
-      } else {
-        hidden?.removeAttribute("disabled")
-        field?.removeAttribute("disabled")
-        toggle?.removeAttribute("disabled")
-      }
+      setUnhydratedFilterControlsDisabled(
+        disabled, in: root, viewClass: "date-picker-view",
+        controls: ".date-picker-value, .date-picker-field .text-input-input, .date-picker-toggle")
     }
 
     /// Disposes any date picker instances at or inside `root` (and prunes

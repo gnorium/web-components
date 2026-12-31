@@ -246,6 +246,8 @@
               .name(field.name)
               .value("true")
               .checked(field.value == "true")
+              .required(field.required)
+              .disabled(field.readOnly)
 
             span { field.label }
           }
@@ -333,6 +335,7 @@
           .id(field.name)
           .value(field.value)
           .required(field.required)
+          .disabled(field.readOnly)
           .placeholder(field.placeholder ?? "")
 
       case .number:

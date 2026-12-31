@@ -37,6 +37,29 @@ final class PaginationAndTEIRuleTests: XCTestCase {
 
   // MARK: - PaginationURL stripParams & fragment + PaginationView attributes
 
+  func testRepeatedPageKeysAreReplacedOnceAtTheirFirstPosition() {
+    XCTAssertEqual(
+      PaginationURL.settingPage("4", in: "/items?tag=a&page&tag=b&page=2&page=3#more"),
+      "/items?tag=a&page=4&tag=b#more")
+    XCTAssertEqual(
+      PaginationURL.settingPage(
+        "5", in: "/items?page=1&results=2&locate=x&tag=a%2Bb&results=#old",
+        param: "results", stripParams: ["locate"], fragment: "table"),
+      "/items?page=1&results=5&tag=a%2Bb#table")
+  }
+
+  func testSubrowRequiresAnExpandedParentOnTheCurrentPage() {
+    let expanded = ["run-1", "run-10"]
+    func visible(_ parent: String?, on page: [String]) -> Bool {
+      TableView.isSubrowVisible(parentID: parent, visibleParentIDs: page, expandedParentIDs: expanded)
+    }
+    XCTAssertTrue(visible("run-1", on: ["run-1"]))
+    XCTAssertFalse(visible("run-1", on: ["run-10"]))
+    XCTAssertTrue(visible("run-1", on: ["group", "run-1"]))
+    XCTAssertFalse(visible("run-2", on: ["run-2"]))
+    XCTAssertFalse(visible(nil, on: ["run-1"]))
+  }
+
   func testPaginationURLStripsSupersededParamsAndReplacesFragment() {
     XCTAssertEqual(
       PaginationURL.settingPage(

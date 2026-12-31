@@ -2,6 +2,14 @@ import XCTest
 @testable import WebComponents
 
 final class DateRangeValueTests: XCTestCase {
+  func testOnlyTwoDotsSeparateRelativeOrFixedBounds() {
+    for value in ["0...5", "-7d...-1d", "-7d...", "...2026-01-01T00:00Z", "2026-01-01T00:00Z..."] {
+      XCTAssertNil(DateRangeValue.parse(value), value)
+    }
+    XCTAssertEqual(DateRangeValue.parse("-7d..-1d")?.param, "-7d..-1d")
+    XCTAssertEqual(DateRangeValue.parse("..2026-01-01T00:00Z")?.param, "..2026-01-01T00:00Z")
+  }
+
   func testAcceptedBoundaryInstantsUse64BitMinutes() throws {
     let latest = try XCTUnwrap(DateRangeValue.parse("9999-01-01T00:00Z.."))
     guard case .instant(let minutes)? = latest.start else { return XCTFail("Missing instant") }

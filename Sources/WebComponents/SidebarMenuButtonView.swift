@@ -117,35 +117,40 @@ public enum SidebarMenuButtonControl {
   public final class SidebarMenuButtonHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: SidebarMenuButtonHydration?
 
-    private let button: DOM.Element
+    private var buttons: [DOM.Element] = []
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".sidebar-menu-btn") != nil else { return }
-      instance = SidebarMenuButtonHydration()
+      let buttons = document.querySelectorAll(".sidebar-menu-btn")
+      guard !buttons.isEmpty else { return }
+      let hydration = instance ?? SidebarMenuButtonHydration()
+      instance = hydration
+      hydration.bind(buttons)
     }
 
-    private init?() {
-      guard let button = document.querySelector(".sidebar-menu-btn") else { return nil }
-      self.button = button
-
-      syncDesktopControlState()
-
+    private init() {
       _ = window.addEventListener(
         "resize",
         { [self] (_: Event) in
           self.syncDesktopControlState()
         }, capture: false, passive: true)
+    }
 
-      _ = button.addEventListener(.click) { [self] (event: Event) in
-        event.preventDefault()
-        handleToggle()
+    private func bind(_ buttons: [DOM.Element]) {
+      self.buttons = buttons
+      syncDesktopControlState()
+      for button in buttons where !button.hasAttribute("data-sidebar-menu-button-hydrated") {
+        button.setAttribute("data-sidebar-menu-button-hydrated", "true")
+        _ = button.addEventListener(.click) { [self] (event: Event) in
+          event.preventDefault()
+          handleToggle(from: button)
+        }
       }
 
-      if let pending = document.documentElement.getAttribute("data-early-action"),
+      if let button = buttons.first, let pending = document.documentElement.getAttribute("data-early-action"),
         stringEquals(pending, "sidebar")
       {
         document.documentElement.removeAttribute("data-early-action")
-        handleToggle()
+        handleToggle(from: button)
       }
     }
 
@@ -192,73 +197,63 @@ public enum SidebarMenuButtonControl {
         }
         document.dispatchEvent(CustomEvent(type: "slide-menu-closed", detail: "{}"))
         if focusInside {
-          button.focus()
+          buttons.first?.focus()
         }
       }
 
       if isDesktop {
         guard let sidebar else { return }
-        button.setAttribute(.ariaLabel, state.ariaLabel)
-        button.setAttribute("aria-controls", state.ariaControls)
-        button.setAttribute(.ariaExpanded, state.ariaExpanded)
         if collapsed {
           sidebar.setAttribute("inert", "")
-          button.classList.add("sidebar-btn-collapsed")
         } else {
           sidebar.removeAttribute("inert")
-          button.classList.remove("sidebar-btn-collapsed")
         }
-      } else {
+      }
+      for button in buttons {
         button.setAttribute(.ariaLabel, state.ariaLabel)
         button.setAttribute("aria-controls", state.ariaControls)
         button.setAttribute(.ariaExpanded, state.ariaExpanded)
+        if isDesktop && collapsed {
+          button.classList.add("sidebar-btn-collapsed")
+        } else {
+          button.classList.remove("sidebar-btn-collapsed")
+        }
       }
     }
 
-    private func handleToggle() {
+    private func handleToggle(from button: DOM.Element) {
       // `minWidthBreakpointDesktop`, the width SidebarView shows from.
       // matchMedia takes a StaticString, so the token's value is spelled out.
       if window.matchMedia("(min-width: 1025px)") {
         toggleDesktopSidebar()
       } else {
-        toggleSlideMenu()
+        toggleSlideMenu(from: button)
       }
+      syncDesktopControlState()
     }
 
     private func toggleDesktopSidebar() {
       guard let sidebar = document.querySelector(".sidebar-view") else { return }
-      let sidebarID = desktopSidebarID(for: sidebar)
-      button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: true))
-      button.setAttribute("aria-controls", sidebarID)
       let collapsed = sidebar.classList.contains("sidebar-collapsed")
       if collapsed {
         sidebar.classList.remove("sidebar-collapsed")
-        sidebar.removeAttribute("inert")
-        button.classList.remove("sidebar-btn-collapsed")
-        button.setAttribute(.ariaExpanded, true)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "false", maxAge: 31_536_000)
       } else {
         sidebar.classList.add("sidebar-collapsed")
-        sidebar.setAttribute("inert", "")
-        button.classList.add("sidebar-btn-collapsed")
-        button.setAttribute(.ariaExpanded, false)
         document.setCookie(name: "gnorium-sidebar-collapsed", value: "true", maxAge: 31_536_000)
       }
     }
 
-    private func toggleSlideMenu() {
+    private func toggleSlideMenu(from button: DOM.Element) {
       guard let slideWrapper = document.querySelector(".navbar-slide-wrapper") else { return }
       let isOpen = stringEquals(slideWrapper.dataset["state"] ?? "closed", "open")
       let slideMenu = document.querySelector("#navbar-slide-menu")
-      button.setAttribute(.ariaLabel, SidebarMenuButtonControl.ariaLabel(isDesktop: false))
-      button.setAttribute("aria-controls", "navbar-slide-menu")
       if !isOpen {
         document.dispatchEvent(CustomEvent(type: "slide-menu-opened", detail: "{}"))
         slideMenu?.removeAttribute("inert")
       } else {
         slideMenu?.setAttribute("inert", "")
       }
-      button.setAttribute(.ariaExpanded, !isOpen)
       slideMenu?.setAttribute(.ariaHidden, isOpen)
       _ = slideWrapper.dataset["state"] = isOpen ? "closed" : "open"
       let ellipsisOpen = document.querySelector("#navbar-ellipsis-menu").map { SheetMotion.isOpen($0) } ?? false

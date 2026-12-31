@@ -62,22 +62,26 @@
   /// and applies color scheme changes to the document.
   public class ColorSchemeButtonGroupHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: ColorSchemeButtonGroupHydration?
-    nonisolated(unsafe) private var groups: [DOM.Element] = []
+    private static nonisolated(unsafe) var listening = false
+    private var groups: [DOM.Element] { document.querySelectorAll(".color-scheme-button-group-view") }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".color-scheme-button-group-view") != nil else { return }
-      instance = ColorSchemeButtonGroupHydration()
+      if let instance {
+        instance.bindButtons()
+      } else {
+        instance = ColorSchemeButtonGroupHydration()
+      }
     }
 
     public init?() {
-      let allGroups = document.querySelectorAll(".color-scheme-button-group-view")
-      for group in allGroups {
-        groups.append(group)
-      }
       guard !groups.isEmpty else { return nil }
-
-      initialize()
-      bindEvents()
+      bindButtons()
+      guard !Self.listening else { return }
+      Self.listening = true
+      _ = window.onMediaQueryChange(prefersColorScheme(.dark)) { [self] prefersDark in
+        if let _ = self.savedColorScheme() { return }
+        self.applyScheme(prefersDark ? .dark : .light, persist: false)
+      }
     }
 
     private nonisolated func savedColorScheme() -> CSS.PrefersColorScheme? {
@@ -98,10 +102,14 @@
       applyScheme(scheme, persist: false)
     }
 
-    private nonisolated func bindEvents() {
+    private nonisolated func bindButtons() {
+      var added = false
       for group in groups {
         let buttons = group.querySelectorAll(".button-group-button")
         for button in buttons {
+          guard !button.hasAttribute("data-color-scheme-button-bound") else { continue }
+          button.setAttribute("data-color-scheme-button-bound", "true")
+          added = true
           _ = button.addEventListener("button-group-click") { [self] (event: Event) in
             let isDark = stringEquals(event.detail, "dark")
             self.applyScheme(isDark ? .dark : .light, persist: true)
@@ -109,10 +117,7 @@
         }
       }
 
-      _ = window.onMediaQueryChange(prefersColorScheme(.dark)) { [self] prefersDark in
-        if let _ = self.savedColorScheme() { return }
-        self.applyScheme(prefersDark ? .dark : .light, persist: false)
-      }
+      if added { initialize() }
     }
 
     private nonisolated func applyScheme(_ scheme: CSS.PrefersColorScheme, persist: Bool) {

@@ -134,7 +134,6 @@
         // supports `position-area` and `anchor-name`): compositor-locked
         // scrolling with zero WASM scroll-listener jiggle and automatic edge flips.
         selector("&[data-placement='popover'][data-anchored='true']") {
-          CSS.Property("position-anchor", "--dialog-sheet-anchor")
           CSS.Property("position-area", "block-end span-inline-end")
           CSS.Property("position-try-fallbacks", "flip-block, flip-inline, flip-block flip-inline")
           CSS.Property("position-visibility", "anchors-visible")
@@ -312,14 +311,27 @@
     /// page: native `<dialog open>`, fullscreen element, fill-window artifact
     /// viewer, open blocking top-layer popover (excluding non-blocking tooltips
     /// and floating selection bars), or open `DialogSheetView`.
-    public static func hasBlockingTopLayerOverlay() -> Bool {
-      if document.querySelector("dialog[open]") != nil { return true }
-      if document.fullscreenElement != nil { return true }
-      if document.querySelector(".artifact-view[data-fills-window='true']") != nil { return true }
-      if document.querySelector(
-        "[popover]:popover-open:not(.tooltip-view[data-portal='true']):not(.reactions-when-popover):not(.quote-passage-bar)"
-      ) != nil { return true }
-      for sheet in document.querySelectorAll(".dialog-sheet") where isOpen(sheet) {
+    /// A control in the foreground overlay keeps its own keyboard navigation.
+    public static func hasBlockingTopLayerOverlay(above element: DOM.Element? = nil) -> Bool {
+      func blocks(_ overlay: DOM.Element) -> Bool {
+        guard let element else { return true }
+        return !overlay.contains(element)
+      }
+      for dialog in document.querySelectorAll("dialog[open]") where blocks(dialog) { return true }
+      for popover in document.querySelectorAll(
+        "[popover]:popover-open:not(.dialog-sheet):not(.tooltip-view[data-portal='true']):not(.reactions-when-popover):not(.quote-passage-bar)"
+      ) where blocks(popover) { return true }
+      let frontSheet = DialogSheet.topmostOpenSheet
+      if let frontSheet {
+        if blocks(frontSheet) { return true }
+      } else {
+        for sheet in openDialogSheets() where blocks(sheet) { return true }
+      }
+      // A promoted sheet can cover a fullscreen viewer. A viewer opened
+      // inside that sheet can in turn cover the sheet's other controls.
+      let scope = frontSheet ?? document.documentElement
+      if let fullscreen = document.fullscreenElement, scope.contains(fullscreen), blocks(fullscreen) { return true }
+      for viewer in scope.querySelectorAll(".artifact-view[data-fills-window='true']") where blocks(viewer) {
         return true
       }
       return false

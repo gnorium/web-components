@@ -34,6 +34,18 @@ final class NumberRangeValueTests: XCTestCase {
     XCTAssertNil(NumberRangeValue.number("-"))
   }
 
+  func testUnambiguousDecimalSeparatorAndCanonicalEndpointLimit() {
+    for value in ["0...5", "...5", "-1...0", "1....2", "0..1..2"] {
+      XCTAssertNil(NumberRangeValue.parse(value), value)
+    }
+    XCTAssertEqual(NumberRangeValue.parse("0.. .5")?.param, "0..0.5")
+    XCTAssertEqual(NumberRangeValue.from(start: "0.", end: ".5")?.param, "0..0.5")
+    let digits = String(repeating: "1", count: 30)
+    XCTAssertEqual(NumberRangeValue.parse(".\(digits)..")?.param, "0.\(digits)..")
+    XCTAssertNil(NumberRangeValue.parse(".\(digits)1.."))
+    XCTAssertNil(NumberRangeValue.from(start: "-.\(digits)", end: ""))
+  }
+
   /// Two typed ends make the value the hidden input submits; none, nothing.
   func testTypedEnds() {
     XCTAssertEqual(NumberRangeInputView.param(start: "100", end: ""), "100..")

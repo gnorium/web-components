@@ -3,6 +3,29 @@ import XCTest
 @testable import WebComponents
 
 final class InteractiveHydrationTests: XCTestCase {
+  func testLookupNavigationSkipsDisabledOptionsInBothDirections() throws {
+    let disabled = [true, false, true, false, true]
+    func move(_ key: String, from index: Int?) throws -> Int? {
+      let movement = try XCTUnwrap(LookupNavigation(key: key))
+      return movement.destination(from: index, count: disabled.count) { disabled[$0] }
+    }
+    XCTAssertEqual(try move("ArrowDown", from: nil), 1)
+    XCTAssertEqual(try move("ArrowUp", from: nil), 3)
+    XCTAssertEqual(try move("ArrowDown", from: 1), 3)
+    XCTAssertEqual(try move("ArrowDown", from: 3), 1)
+    XCTAssertEqual(try move("ArrowUp", from: 1), 3)
+    XCTAssertEqual(try move("Home", from: 3), 1)
+    XCTAssertEqual(try move("End", from: 1), 3)
+    XCTAssertNil(LookupNavigation(key: "Tab"))
+    for movement in [LookupNavigation.first, .last, .next, .previous] {
+      XCTAssertNil(movement.destination(from: nil, count: 4) { _ in true })
+      XCTAssertNil(movement.destination(from: nil, count: 0) { _ in
+        XCTFail("An empty menu has no candidates")
+        return false
+      })
+    }
+  }
+
   func testReaderGutterUsesTheInsideBorderEdge() {
     let left = 90.25
     let code = 123.75
@@ -60,10 +83,137 @@ final class InteractiveHydrationTests: XCTestCase {
     return try String(contentsOf: url, encoding: .utf8)
   }
 
-  private func section(_ text: String, from start: String, to end: String) throws -> Substring {
+  private func section(_ text: String, from start: String, to end: String) throws -> String {
     let first = try XCTUnwrap(text.range(of: start), start)
     let last = try XCTUnwrap(text[first.upperBound...].range(of: end), end)
-    return text[first.lowerBound..<last.lowerBound]
+    return String(text[first.lowerBound..<last.lowerBound])
+  }
+
+  func testValidationExcludesInertAndNativelyDisabledControls() throws {
+    let validation = try source("FieldValidationMessageView")
+    let eligibility = try section(validation, from: "static func isEnabled(", to: "static func message(")
+    XCTAssertTrue(eligibility.contains(#"control.hasAttribute("disabled")"#))
+    XCTAssertTrue(eligibility.contains(#"control.closest("[inert]")"#))
+    // Comparing the matched node leaves a first legend's enabled descendants alone.
+    XCTAssertTrue(eligibility.contains(#"control.closest(":disabled")?.id != control.id"#))
+    XCTAssertTrue(eligibility.contains("guard isEnabled(control)"))
+    for name in ["DropdownView", "NumberRangeInputView"] {
+      XCTAssertTrue(try source(name).contains("FieldValidationHydration.isEnabled(field)"), name)
+    }
+  }
+
+  func testUnlockPreservesNestedLocksAndSummaryInspectionControls() throws {
+    let region = try source("Support/DisabledRegion")
+    let unlock = try section(region, from: "for taken in", to: #"taken.removeAttribute("inert")"#)
+    XCTAssertTrue(unlock.contains(#"parentElement?.closest("[data-disabled-region='true']")"#))
+    let summary = try section(region, from: "for control in summary", to: "shut(control)")
+    XCTAssertTrue(summary.contains(#"control.closest("[data-disabled-region-allow='true']")"#))
+  }
+
+  func testMenuPressAndDisabledActivationGuards() throws {
+    let menu = try source("MenuButtonView")
+    let press = try section(menu, from: "menuButton.addEventListener(.mousedown", to: "self.pointerDownInside = true")
+    XCTAssertTrue(press.contains("guard self.isOpen"))
+    let open = try section(menu, from: "private func openMenu()", to: "focusFirstItem()")
+    XCTAssertTrue(open.contains("pointerDownInside = false"))
+    let select = try section(menu, from: "guard !isItemDisabled(item) else", to: "return")
+    XCTAssertTrue(select.contains("event?.preventDefault()"))
+  }
+
+  func testCoveredDropdownIgnoresKeydownBeforeMovingFocus() throws {
+    let dropdown = try section(source("DropdownView"), from: "private func pressed(", to: "searchInput.focus()")
+    XCTAssertTrue(dropdown.contains("!event.defaultPrevented"))
+    XCTAssertTrue(dropdown.contains("!SheetMotion.hasBlockingTopLayerOverlay(above: container)"))
+    XCTAssertTrue(try source("SheetView").contains("!overlay.contains(element)"))
+  }
+
+  func testLookupPreventsNativeNavigationAndSelection() throws {
+    let lookup = try source("LookupView")
+    let input = try section(lookup, from: "private func handleInputKeydown", to: "private func handleMenuItemKeydown")
+    XCTAssertTrue(try section(input, from: #""ArrowDown""#, to: "moveFocus(").contains("event.preventDefault()"))
+    XCTAssertTrue(try section(input, from: #""Enter""#, to: "selectMenuItem(").contains("event.preventDefault()"))
+    let options = try section(lookup, from: "private func handleMenuItemKeydown", to: "private func moveFocus")
+    let move = try section(options, from: "LookupNavigation(key:", to: "moveFocus(")
+    let select = try section(options, from: #""Enter""#, to: "selectMenuItem(")
+    XCTAssertTrue(move.contains("event.preventDefault()"))
+    XCTAssertTrue(select.contains("event.preventDefault()"))
+    XCTAssertTrue(lookup.contains("isDisabled: { isItemDisabled(menuItems[$0]) }"))
+    XCTAssertTrue(lookup.contains(#"item.setAttribute("tabindex", "-1")"#))
+  }
+
+  func testAccordionCloseKeepsPersistentActionVisible() throws {
+    let close = try section(source("AccordionView"), from: "private func beginClose(", to: "private func completeClose(")
+    XCTAssertTrue(close.contains(#"!stringEquals(actionButton.dataset["always-visible"]"#))
+  }
+
+  func testOutlinerBindsFrozenHandlesAndChecksStateBeforeGrabbing() throws {
+    let outliner = try source("OutlinerView")
+    let bind = try section(outliner, from: "private func bind(_ item:", to: "self.grab(item)")
+    XCTAssertFalse(bind.contains("!isFrozen(item)"))
+    XCTAssertTrue(bind.contains("self.canActOn(item)"))
+    let grab = try section(outliner, from: "private func grab(", to: "held = item")
+    XCTAssertTrue(grab.contains("guard canActOn(item)"))
+  }
+
+  func testRepeatHydrationBindsEachListenerOncePerTarget() throws {
+    for (view, target, marker) in [
+      ("SidebarMenuButtonView", "button", "sidebar-menu-button-hydrated"),
+      ("ButtonGroupView", "button", "button-group-bound"),
+      ("ColorSchemeButtonGroupView", "button", "color-scheme-button-bound"),
+      ("ContrastButtonGroupView", "button", "contrast-button-bound"),
+      ("CodeView", "viewer", "code-viewer-bound"),
+      ("CodeView", "toggle", "code-toggle-bound"),
+    ] {
+      let body = try source(view)
+      XCTAssertTrue(body.contains("!\(target).hasAttribute(\"data-\(marker)\")"), view)
+      XCTAssertTrue(body.contains("\(target).setAttribute(\"data-\(marker)\", \"true\")"), view)
+    }
+    for view in ["ColorSchemeButtonGroupView", "ContrastButtonGroupView"] {
+      let body = try source(view)
+      XCTAssertTrue(body.contains("instance.bindButtons()"))
+      let listener = try section(body, from: "guard !Self.listening", to: "window.onMediaQueryChange")
+      XCTAssertTrue(listener.contains("Self.listening = true"))
+    }
+    XCTAssertTrue(try source("SidebarMenuButtonView").contains("instance ?? SidebarMenuButtonHydration()"))
+  }
+
+  func testDisablingAPickerContainerCoversBoundAndUnboundRoots() throws {
+    for view in ["DatePickerView", "TimeInputView", "NumberRangeInputView"] {
+      let method = try section(source(view), from: "public static func setDisabled(", to: "\n    }")
+      XCTAssertTrue(method.contains("for control in instance.instances where control.isInside(root)"), view)
+      XCTAssertTrue(method.contains("setUnhydratedFilterControlsDisabled("), view)
+    }
+    let state = try source("Support/FilterControlState")
+    XCTAssertTrue(state.contains("root.classList.contains(viewClass)"))
+    XCTAssertTrue(state.contains(":not([data-hydrated])"))
+    XCTAssertTrue(state.contains("root.querySelectorAll(selector)"))
+    XCTAssertTrue(state.contains("view.querySelectorAll(controls)"))
+  }
+
+  func testPopoverSetsAndReleasesItsInlineAnchor() throws {
+    let sheet = try source("DialogSheetView")
+    XCTAssertTrue(sheet.contains(#"opener.style.setProperty("anchor-name", names)"#))
+    XCTAssertTrue(sheet.contains(#"sheet.style.setProperty("position-anchor", name)"#))
+    XCTAssertTrue(sheet.contains(#"sheet.style.removeProperty("position-anchor")"#))
+  }
+
+  func testSliderDragAndKeyboardShareComputedDirection() throws {
+    let slider = try source("SliderView")
+    XCTAssertTrue(slider.contains(#"window.getComputedStyle(slider).getPropertyValue("direction")"#))
+    XCTAssertTrue(slider.contains("dragRTL = isRTL(slider)"))
+    XCTAssertTrue(slider.contains("let rtl = isRTL(slider)"))
+  }
+
+  func testPageChangeReconcilesHistoryAndGenericSubrows() throws {
+    let table = try source("TableView")
+    let rows = try section(table, from: "private func subrowGroupID(", to: "private func toggleSubrowGroup(")
+    for key in ["data-run-id", "data-subrow-id", "data-parent-child-run-id", "data-subrow-parent-id"] {
+      XCTAssertTrue(rows.contains(key), key)
+    }
+    XCTAssertTrue(rows.contains(#"owned(".lemma-history-sub-row, .table-sub-row")"#))
+    let paging = try section(table, from: "private func goToPage(", to: "public enum TableFactory")
+    XCTAssertTrue(paging.contains("TableView.isSubrowVisible("))
+    XCTAssertTrue(paging.contains("expandedParentIDs: expandedSubrowGroups"))
   }
 
   func testReaderPresentationCannotWriteAGapShiftOrRepeatStyleWrites() throws {

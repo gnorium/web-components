@@ -34,6 +34,7 @@ public enum PaginationURL {
       let keyEnd = stringIndexOf(parameter, "=") ?? parameter.utf8.count
       let key = stringSubstring(parameter, from: 0, to: keyEnd)
       if stringEquals(key, keyName) {
+        if found { continue }
         parameters.append("\(keyName)=\(page)")
         found = true
       } else {

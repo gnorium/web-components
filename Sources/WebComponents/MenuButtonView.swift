@@ -107,7 +107,7 @@
         // Menu
         div {
           for item in menuItems {
-            if let url = item.url, LinkView.isSafeURL(url) {
+            if !item.disabled, let url = item.url, LinkView.isSafeURL(url) {
               a {
                 renderItemContent(item)
               }
@@ -182,11 +182,11 @@
             cursor(.default).important()
             pointerEvents(.none).important()
           }
-          descendant(".menu-item:hover:not(.disabled)") {
+          descendant(".menu-item:hover:not([data-disabled='true'])") {
             backgroundColor(backgroundColorInteractiveSubtle).important()
             color(colorBlue).important()
           }
-          descendant(".menu-item[data-destructive='true']:hover:not(.disabled)") {
+          descendant(".menu-item[data-destructive='true']:hover:not([data-disabled='true'])") {
             backgroundColor(backgroundColorRedSubtle).important()
             color(colorRed).important()
           }
@@ -335,6 +335,7 @@
       // Track pointer presses inside the component so Safari focusout with null
       // relatedTarget does not prematurely close before click runs.
       _ = menuButton.addEventListener(.mousedown) { [self] _ in
+        guard self.isOpen else { return }
         self.pointerDownInside = true
       }
 
@@ -403,6 +404,7 @@
     }
 
     private func openMenu() {
+      pointerDownInside = false
       if focusOutTimer != 0 {
         clearTimeout(focusOutTimer)
         focusOutTimer = 0
@@ -439,7 +441,10 @@
     }
 
     private func selectMenuItem(_ item: DOM.Element, event: Event? = nil) {
-      guard !isItemDisabled(item) else { return }
+      guard !isItemDisabled(item) else {
+        event?.preventDefault()
+        return
+      }
 
       if stringEquals(item.tagName, "A"), let event,
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button != 0

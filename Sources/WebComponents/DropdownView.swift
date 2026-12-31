@@ -1709,7 +1709,7 @@ public struct DropdownView: HTMLContent {
         FieldValidationHydration.owner(of: field)?.id == form.id,
         let container
       else { return true }
-      if field.hasAttribute("disabled") {
+      if !FieldValidationHydration.isEnabled(field) {
         setInvalid(false)
         return true
       }
@@ -1844,7 +1844,9 @@ public struct DropdownView: HTMLContent {
     /// move its highlight, Enter chooses, Escape closes, Tab closes and lets
     /// focus move on.
     private func pressed(_ event: Event) {
-      guard self.isOpen, self.isConnected else { return }
+      guard !event.defaultPrevented, isOpen, let container, container.isConnected,
+        !SheetMotion.hasBlockingTopLayerOverlay(above: container)
+      else { return }
       if let searchInput, !event.metaKey && !event.ctrlKey && !event.altKey && stringIsAlphanumeric(event.key) {
         searchInput.focus()
       } else if stringEquals(event.key, "Tab") {

@@ -1,3 +1,24 @@
+import EmbeddedSwiftUtilities
+
+enum DialogSheetAnchor {
+  static func name(for sheetID: Int32) -> String {
+    stringJoin(["--dialog-sheet-anchor-", intToString(Int(sheetID))], separator: "")
+  }
+
+  /// An opener can anchor more than one sheet. Closing one releases only its name.
+  static func updating(_ names: String, name: String, active: Bool) -> String {
+    var kept: [String] = []
+    for part in stringSplit(names, separator: ",") {
+      let existing = stringTrim(part)
+      if !stringIsEmpty(existing), !stringEquals(existing, "none"), !stringEquals(existing, name) {
+        kept.append(existing)
+      }
+    }
+    if active { kept.append(name) }
+    return stringJoin(kept, separator: ", ")
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -127,7 +148,6 @@
 
 #if CLIENT
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import WebAPIs
   import WebTypes
 
@@ -162,7 +182,7 @@
     /// Whether the currently open popover is positioned natively via CSS Anchor
     /// Positioning (zero JS/WASM work on scroll).
     private var cssAnchored = false
-    /// Element currently carrying `anchor-name: --dialog-sheet-anchor`.
+    /// The opener carrying this sheet's CSS anchor name.
     private var anchoredOpener: DOM.Element?
     /// Native CSS Anchor Positioning feature detection (runs once per page).
     private static let supportsCSSAnchor: Bool = {
@@ -190,6 +210,11 @@
     /// Open `DialogSheet` instances ordered by most recent open/pop so only the
     /// topmost sheet handles Escape, Tab focus trapping, and arrow suppression.
     private nonisolated(unsafe) static var openStack: [DialogSheet] = []
+
+    static var topmostOpenSheet: DOM.Element? {
+      openStack.last(where: { $0.isOpen && $0.sheet.isConnected })?.sheet
+    }
+
     private nonisolated(unsafe) static var listening = false
     private var placementQueued = false
 
@@ -211,6 +236,7 @@
           remaining.append(inst)
         } else {
           inst.releaseBackgroundInert()
+          inst.clearCSSAnchor()
         }
       }
       openStack = remaining
@@ -453,7 +479,10 @@
       followsOpener = follows
       clearCSSAnchor()
       if follows, let opener, Self.supportsCSSAnchor {
-        opener.style.setProperty("anchor-name", "--dialog-sheet-anchor")
+        let name = DialogSheetAnchor.name(for: sheet.id)
+        let names = DialogSheetAnchor.updating(opener.style.getPropertyValue("anchor-name"), name: name, active: true)
+        opener.style.setProperty("anchor-name", names)
+        sheet.style.setProperty("position-anchor", name)
         anchoredOpener = opener
         cssAnchored = true
         sheet.setAttribute(data("anchored"), "true")
@@ -481,7 +510,14 @@
 
     private func clearCSSAnchor() {
       if let previous = anchoredOpener {
-        _ = previous.style.removeProperty("anchor-name")
+        let names = DialogSheetAnchor.updating(
+          previous.style.getPropertyValue("anchor-name"), name: DialogSheetAnchor.name(for: sheet.id), active: false)
+        if stringIsEmpty(names) {
+          _ = previous.style.removeProperty("anchor-name")
+        } else {
+          previous.style.setProperty("anchor-name", names)
+        }
+        _ = sheet.style.removeProperty("position-anchor")
         anchoredOpener = nil
       }
       cssAnchored = false

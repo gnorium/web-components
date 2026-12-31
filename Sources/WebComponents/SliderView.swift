@@ -368,6 +368,10 @@ enum SliderArithmetic {
       slider.dispatchEvent(CustomEvent(type: type, detail: intToString(value(of: slider))))
     }
 
+    private static func isRTL(_ slider: DOM.Element) -> Bool {
+      stringEquals(window.getComputedStyle(slider).getPropertyValue("direction"), "rtl")
+    }
+
     /// The track's box and direction kept for the drag (`dragTrack*`).
     /// Whether it has a width to measure by.
     static func measureTrack(of slider: DOM.Element) -> Bool {
@@ -375,7 +379,7 @@ enum SliderArithmetic {
       else { return false }
       dragTrackLeft = box.left
       dragTrackWidth = box.width
-      dragRTL = stringEquals(slider.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
+      dragRTL = isRTL(slider)
       return true
     }
 
@@ -473,7 +477,7 @@ enum SliderArithmetic {
         let page = max(1, attribute(slider, data("page-step"), SliderArithmetic.saturatingMultiply(step, 10)))
         // Right and Up are forward, mirrored right to left for the arrows
         // along the track.
-        let rtl = stringEquals(slider.closest("[dir]")?.getAttribute("dir") ?? "", "rtl")
+        let rtl = isRTL(slider)
         let now = value(of: slider)
         let next: Int
         if stringEquals(key, "ArrowRight") {

@@ -61,22 +61,26 @@
   /// and applies contrast changes to the document.
   public class ContrastButtonGroupHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: ContrastButtonGroupHydration?
-    nonisolated(unsafe) private var groups: [DOM.Element] = []
+    private static nonisolated(unsafe) var listening = false
+    private var groups: [DOM.Element] { document.querySelectorAll(".contrast-button-group-view") }
 
     public static func hydrateIfPresent() {
-      guard document.querySelector(".contrast-button-group-view") != nil else { return }
-      instance = ContrastButtonGroupHydration()
+      if let instance {
+        instance.bindButtons()
+      } else {
+        instance = ContrastButtonGroupHydration()
+      }
     }
 
     public init?() {
-      let allGroups = document.querySelectorAll(".contrast-button-group-view")
-      for group in allGroups {
-        groups.append(group)
-      }
       guard !groups.isEmpty else { return nil }
-
-      initialize()
-      bindEvents()
+      bindButtons()
+      guard !Self.listening else { return }
+      Self.listening = true
+      _ = window.onMediaQueryChange(prefersContrast(.more)) { [self] prefersMore in
+        if let _ = self.savedContrast() { return }
+        self.applyContrast(prefersMore ? .more : .less, persist: false)
+      }
     }
 
     private nonisolated func savedContrast() -> CSS.PrefersContrast? {
@@ -97,10 +101,14 @@
       applyContrast(contrast, persist: false)
     }
 
-    private nonisolated func bindEvents() {
+    private nonisolated func bindButtons() {
+      var added = false
       for group in groups {
         let buttons = group.querySelectorAll(".button-group-button")
         for button in buttons {
+          guard !button.hasAttribute("data-contrast-button-bound") else { continue }
+          button.setAttribute("data-contrast-button-bound", "true")
+          added = true
           _ = button.addEventListener("button-group-click") { [self] (event: Event) in
             let isIncreased = stringEquals(event.detail, "increased")
             self.applyContrast(isIncreased ? .more : .less, persist: true)
@@ -108,10 +116,7 @@
         }
       }
 
-      _ = window.onMediaQueryChange(prefersContrast(.more)) { [self] prefersMore in
-        if let _ = self.savedContrast() { return }
-        self.applyContrast(prefersMore ? .more : .less, persist: false)
-      }
+      if added { initialize() }
     }
 
     private nonisolated func applyContrast(_ contrast: CSS.PrefersContrast, persist: Bool) {

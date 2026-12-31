@@ -796,25 +796,14 @@ public struct TimeInputView: HTMLContent {
 
     /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
-      if let hydration = instance,
-        let match = hydration.instances.first(where: { $0.isInside(root) })
-      {
-        match.setDisabled(disabled)
-        return
+      if let instance {
+        for control in instance.instances where control.isInside(root) {
+          control.setDisabled(disabled)
+        }
       }
-      root.setAttribute(data("disabled"), disabled)
-      let hidden = root.querySelector(".time-input-value")
-      let field = root.querySelector(".time-input-field .text-input-input")
-      let toggle = root.querySelector(".time-input-toggle")
-      if disabled {
-        hidden?.setAttribute("disabled", "")
-        field?.setAttribute("disabled", "")
-        toggle?.setAttribute("disabled", "")
-      } else {
-        hidden?.removeAttribute("disabled")
-        field?.removeAttribute("disabled")
-        toggle?.removeAttribute("disabled")
-      }
+      setUnhydratedFilterControlsDisabled(
+        disabled, in: root, viewClass: "time-input-view",
+        controls: ".time-input-value, .time-input-field .text-input-input, .time-input-toggle")
     }
 
     /// Disposes any time input instances at or inside `root` (and prunes already

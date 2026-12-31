@@ -800,7 +800,7 @@ public struct AccordionView: HTMLContent {
       let generation = motionGeneration
       self.isOpen = false
       chevronEl?.setAttribute(data("expanded"), "false")
-      if let actionButton = self.actionButton {
+      if let actionButton, !stringEquals(actionButton.dataset["always-visible"] ?? "false", "true") {
         actionButton.setAttribute(data("visible"), "false")
       }
 

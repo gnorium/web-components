@@ -356,6 +356,7 @@ public struct NumberRangeInputView: HTMLContent {
     /// popover and surfacing the accessible range error.
     fileprivate func validateForSubmit(form: DOM.Element) -> Bool {
       guard isConnected, !lifecycle.disposed, !isControlDisabled() else { return true }
+      if let field, !FieldValidationHydration.isEnabled(field) { return true }
       let owner: DOM.Element?
       if let valueInput, let formAttr = valueInput.getAttribute("form"), !stringIsEmpty(formAttr) {
         owner = document.getElementById(formAttr)
@@ -588,28 +589,17 @@ public struct NumberRangeInputView: HTMLContent {
 
     /// Synchronizes disabled state across visible controls and the named hidden value input.
     public static func setDisabled(_ disabled: Bool, in root: DOM.Element) {
-      if let hydration = instance,
-        let match = hydration.instances.first(where: { $0.isInside(root) })
-      {
-        match.setDisabled(disabled)
-        return
+      if let instance {
+        for control in instance.instances where control.isInside(root) {
+          control.setDisabled(disabled)
+        }
       }
-      root.setAttribute(data("disabled"), disabled)
-      let hidden = root.querySelector(".number-range-input-value")
-      let field = root.querySelector(".number-range-input-field .text-input-input")
-      let start = root.querySelector(".number-range-input-start .text-input-input")
-      let end = root.querySelector(".number-range-input-end .text-input-input")
-      if disabled {
-        hidden?.setAttribute("disabled", "")
-        field?.setAttribute("disabled", "")
-        start?.setAttribute("disabled", "")
-        end?.setAttribute("disabled", "")
-      } else {
-        hidden?.removeAttribute("disabled")
-        field?.removeAttribute("disabled")
-        start?.removeAttribute("disabled")
-        end?.removeAttribute("disabled")
-      }
+      setUnhydratedFilterControlsDisabled(
+        disabled, in: root, viewClass: "number-range-input-view",
+        controls: """
+          .number-range-input-value, .number-range-input-field .text-input-input,
+          .number-range-input-start .text-input-input, .number-range-input-end .text-input-input
+          """)
     }
 
     public init() {

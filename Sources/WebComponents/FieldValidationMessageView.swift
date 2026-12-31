@@ -441,11 +441,17 @@ public enum FieldValidationARIA {
       }
     }
 
-    /// Enabled and drawn: a control in a collapsed or hidden section is not
-    /// the reader's to fill, so it neither blocks the form nor takes focus.
+    /// Applies to native inputs and to the hidden values of composite fields.
+    static func isEnabled(_ control: DOM.Element) -> Bool {
+      if control.hasAttribute("disabled") || control.closest("[inert]") != nil { return false }
+      // Match the control itself. A disabled fieldset still matches above
+      // an enabled control in its first legend.
+      return control.closest(":disabled")?.id != control.id
+    }
+
+    /// A collapsed or hidden field neither blocks submission nor takes focus.
     static func isLive(_ control: DOM.Element) -> Bool {
-      if let _ = control.getAttribute("disabled") { return false }
-      guard let rect = control.getBoundingClientRect() else { return false }
+      guard isEnabled(control), let rect = control.getBoundingClientRect() else { return false }
       return rect.width > 0 || rect.height > 0
     }
 

@@ -72,22 +72,10 @@ public struct NumberRangeValue: Sendable, Equatable {
   /// or for a range open at both ends.
   public static func parse(_ string: String) -> NumberRangeValue? {
     let trimmed = stringTrim(string)
-    guard let dots = stringIndexOf(trimmed, "..") else { return nil }
-    let lower = stringTrim(stringSubstring(trimmed, from: 0, to: dots))
-    let upper = stringTrim(stringSubstring(trimmed, from: dots + 2))
-    var start: String?
-    var end: String?
-    if !stringIsEmpty(lower) {
-      guard isNumber(lower) else { return nil }
-      start = lower
-    }
-    if !stringIsEmpty(upper) {
-      guard isNumber(upper) else { return nil }
-      end = upper
-    }
-    if case .none = start, case .none = end { return nil }
-    if let start, let end, let first = number(start), let last = number(end), last < first { return nil }
-    return NumberRangeValue(start: start, end: end)
+    guard !stringContains(trimmed, "..."), let dots = stringIndexOf(trimmed, "..") else { return nil }
+    return from(
+      start: stringSubstring(trimmed, from: 0, to: dots),
+      end: stringSubstring(trimmed, from: dots + 2))
   }
 
   /// The range two typed ends make: `start..end`, an empty end left open;
@@ -146,7 +134,8 @@ public struct NumberRangeValue: Sendable, Equatable {
         return false
       }
     }
-    return digits > 0
+    // A leading point adds a zero to the serialized endpoint.
+    return digits > 0 && (bytes.count < 32 || canonical(text).utf8.count <= 32)
   }
 
   /// A decimal's value; nil for one that is not (`isNumber`).

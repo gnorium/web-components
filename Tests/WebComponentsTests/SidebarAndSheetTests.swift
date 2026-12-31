@@ -1,3 +1,4 @@
+import CSSBuilder
 import DOMBuilder
 import HTMLBuilder
 import WebTypes
@@ -63,6 +64,33 @@ final class SidebarAndSheetTests: XCTestCase {
   }
 
   // MARK: - SheetView SSR closed inert
+
+  func testPopoverAnchorsAreUniqueAndStayOutOfSharedStyles() {
+    let first = DialogSheetAnchor.name(for: 17)
+    let second = DialogSheetAnchor.name(for: 18)
+    XCTAssertNotEqual(first, second)
+    XCTAssertEqual(first, DialogSheetAnchor.name(for: 17))
+    XCTAssertTrue(first.hasPrefix("--"))
+    let sheets = HTMLGlobalStyle.collecting {
+      _ = SheetView(placement: .popover) { "Popover" }.build()
+      _ = DialogSheetView(class: "preview", ariaLabel: "Preview").build()
+    }
+    let css = sheets.currentStyleSheets().map(\.css).joined(separator: "\n")
+    XCTAssertTrue(css.contains("position-area:"))
+    XCTAssertTrue(css.contains("position-try-fallbacks:"))
+    XCTAssertFalse(css.contains("position-anchor:"))
+  }
+
+  func testClosingOnePopoverKeepsOtherAnchorsOnTheSameOpener() {
+    let first = DialogSheetAnchor.name(for: 31)
+    let second = DialogSheetAnchor.name(for: 32)
+    let one = DialogSheetAnchor.updating("", name: first, active: true)
+    let both = DialogSheetAnchor.updating(one, name: second, active: true)
+    XCTAssertEqual(both, "\(first), \(second)")
+    XCTAssertEqual(DialogSheetAnchor.updating(both, name: first, active: false), second)
+    XCTAssertEqual(DialogSheetAnchor.updating(both, name: second, active: false), first)
+    XCTAssertEqual(DialogSheetAnchor.updating(one, name: first, active: false), "")
+  }
 
   func testSheetViewEmitsClosedStateAriaHiddenAndInertAcrossPlacements() throws {
     let placements: [(SheetView.Placement, String)] = [

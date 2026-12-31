@@ -1,3 +1,37 @@
+import EmbeddedSwiftUtilities
+
+enum LookupNavigation {
+  case next, previous, first, last
+
+  init?(key: String) {
+    if stringEquals(key, "ArrowDown") { self = .next }
+    else if stringEquals(key, "ArrowUp") { self = .previous }
+    else if stringEquals(key, "Home") { self = .first }
+    else if stringEquals(key, "End") { self = .last }
+    else { return nil }
+  }
+
+  /// Search at most one circuit, including when all options are disabled.
+  func destination(from index: Int?, count: Int, isDisabled: (Int) -> Bool) -> Int? {
+    guard count > 0 else { return nil }
+    var candidate: Int
+    let step: Int
+    switch self {
+    case .next: (candidate, step) = ((index ?? -1) + 1, 1)
+    case .previous: (candidate, step) = ((index ?? count) - 1, -1)
+    case .first: (candidate, step) = (0, 1)
+    case .last: (candidate, step) = (count - 1, -1)
+    }
+    for _ in 0..<count {
+      if candidate < 0 { candidate = count - 1 }
+      if candidate >= count { candidate = 0 }
+      if !isDisabled(candidate) { return candidate }
+      candidate += step
+    }
+    return nil
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -102,7 +136,6 @@
 #if CLIENT
   import DesignTokens
   import DOMBuilder
-  import EmbeddedSwiftUtilities
   import HTMLBuilder
   import WebAPIs
   import WebTypes
@@ -213,6 +246,8 @@
 
       // Menu item clicks
       for (index, item) in menuItems.enumerated() {
+        // List items need a programmatic focus target outside the Tab order.
+        item.setAttribute("tabindex", "-1")
         _ = item.addEventListener(.click) { [self] _ in
           self.selectMenuItem(item)
         }
@@ -234,7 +269,7 @@
       }
       menu?.setAttribute(data("expanded"), true)
       isOpen = true
-      if !Self.openLookups.contains(where: { $0 === self }) {
+      if !Self.openLookups.contains(where: { $0.lookup.id == self.lookup.id }) {
         Self.openLookups.append(self)
       }
     }
@@ -247,16 +282,15 @@
       menu?.setAttribute(data("expanded"), false)
       isOpen = false
       currentFocusIndex = -1
-      Self.openLookups.removeAll { $0 === self }
+      Self.openLookups.removeAll { $0.lookup.id == self.lookup.id }
+    }
+
+    private func isItemDisabled(_ item: DOM.Element) -> Bool {
+      stringEquals(item.getAttribute("aria-disabled") ?? "", "true")
     }
 
     private func selectMenuItem(_ item: DOM.Element) {
-      if let ariaDisabled = item.getAttribute("aria-disabled"),
-        stringEquals(ariaDisabled, "true")
-      {
-        return
-      }
-
+      guard !isItemDisabled(item) else { return }
       guard let value = item.getAttribute("data-value") else { return }
 
       // Update input value
@@ -274,16 +308,10 @@
     private func handleInputKeydown(_ event: Event) {
       let key = event.key
 
-      if stringEquals(key, "ArrowDown") {
-        if !isOpen {
-          openMenu()
-        } else if !menuItems.isEmpty {
-          focusFirstItem()
-        }
-      } else if stringEquals(key, "ArrowUp") {
-        if !isOpen {
-          openMenu()
-        }
+      if stringEquals(key, "ArrowDown") || stringEquals(key, "ArrowUp") {
+        event.preventDefault()
+        if !isOpen { openMenu() }
+        moveFocus(stringEquals(key, "ArrowDown") ? .first : .last, from: nil)
       } else if stringEquals(key, "Escape") {
         if isOpen {
           event.preventDefault()
@@ -292,6 +320,7 @@
         }
       } else if stringEquals(key, "Enter") {
         if isOpen && currentFocusIndex >= 0 && currentFocusIndex < menuItems.count {
+          event.preventDefault()
           selectMenuItem(menuItems[currentFocusIndex])
         }
       }
@@ -300,14 +329,9 @@
     private func handleMenuItemKeydown(_ event: Event, index: Int) {
       let key = event.key
 
-      if stringEquals(key, "ArrowDown") {
-        focusNextItem()
-      } else if stringEquals(key, "ArrowUp") {
-        focusPreviousItem()
-      } else if stringEquals(key, "Home") {
-        focusFirstItem()
-      } else if stringEquals(key, "End") {
-        focusLastItem()
+      if let movement = LookupNavigation(key: key) {
+        event.preventDefault()
+        moveFocus(movement, from: index)
       } else if stringEquals(key, "Escape") {
         event.preventDefault()
         event.stopPropagation()
@@ -322,35 +346,17 @@
           }
         }
       } else if stringEquals(key, "Enter") {
+        event.preventDefault()
         selectMenuItem(menuItems[index])
       }
     }
 
-    private func focusNextItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = (currentFocusIndex + 1) % menuItems.count
-      menuItems[currentFocusIndex].focus()
-    }
-
-    private func focusPreviousItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = currentFocusIndex - 1
-      if currentFocusIndex < 0 {
-        currentFocusIndex = menuItems.count - 1
+    private func moveFocus(_ movement: LookupNavigation, from index: Int?) {
+      if let next = movement.destination(
+        from: index, count: menuItems.count, isDisabled: { isItemDisabled(menuItems[$0]) })
+      {
+        menuItems[next].focus()
       }
-      menuItems[currentFocusIndex].focus()
-    }
-
-    private func focusFirstItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = 0
-      menuItems[currentFocusIndex].focus()
-    }
-
-    private func focusLastItem() {
-      guard !menuItems.isEmpty else { return }
-      currentFocusIndex = menuItems.count - 1
-      menuItems[currentFocusIndex].focus()
     }
   }
 

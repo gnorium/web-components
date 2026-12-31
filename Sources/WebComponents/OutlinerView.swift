@@ -2148,9 +2148,8 @@ public enum OutlineDragOffset {
     }
 
     private func bind(_ item: DOM.Element) {
-      // A handle drawn disabled, or a marker drawn immovable, belongs to an
-      // item that keeps its place.
-      if let handle = handle(of: item), !isFrozen(item) {
+      // A lock can change without replacing the handle. Check it on use.
+      if let handle = handle(of: item) {
         _ = handle.addEventListener(.keydown) { [self] event in self.key(event, on: item) }
         // A grip sits in the item's header, which may open and close its
         // body: a press on it picks the item up and does nothing else. A
@@ -2170,7 +2169,7 @@ public enum OutlineDragOffset {
             self.drop()
             return
           }
-          guard !marker else { return }
+          guard !marker, self.canActOn(item) else { return }
           event.preventDefault()
           event.stopPropagation()
           self.grab(item)
@@ -2257,6 +2256,7 @@ public enum OutlineDragOffset {
     private func key(_ event: Event, on item: DOM.Element) {
       let key = event.key
       guard isHeld(item) else {
+        guard canActOn(item) else { return }
         // Space picks it up; Enter on a marker folds it, as its press does.
         let marker = handle(of: item)?.classList.contains("outliner-marker") ?? false
         if stringEquals(key, " ") || (!marker && stringEquals(key, "Enter")) {
@@ -2301,16 +2301,13 @@ public enum OutlineDragOffset {
     /// (a marker immovable, `data-outliner-immovable`), whether or not it
     /// was drawn so.
     private func isFrozen(_ item: DOM.Element) -> Bool {
-      if item.closest("[inert]") != nil { return true }
-      guard let handle = handle(of: item) else { return false }
-      if handle.hasAttribute("disabled") { return true }
+      guard let handle = handle(of: item) else { return item.closest("[inert]") != nil }
+      if handle.hasAttribute("disabled") || handle.closest("[inert]") != nil { return true }
       return stringEquals(handle.getAttribute(data("outliner-immovable")) ?? "false", "true")
     }
 
     private func grab(_ item: DOM.Element) {
-      // A removed item stays where it was removed.
-      if isRemoved(item) { return }
-      if isFrozen(item) { return }
+      guard canActOn(item) else { return }
       if held != nil { drop() }
       held = item
       handle(of: item)?.setAttribute("aria-pressed", "true")

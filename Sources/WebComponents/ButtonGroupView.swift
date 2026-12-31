@@ -314,26 +314,36 @@
     }
   }
 
-  private class ButtonGroupInstance: @unchecked Sendable {
-    private var buttons: [DOM.Element] = []
+  public class ButtonGroupHydration: @unchecked Sendable {
+    public static nonisolated(unsafe) var instance: ButtonGroupHydration?
 
-    init(group: DOM.Element) {
-      buttons = Array(group.querySelectorAll(".button-group-button"))
-      bindEvents()
+    public init() {
+      hydrateAllButtonGroups()
     }
 
-    private func bindEvents() {
-      for button in buttons {
+    public static func hydrateIfPresent() {
+      guard document.querySelector(".button-group-view") != nil else { return }
+      if let instance {
+        instance.hydrateAllButtonGroups()
+      } else {
+        instance = ButtonGroupHydration()
+      }
+    }
+
+    private func hydrateAllButtonGroups() {
+      for button in document.querySelectorAll(".button-group-view .button-group-button") {
+        guard !button.hasAttribute("data-button-group-bound") else { continue }
+        button.setAttribute("data-button-group-bound", "true")
         // Native <button> and <a> elements already translate Enter/Space
         // keyboard activation into a click event; a duplicate keydown handler
         // would double-fire `button-group-click`.
-        _ = button.addEventListener(.click) { [self] _ in
-          self.handleClick(button)
+        _ = button.addEventListener(.click) { _ in
+          Self.handleClick(button)
         }
       }
     }
 
-    private func handleClick(_ button: DOM.Element) {
+    private static func handleClick(_ button: DOM.Element) {
       if let ariaDisabled = button.getAttribute("aria-disabled"), stringEquals(ariaDisabled, "true") {
         return
       }
@@ -343,29 +353,6 @@
       // Emit custom event
       let event = CustomEvent(type: "button-group-click", detail: value)
       button.dispatchEvent(event)
-    }
-  }
-
-  public class ButtonGroupHydration: @unchecked Sendable {
-    public static nonisolated(unsafe) var instance: ButtonGroupHydration?
-    private var instances: [ButtonGroupInstance] = []
-
-    public init() {
-      hydrateAllButtonGroups()
-    }
-
-    public static func hydrateIfPresent() {
-      guard document.querySelector(".button-group-view") != nil else { return }
-      instance = ButtonGroupHydration()
-    }
-
-    private func hydrateAllButtonGroups() {
-      let allGroups = document.querySelectorAll(".button-group-view")
-
-      for group in allGroups {
-        let instance = ButtonGroupInstance(group: group)
-        instances.append(instance)
-      }
     }
   }
 #endif

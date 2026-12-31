@@ -377,7 +377,14 @@
         }
         instance = CodeHydration()
       }
-      for viewer in root.querySelectorAll(".artifact-view") {
+      if root.classList.contains("artifact-view") { bindViewer(root) }
+      for viewer in root.querySelectorAll(".artifact-view") { bindViewer(viewer) }
+      highlightVisible()
+    }
+
+    private static func bindViewer(_ viewer: DOM.Element) {
+      if !viewer.hasAttribute("data-code-viewer-bound") {
+        viewer.setAttribute("data-code-viewer-bound", "true")
         _ = viewer.addEventListener("artifact-canvas-change") { _ in
           Self.highlightVisible()
         }
@@ -388,11 +395,13 @@
         _ = viewer.addEventListener("artifact-markup-added") { _ in
           Self.highlightVisibleNextFrame()
         }
-        _ = viewer.querySelector(".artifact-xml-toggle")?.addEventListener("toggle-button-update") { _ in
+      }
+      for toggle in viewer.querySelectorAll(".artifact-xml-toggle") where !toggle.hasAttribute("data-code-toggle-bound") {
+        toggle.setAttribute("data-code-toggle-bound", "true")
+        _ = toggle.addEventListener("toggle-button-update") { _ in
           Self.highlightVisibleNextFrame()
         }
       }
-      highlightVisible()
     }
 
     nonisolated(unsafe) static var frameAsked = false

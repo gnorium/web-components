@@ -39,11 +39,17 @@ public enum DisabledRegion {
       // As it stands already: a page checks its parts on every input.
       if stringEquals(part.getAttribute("data-disabled-region") ?? "false", "true") == disabled { return }
       part.setAttribute("data-disabled-region", disabled ? "true" : "false")
+      if disabled {
+        shut(childrenOf: part)
+        return
+      }
       for taken in part.querySelectorAll("[data-region-inert]") {
+        // A lock covers its children. A nested region can itself have been
+        // made inert by this part, while its children remain locked.
+        if taken.parentElement?.closest("[data-disabled-region='true']") != nil { continue }
         taken.removeAttribute("inert")
         taken.removeAttribute("data-region-inert")
       }
-      if disabled { shut(childrenOf: part) }
     }
 
     private static func shut(_ element: DOM.Element) {
@@ -76,7 +82,12 @@ public enum DisabledRegion {
         shut(child)
       }
       if let summary = accordion.querySelector(":scope > .accordion-details > .accordion-summary") {
-        for control in summary.querySelectorAll("input, button, select, textarea, label") { shut(control) }
+        for control in summary.querySelectorAll("input, button, select, textarea, label") {
+          guard control.closest("[data-disabled-region-allow='true']") == nil,
+            control.querySelector("[data-disabled-region-allow='true']") == nil
+          else { continue }
+          shut(control)
+        }
       }
       if let content = accordion.querySelector(
         ":scope > .accordion-details > .accordion-content-clip > .accordion-content")
