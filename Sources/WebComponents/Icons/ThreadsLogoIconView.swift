@@ -33,7 +33,7 @@
             M(858.24, 1024), H(165.76), C(74.22, 1024, 0, 949.78, 0, 858.24), V(165.76),
             C(0, 74.22, 74.22, 0, 165.76, 0), h(692.48), C(949.78, 0, 1024, 74.22, 1024, 165.76),
             v(692.48), c(0, 91.54, -74.22, 165.76, -165.76, 165.76), z())
-          .fill(monochrome ? fill : .black)
+          .fill(monochrome ? fill : extreme)
 
         // Threads icon
         path()
@@ -59,7 +59,7 @@
             c(-96.14, 0, -108.58, 41.08, -108.58, 66.88), c(0, 41.45, 49.14, 55.19, 75.36, 55.19),
             c(48.07, 0, 97.44, -13.36, 105.21, -114.47),
             c(-24.38, -5.48, -42.54, -7.6, -71.99, -7.6), z())
-          .fill(monochrome ? colorInverted : .white)
+          .fill(monochrome ? colorInverted : extremeInverted)
       }
       .class(`class`.isEmpty ? "threads-logo-icon-view" : "threads-logo-icon-view \(`class`)")
       .style { height(iconSize) }

@@ -1959,6 +1959,8 @@ public enum TEISentenceSelection {
                       )
                     }
                     .class("tei-page-edit")
+                    .data("rendered-markup", page.markup)
+                    .data("rendered-surface", pageSurface)
                   } else if editsCode {
                     CodeEditorView(
                       id: "tei-page-code-\(realIndex)", name: "", value: code,

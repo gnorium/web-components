@@ -4,6 +4,7 @@ import DesignTokens
 import HTMLBuilder
 import WebTypes
 import XCTest
+import XMLUtilities
 @testable import WebComponents
 
 /// Unit tests covering `PaginationURL`, `PaginationView`, and TEI logical
@@ -147,6 +148,93 @@ final class PaginationAndTEIRuleTests: XCTestCase {
     XCTAssertEqual(attribute("data-page-param", of: plain), "page")
     XCTAssertNil(attribute("data-page-strip", of: plain))
     XCTAssertNil(attribute("data-page-fragment", of: plain))
+    XCTAssertNil(attribute("data-page-base-url", of: plain))
+    XCTAssertNil(attribute("data-page-canonical", of: plain))
+  }
+
+  func testPaginationViewEmitsBaseURLAndCanonicalPageAttributes() throws {
+    let instancePager = try XCTUnwrap(
+      PaginationView(
+        currentPage: 2,
+        totalPages: 2,
+        previousUrl: "/mission-control/madrigals/bibliographic/M/revisions/R?instance=1",
+        baseURL: "/mission-control/madrigals/bibliographic/M/revisions/R",
+        canonicalPage: 2,
+        queryParam: "instance"
+      ).build() as? DOM.Element)
+    XCTAssertEqual(
+      attribute("data-page-base-url", of: instancePager),
+      "/mission-control/madrigals/bibliographic/M/revisions/R")
+    XCTAssertEqual(attribute("data-page-canonical", of: instancePager), "2")
+    XCTAssertEqual(attribute("data-page-param", of: instancePager), "instance")
+
+    let emptyBase = try XCTUnwrap(
+      PaginationView(currentPage: 1, totalPages: 2, baseURL: "", canonicalPage: 0).build() as? DOM.Element)
+    XCTAssertNil(attribute("data-page-base-url", of: emptyBase))
+    XCTAssertNil(attribute("data-page-canonical", of: emptyBase))
+  }
+
+  func testPaginationURLResolvingPageUsesBaseURLAndCanonicalPage() {
+    let sharpenURL = "https://gnorium.com/mission-control/madrigals/bibliographic/M/revisions/R/sharpen"
+    let baseURL = "/mission-control/madrigals/bibliographic/M/revisions/R"
+
+    // Typing an earlier instance on a Sharpen route targets the canonical revision base URL, not /sharpen.
+    XCTAssertEqual(
+      PaginationURL.resolvingPage(
+        "1", baseURL: baseURL, currentURL: sharpenURL, param: "instance", canonicalPage: "2"),
+      "/mission-control/madrigals/bibliographic/M/revisions/R?instance=1")
+
+    // Typing the canonical latest instance omits the redundant query parameter.
+    XCTAssertEqual(
+      PaginationURL.resolvingPage(
+        "2", baseURL: baseURL, currentURL: "\(baseURL)?instance=1", param: "instance", canonicalPage: "2"),
+      baseURL)
+
+    // Canonical page resolution preserves unrelated query parameters and applies fragments.
+    XCTAssertEqual(
+      PaginationURL.resolvingPage(
+        "2", baseURL: "\(baseURL)?filter=active&locate=x&instance=1#old",
+        currentURL: sharpenURL, param: "instance", stripParams: ["locate"], fragment: "#diff", canonicalPage: "2"),
+      "\(baseURL)?filter=active#diff")
+
+    // Without baseURL, resolvingPage falls back to currentURL.
+    XCTAssertEqual(
+      PaginationURL.resolvingPage("3", baseURL: nil, currentURL: "/items?tag=a&page=1"),
+      "/items?tag=a&page=3")
+    XCTAssertEqual(
+      PaginationURL.resolvingPage("3", baseURL: "", currentURL: "/items?tag=a&page=1"),
+      "/items?tag=a&page=3")
+  }
+
+  func testTEIViewEditablePagesEmitExactRenderedBasisAttributes() throws {
+    let surface1 =
+      #"<surface n="1" ulx="0" uly="0" lrx="1000" lry="1400"><graphic url="https://web-tests.invalid/iiif/1/full/max/0/default.jpg"/></surface>"#
+    let tei = #"""
+      <TEI>
+      <facsimile>\#(surface1)</facsimile>
+      <text><body>
+      <pb n="1" facs="https://web-tests.invalid/iiif/1/full/max/0/default.jpg"/>
+      <p>First line<lb/></p>
+      <pb n="2" facs="https://web-tests.invalid/iiif/2/full/max/0/default.jpg"/>
+      <p>Second line<lb/></p>
+      </body></text></TEI>
+      """#
+    let parsedPages = TEIRenderer.pages(in: tei)
+    let parsedSurfaces = TEIFacsimile.surfaces(of: parsedPages, in: tei)
+    XCTAssertEqual(parsedPages.count, 2)
+    XCTAssertEqual(parsedSurfaces, [surface1, ""])
+
+    let editableRoot = TEIView(teiXml: tei, editable: true).build()
+    let editForms = elements(in: editableRoot).filter { attribute("class", of: $0) == "tei-page-edit" }
+    XCTAssertEqual(editForms.count, 2)
+    XCTAssertEqual(attribute("data-rendered-markup", of: editForms[0]), parsedPages[0].markup)
+    XCTAssertEqual(attribute("data-rendered-surface", of: editForms[0]), surface1)
+    XCTAssertEqual(attribute("data-rendered-markup", of: editForms[1]), parsedPages[1].markup)
+    XCTAssertEqual(attribute("data-rendered-surface", of: editForms[1]), "")
+
+    let readOnlyRoot = TEIView(teiXml: tei, editable: false).build()
+    let readOnlyEditForms = elements(in: readOnlyRoot).filter { attribute("class", of: $0) == "tei-page-edit" }
+    XCTAssertTrue(readOnlyEditForms.isEmpty)
   }
 
   // MARK: - Digit count & shared boxWidthCSS

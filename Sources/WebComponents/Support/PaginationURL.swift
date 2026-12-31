@@ -53,4 +53,75 @@ public enum PaginationURL {
     if !found { parameters.append("\(keyName)=\(page)") }
     return "\(path)?\(stringJoin(parameters, separator: "&"))\(resolvedFragment)"
   }
+
+  /// Resolves the navigation URL for a typed page submission. Uses `baseURL`
+  /// when provided and non-empty instead of `currentURL` so pagers mounted on
+  /// sub-routes target the same canonical destination as their prev/next links.
+  /// When `canonicalPage` matches `page`, removes `param` (and `stripParams`)
+  /// so the canonical page lands without a redundant query parameter.
+  public static func resolvingPage(
+    _ page: String,
+    baseURL: String?,
+    currentURL: String,
+    param: String = "page",
+    stripParams: [String] = [],
+    fragment: String? = nil,
+    canonicalPage: String? = nil
+  ) -> String {
+    let targetBase: String
+    if let baseURL, !stringIsEmpty(baseURL) {
+      targetBase = baseURL
+    } else {
+      targetBase = currentURL
+    }
+    if let canonicalPage, !stringIsEmpty(canonicalPage), stringEquals(page, canonicalPage) {
+      return strippingPage(from: targetBase, param: param, stripParams: stripParams, fragment: fragment)
+    }
+    return settingPage(page, in: targetBase, param: param, stripParams: stripParams, fragment: fragment)
+  }
+
+  private static func strippingPage(
+    from url: String,
+    param: String,
+    stripParams: [String],
+    fragment: String?
+  ) -> String {
+    let keyName = stringIsEmpty(param) ? "page" : param
+    let fragmentStart = stringIndexOf(url, "#") ?? url.utf8.count
+    let existingFragment = stringSubstring(url, from: fragmentStart)
+    let resolvedFragment: String
+    if let fragment, !stringIsEmpty(fragment) {
+      let normalized = stringRemovePrefix(fragment, "#")
+      resolvedFragment = stringIsEmpty(normalized) ? existingFragment : "#\(normalized)"
+    } else {
+      resolvedFragment = existingFragment
+    }
+    let address = stringSubstring(url, from: 0, to: fragmentStart)
+    guard let queryStart = stringIndexOf(address, "?") else {
+      return "\(address)\(resolvedFragment)"
+    }
+    let path = stringSubstring(address, from: 0, to: queryStart)
+    let query = stringSubstring(address, from: queryStart + 1)
+    let rawParameters = stringIsEmpty(query) ? [] : stringSplit(query, separator: "&")
+    var kept: [String] = []
+    for parameter in rawParameters {
+      let keyEnd = stringIndexOf(parameter, "=") ?? parameter.utf8.count
+      let key = stringSubstring(parameter, from: 0, to: keyEnd)
+      if stringEquals(key, keyName) { continue }
+      var shouldStrip = false
+      for strip in stripParams where !stringIsEmpty(strip) {
+        if stringEquals(key, strip) {
+          shouldStrip = true
+          break
+        }
+      }
+      if !shouldStrip {
+        kept.append(parameter)
+      }
+    }
+    if kept.isEmpty {
+      return "\(path)\(resolvedFragment)"
+    }
+    return "\(path)?\(stringJoin(kept, separator: "&"))\(resolvedFragment)"
+  }
 }

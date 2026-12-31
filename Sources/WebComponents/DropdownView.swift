@@ -1133,6 +1133,21 @@ public struct DropdownView: HTMLContent {
     private var placeholder: String = "Select an option"
 
     private var highlightIndex: Int = -1
+    private var labelElement: DOM.Element?
+    private var triggerClickListener: Int32 = -1
+    private var labelClickListener: Int32 = -1
+    private var searchInputListener: Int32 = -1
+    private var focusOutListener: Int32 = -1
+
+    private struct ListListeners {
+      let list: DOM.Element
+      let mousedown: Int32
+      let click: Int32
+      let mousemove: Int32
+      let mouseleave: Int32
+    }
+
+    private var listListeners: [ListListeners] = []
 
     init(container: DOM.Element, dropdownID: String) {
       self.dropdownID = dropdownID
@@ -1646,7 +1661,133 @@ public struct DropdownView: HTMLContent {
       _ = container?.classList.remove("is-open")
       highlightIndex = -1
       syncActiveDescendant()
+      if triggerClickListener >= 0, let trigger {
+        trigger.removeEventListener(.click, triggerClickListener)
+        triggerClickListener = -1
+      }
+      if labelClickListener >= 0, let labelElement {
+        labelElement.removeEventListener(.click, labelClickListener)
+        labelClickListener = -1
+      }
+      labelElement = nil
+      if searchInputListener >= 0, let searchInput {
+        searchInput.removeEventListener(.input, searchInputListener)
+        searchInputListener = -1
+      }
+      if focusOutListener >= 0, let container {
+        container.removeEventListener("focusout", focusOutListener)
+        focusOutListener = -1
+      }
+      for bound in listListeners {
+        if bound.mousedown >= 0 { bound.list.removeEventListener(.mousedown, bound.mousedown) }
+        if bound.click >= 0 { bound.list.removeEventListener(.click, bound.click) }
+        if bound.mousemove >= 0 { bound.list.removeEventListener(.mousemove, bound.mousemove) }
+        if bound.mouseleave >= 0 { bound.list.removeEventListener(.mouseleave, bound.mouseleave) }
+      }
+      listListeners = []
       container?.removeAttribute("data-dropdown-hydrated")
+    }
+
+    fileprivate func isStructurallyIntact(in view: DOM.Element) -> Bool {
+      guard !lifecycle.disposed, view.id == rootID,
+        let liveContainer = view.querySelector("[data-dropdown-container=\"true\"]"),
+        let container, liveContainer.id == container.id,
+        !stringEquals(liveContainer.getAttribute(data("dropdown-disabled")) ?? "", "true"),
+        let liveTrigger = liveContainer.querySelector("[data-dropdown-trigger=\"true\"]"),
+        liveTrigger.id == trigger?.id,
+        let liveMenu = liveContainer.querySelector("[data-dropdown-menu=\"true\"]"),
+        liveMenu.id == menu?.id,
+        let liveSearch = liveContainer.querySelector("[data-dropdown-search=\"true\"] .search-input"),
+        liveSearch.id == searchInput?.id,
+        let liveList = liveContainer.querySelector("[data-dropdown-options-list=\"true\"]"),
+        liveList.id == optionsList?.id,
+        let liveSelected = liveContainer.querySelector("[data-dropdown-selected-text=\"true\"]"),
+        liveSelected.id == selectedText?.id
+      else {
+        return false
+      }
+      let liveHidden = liveContainer.querySelector("input[type=\"hidden\"]")
+        ?? liveContainer.parentElement?.querySelector("input[type=\"hidden\"]")
+      guard liveHidden?.id == hiddenInput?.id else { return false }
+      let liveMultiple = stringEquals(view.getAttribute(data("multiple")) ?? "", "true")
+      let liveNavigation = stringEquals(view.getAttribute(data("navigation")) ?? "", "true")
+      let liveClearable = !stringEquals(view.getAttribute(data("clearable")) ?? "", "false")
+      let liveSearchURL = view.getAttribute(data("search-url")) ?? ""
+      let liveListURL = view.getAttribute(data("list-url")) ?? ""
+      guard liveMultiple == multiple,
+        liveNavigation == navigation,
+        liveClearable == clearable,
+        stringEquals(liveSearchURL, searchURL),
+        stringEquals(liveListURL, listURL)
+      else {
+        return false
+      }
+      return true
+    }
+
+    /// Reconciles live DOM option mutations (such as SSE morph updates) against
+    /// this surviving dropdown instance while preserving valid selections and
+    /// open-menu state without duplicating listeners.
+    fileprivate func reconcileFromDOM() {
+      guard !lifecycle.disposed, let container, let optionsList else { return }
+      container.setAttribute(data("dropdown-hydrated"), true)
+      if let nextPlaceholder = selectedText?.getAttribute("data-placeholder"), !stringIsEmpty(nextPlaceholder) {
+        placeholder = nextPlaceholder
+      }
+      if let chevronEl = container.querySelector(".animated-up-down-chevron-view") {
+        chevronInstance = AnimatedUpDownChevronFactory.from(element: chevronEl)
+      }
+      let freshOptions = Array(optionsList.querySelectorAll("[data-dropdown-option=\"true\"]"))
+      for option in freshOptions {
+        ensureOptionSemantics(option)
+      }
+      ownOptions = freshOptions
+      if !showingResults && !hasQuery {
+        allOptions = ownOptions
+      }
+      let currentValues = chosenValues()
+      var resolvedValues: [String] = []
+      var resolvedOptions: [DOM.Element] = []
+      for value in currentValues {
+        if let match = listed(value) {
+          resolvedValues.append(value)
+          resolvedOptions.append(match)
+        }
+      }
+      let localOnly = stringIsEmpty(searchURL) && stringIsEmpty(listURL)
+      if localOnly {
+        if resolvedValues.count != currentValues.count {
+          if resolvedValues.isEmpty {
+            for option in ownOptions where stringEquals(option.getAttribute(data("selected")) ?? "", "true") {
+              let value = option.getAttribute(data("value")) ?? ""
+              if !stringIsEmpty(value) {
+                resolvedValues.append(value)
+                resolvedOptions.append(option)
+                if !multiple { break }
+              }
+            }
+          }
+          let nextValue = multiple ? stringJoin(resolvedValues, separator: ",") : (resolvedValues.first ?? "")
+          (hiddenInput as? HTML.HTMLInputElement)?.value = nextValue
+        }
+        show(resolvedOptions)
+      } else if !resolvedOptions.isEmpty {
+        show(resolvedOptions)
+      }
+      markChosen()
+      if isOpen {
+        menu?.setAttribute(data("open"), true)
+        trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "true")
+        searchInput?.setAttribute(.ariaExpanded, "true")
+        _ = container.classList.add("is-open")
+        chevronInstance?.setState(expanded: true, animated: false)
+      }
+      if !showingResults && !hasQuery {
+        applyExclusions()
+        if stringIsEmpty(searchURL) { filterOptions() }
+      }
+      highlightIndex = -1
+      syncActiveDescendant()
     }
 
     /// Synchronizes visual error styling (`data-invalid`) and assistive-tech
@@ -1756,7 +1897,8 @@ public struct DropdownView: HTMLContent {
       // Toggle dropdown on trigger click. A link in the value it shows (a
       // citation's claim, leading to its field) is a link: a click on its
       // words follows it, one anywhere else on the trigger opens the menu.
-      _ = trigger.addEventListener(.click) { [self] event in
+      triggerClickListener = trigger.addEventListener(.click) { [self] event in
+        guard !self.lifecycle.disposed else { return }
         if let target = event.target, let _ = target.closest("a[href]") { return }
         self.toggleDropdown()
       }
@@ -1771,7 +1913,9 @@ public struct DropdownView: HTMLContent {
         let label = dropdownView.querySelector(".dropdown-label-control")
           ?? dropdownView.querySelector(".dropdown-label")
       {
-        _ = label.addEventListener(.click) { [self] event in
+        labelElement = label
+        labelClickListener = label.addEventListener(.click) { [self] event in
+          guard !self.lifecycle.disposed else { return }
           if let target = event.target, let _ = target.closest("a[href]") { return }
           event.preventDefault()
           if let selection = window.getSelection(), !selection.isCollapsed { return }
@@ -1785,9 +1929,10 @@ public struct DropdownView: HTMLContent {
       // server's 400 page instead of an error on the field. So the form is
       // checked here, on the one element that can actually be focused.
       // Search functionality
-      _ = searchInput?.addEventListener(.input) { [self] _ in
+      searchInputListener = searchInput?.addEventListener(.input) { [self] _ in
+        guard !self.lifecycle.disposed else { return }
         self.filterOptions()
-      }
+      } ?? -1
 
       // Delegate option click/hover/leave once on the options list instead of
       // binding 2 FFI listeners per option (avoids ~20,000 startup FFI calls on
@@ -1798,8 +1943,8 @@ public struct DropdownView: HTMLContent {
 
       // Close when keyboard focus leaves the dropdown container completely.
       if let container {
-        _ = container.addEventListener("focusout") { [self] (event: Event) in
-          guard self.isOpen, let next = event.payload.relatedTarget else { return }
+        focusOutListener = container.addEventListener("focusout") { [self] (event: Event) in
+          guard !self.lifecycle.disposed, self.isOpen, let next = event.payload.relatedTarget else { return }
           if !container.contains(next) { self.closeDropdown() }
         }
       }
@@ -1876,17 +2021,21 @@ public struct DropdownView: HTMLContent {
     /// `.dialog-body`) does not steal focus and close the menu on `focusout`
     /// before `click` fires.
     private func bindList(_ list: DOM.Element) {
-      _ = list.addEventListener(.mousedown) { event in
+      let mousedown = list.addEventListener(.mousedown) { [self] event in
+        guard !self.lifecycle.disposed else { return }
         if event.target?.closest("[data-dropdown-option='true']") != nil {
           event.preventDefault()
         }
       }
-      _ = list.addEventListener(.click) { [self] event in
-        guard let target = event.target, let option = target.closest("[data-dropdown-option='true']") else { return }
+      let click = list.addEventListener(.click) { [self] event in
+        guard !self.lifecycle.disposed,
+          let target = event.target, let option = target.closest("[data-dropdown-option='true']")
+        else { return }
         self.selectOption(option)
       }
-      _ = list.addEventListener(.mousemove) { [self] event in
-        guard let target = event.target, let option = target.closest("[data-dropdown-option='true']"),
+      let mousemove = list.addEventListener(.mousemove) { [self] event in
+        guard !self.lifecycle.disposed,
+          let target = event.target, let option = target.closest("[data-dropdown-option='true']"),
           self.isOptionSelectable(option),
           let i = self.allOptions.firstIndex(where: { $0.id == option.id }), self.highlightIndex != i
         else { return }
@@ -1897,13 +2046,16 @@ public struct DropdownView: HTMLContent {
         option.setAttribute(data("highlighted"), true)
         self.syncActiveDescendant()
       }
-      _ = list.addEventListener(.mouseleave) { [self] _ in
+      let mouseleave = list.addEventListener(.mouseleave) { [self] _ in
+        guard !self.lifecycle.disposed else { return }
         if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
           self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
         }
         self.highlightIndex = -1
         self.syncActiveDescendant()
       }
+      listListeners.append(
+        ListListeners(list: list, mousedown: mousedown, click: click, mousemove: mousemove, mouseleave: mouseleave))
     }
 
     private func toggleDropdown() {
@@ -2735,14 +2887,53 @@ public struct DropdownView: HTMLContent {
       DropdownInstance.opened = disposeMatching(in: DropdownInstance.opened, root: root)
     }
 
+    /// Reconciles every `.dropdown-view` at or inside `root` after in-place DOM
+    /// morphing (such as live SSE updates): refreshes surviving instances whose
+    /// option lists changed, disposes structurally replaced or newly disabled
+    /// instances cleanly, and hydrates newly mounted or re-enabled dropdowns.
+    public static func reconcile(in root: DOM.Element) {
+      prune()
+      var views: [DOM.Element] = []
+      if root.classList.contains("dropdown-view") {
+        views.append(root)
+      }
+      for view in root.querySelectorAll(".dropdown-view") {
+        views.append(view)
+      }
+      for view in views {
+        if view.closest("[data-item-template]") != nil { continue }
+        if let existing = lookupInstance(for: view) {
+          if existing.isStructurallyIntact(in: view) {
+            existing.reconcileFromDOM()
+          } else {
+            dispose(in: view)
+          }
+        }
+      }
+      hydrate(in: root)
+    }
+
     /// The dropdowns a fragment brought in after the page was hydrated, and
     /// only those: every dropdown inside `root`, which must be new to the
     /// page.
     public static func hydrate(in root: DOM.Element) {
       prune()
+      var containers: [DOM.Element] = []
+      if stringEquals(root.getAttribute(data("dropdown-container")) ?? "", "true"),
+        !stringEquals(root.getAttribute(data("dropdown-disabled")) ?? "", "true")
+      {
+        containers.append(root)
+      }
       for container in root.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])") {
+        containers.append(container)
+      }
+      for container in containers {
         if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }
+        if let view = container.closest(".dropdown-view"), lookupInstance(for: view) != nil {
+          container.setAttribute(data("dropdown-hydrated"), true)
+          continue
+        }
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")
         else { continue }

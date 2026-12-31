@@ -85,6 +85,7 @@ public struct AnimatedUpDownChevronView: HTMLContent {
     .strokeWidth(117.61)
     .strokeLinecap(.butt)
     .strokeLinejoin(.miter)
+    .ariaHidden(true)
     return stringIsEmpty(id) ? chevron : chevron.id("\(id)-up-down-chevron")
   }
 }

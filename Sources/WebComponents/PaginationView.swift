@@ -43,6 +43,8 @@ public struct PaginationView: HTMLContent {
   public let totalPages: Int
   public let previousUrl: String?
   public let nextUrl: String?
+  public let baseURL: String?
+  public let canonicalPage: Int?
   public let size: Size
   public let showControls: Bool
   public let kind: String
@@ -71,6 +73,8 @@ public struct PaginationView: HTMLContent {
     totalPages: Int = 0,
     previousUrl: String? = nil,
     nextUrl: String? = nil,
+    baseURL: String? = nil,
+    canonicalPage: Int? = nil,
     size: Size = .normal,
     showControls: Bool = true,
     kind: String = "",
@@ -96,6 +100,8 @@ public struct PaginationView: HTMLContent {
     self.currentPage = max(1, currentPage ?? 1)
     self.previousUrl = previousUrl
     self.nextUrl = nextUrl
+    self.baseURL = baseURL
+    self.canonicalPage = canonicalPage
     self.size = size
     self.showControls = showControls
     self.kind = kind
@@ -333,8 +339,16 @@ public struct PaginationView: HTMLContent {
     let withFragment = stringIsEmpty(normalizedFragment)
       ? withStrip
       : withStrip.data("page-fragment", normalizedFragment)
+    let normalizedBaseURL = baseURL ?? ""
+    let withBaseURL = stringIsEmpty(normalizedBaseURL)
+      ? withFragment
+      : withFragment.data("page-base-url", normalizedBaseURL)
+    let canonicalText = canonicalPage.map { $0 >= 1 ? intToString($0) : "" } ?? ""
+    let withCanonical = stringIsEmpty(canonicalText)
+      ? withBaseURL
+      : withBaseURL.data("page-canonical", canonicalText)
 
-    return withFragment
+    return withCanonical
       .style {
       selector("&") {
         display(.flex)
@@ -662,6 +676,10 @@ public struct PaginationView: HTMLContent {
       }
       let rawFragment = view.getAttribute("data-page-fragment") ?? ""
       let fragment: String? = stringIsEmpty(rawFragment) ? nil : rawFragment
+      let rawBaseURL = view.getAttribute("data-page-base-url") ?? ""
+      let baseURL: String? = stringIsEmpty(rawBaseURL) ? nil : rawBaseURL
+      let rawCanonical = view.getAttribute("data-page-canonical") ?? ""
+      let canonicalPage: String? = stringIsEmpty(rawCanonical) ? nil : rawCanonical
 
       // A list held in a fragment host (a dialog's table) asks the page
       // into the host, from the list it holds; any other, the page.
@@ -669,16 +687,16 @@ public struct PaginationView: HTMLContent {
         FragmentHostView.load(
           host,
           url: ViewerZone.zonedIfCounting(
-            PaginationURL.settingPage(
-              page, in: FragmentHostView.url(of: host), param: param,
-              stripParams: stripParams, fragment: fragment)))
+            PaginationURL.resolvingPage(
+              page, baseURL: baseURL, currentURL: FragmentHostView.url(of: host), param: param,
+              stripParams: stripParams, fragment: fragment, canonicalPage: canonicalPage)))
         return
       }
       // A list counting the reader's days asks again with their zone.
       window.location.href = ViewerZone.zonedIfCounting(
-        PaginationURL.settingPage(
-          page, in: window.location.href, param: param,
-          stripParams: stripParams, fragment: fragment))
+        PaginationURL.resolvingPage(
+          page, baseURL: baseURL, currentURL: window.location.href, param: param,
+          stripParams: stripParams, fragment: fragment, canonicalPage: canonicalPage))
     }
   }
 #endif

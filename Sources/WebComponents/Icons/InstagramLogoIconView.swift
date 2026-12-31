@@ -3,15 +3,20 @@
   import CSSOMBuilder
   import DesignTokens
   import DOMBuilder
+  import Foundation
   import HTMLBuilder
   import SVGBuilder
   import WebTypes
 
   public struct InstagramLogoIconView: HTMLContent {
+    private static let instanceCounterLock = NSLock()
+    private nonisolated(unsafe) static var instanceCounter: Int = 0
+
     let `class`: String
     let iconSize: CSS.Length
     let fill: CSS.Color
     let monochrome: Bool
+    private let instanceId: String
 
     public init(
       class: String = "",
@@ -23,21 +28,30 @@
       self.iconSize = size
       self.fill = fill
       self.monochrome = monochrome
+      Self.instanceCounterLock.lock()
+      Self.instanceCounter += 1
+      let count = Self.instanceCounter
+      Self.instanceCounterLock.unlock()
+      self.instanceId = "\(count)"
     }
 
     public func build() -> DOM.Node {
-      svg {
+      let gradFId = "ig-grad-f-\(instanceId)"
+      let gradGId = "ig-grad-g-\(instanceId)"
+      let gradHId = "ig-grad-h-\(instanceId)"
+      let gradEId = "ig-grad-e-\(instanceId)"
+      return svg {
         if !monochrome {
           defs {
             // Radial gradient f
             radialGradient {
               stop().offset(perc(0)).stopColor(hex(0xFFCC00))
-              stop().offset(perc(0.1242)).stopColor(hex(0xFFCC00))
-              stop().offset(perc(0.5672)).stopColor(hex(0xFE4A05))
-              stop().offset(perc(0.6942)).stopColor(hex(0xFF0F3F))
-              stop().offset(perc(1)).stopColor(hex(0xFE0657)).stopOpacity(0)
+              stop().offset(perc(12.42)).stopColor(hex(0xFFCC00))
+              stop().offset(perc(56.72)).stopColor(hex(0xFE4A05))
+              stop().offset(perc(69.42)).stopColor(hex(0xFF0F3F))
+              stop().offset(perc(100)).stopColor(hex(0xFE0657)).stopOpacity(0)
             }
-            .id("ig-grad-f")
+            .id(gradFId)
             .cx(158.429)
             .cy(578.088)
             .r(52.3515)
@@ -47,9 +61,9 @@
             // Radial gradient g
             radialGradient {
               stop().offset(perc(0)).stopColor(hex(0xFFCC00))
-              stop().offset(perc(1)).stopColor(hex(0xFFCC00)).stopOpacity(0)
+              stop().offset(perc(100)).stopColor(hex(0xFFCC00)).stopOpacity(0)
             }
-            .id("ig-grad-g")
+            .id(gradGId)
             .cx(172.6149)
             .cy(600.6924)
             .r(65)
@@ -59,9 +73,9 @@
             // Radial gradient h
             radialGradient {
               stop().offset(perc(0)).stopColor(hex(0x780CFF))
-              stop().offset(perc(1)).stopColor(hex(0x820BFF)).stopOpacity(0)
+              stop().offset(perc(100)).stopColor(hex(0x820BFF)).stopOpacity(0)
             }
-            .id("ig-grad-h")
+            .id(gradHId)
             .cx(144.012)
             .cy(51.3367)
             .r(67.081)
@@ -71,9 +85,9 @@
             // Radial gradient e
             radialGradient {
               stop().offset(perc(0)).stopColor(hex(0xFF005F))
-              stop().offset(perc(1)).stopColor(hex(0xFC01D8))
+              stop().offset(perc(100)).stopColor(hex(0xFC01D8))
             }
-            .id("ig-grad-e")
+            .id(gradEId)
             .cx(199.7884)
             .cy(628.4379)
             .r(52.3515)
@@ -103,7 +117,7 @@
                 c(-11.78, -23.92, -24.85, -41.79, -43.83, -60.06),
                 c(-33.87, -32.36, -75.3, -52.05, -124.66, -59.17),
                 c(-23.92, -3.46, -28.68, -4.49, -151.07, -4.7), z())
-              .fill(url("#ig-grad-e"))
+              .fill(url("#\(gradEId)"))
 
             // Background gradient layer 2
             path()
@@ -126,7 +140,7 @@
                 c(-11.78, -23.92, -24.85, -41.79, -43.83, -60.06),
                 c(-33.87, -32.36, -75.3, -52.05, -124.66, -59.17),
                 c(-23.92, -3.46, -28.68, -4.49, -151.07, -4.7), z())
-              .fill(url("#ig-grad-f"))
+              .fill(url("#\(gradFId)"))
 
             // Background gradient layer 3
             path()
@@ -149,7 +163,7 @@
                 c(-11.78, -23.92, -24.85, -41.79, -43.83, -60.06),
                 c(-33.87, -32.36, -75.3, -52.05, -124.66, -59.17),
                 c(-23.92, -3.46, -28.68, -4.49, -151.07, -4.7), z())
-              .fill(url("#ig-grad-g"))
+              .fill(url("#\(gradGId)"))
 
             // Background gradient layer 4
             path()
@@ -172,7 +186,7 @@
                 c(-11.78, -23.92, -24.85, -41.79, -43.83, -60.06),
                 c(-33.87, -32.36, -75.3, -52.05, -124.66, -59.17),
                 c(-23.92, -3.46, -28.68, -4.49, -151.07, -4.7), z())
-              .fill(url("#ig-grad-h"))
+              .fill(url("#\(gradHId)"))
 
             // White Instagram icon overlay
             path()

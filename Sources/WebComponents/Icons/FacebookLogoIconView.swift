@@ -3,15 +3,20 @@
   import CSSOMBuilder
   import DesignTokens
   import DOMBuilder
+  import Foundation
   import HTMLBuilder
   import SVGBuilder
   import WebTypes
 
   public struct FacebookLogoIconView: HTMLContent {
+    private static let instanceCounterLock = NSLock()
+    private nonisolated(unsafe) static var instanceCounter: Int = 0
+
     let `class`: String
     let iconSize: CSS.Length
     let fill: CSS.Color
     let monochrome: Bool
+    private let instanceId: String
 
     public init(
       class: String = "",
@@ -23,16 +28,22 @@
       self.iconSize = size
       self.fill = fill
       self.monochrome = monochrome
+      Self.instanceCounterLock.lock()
+      Self.instanceCounter += 1
+      let count = Self.instanceCounter
+      Self.instanceCounterLock.unlock()
+      self.instanceId = "\(count)"
     }
 
     public func build() -> DOM.Node {
-      svg {
+      let clipId = "facebook-clip-\(instanceId)"
+      return svg {
         defs {
           clipPath {
             path()
               .d(M(-204.8, -204.8), H(1228.8), V(1228.8), H(-204.8), Z())
           }
-          .id("facebook-clip")
+          .id(clipId)
         }
 
         g {
@@ -64,7 +75,7 @@
                   c(21, 0, 41.69, -1.29, 62.03, -3.75), L(574.03, 668.46), Z())
                 .fill(monochrome ? colorInverted : .white)
             }
-            .clipPath(url("#facebook-clip"))
+            .clipPath(url("#\(clipId)"))
           }
         }
       }

@@ -95,7 +95,7 @@ Contributions welcome! Please open an issue or submit a pull request.
 - [diff-engine](https://github.com/gnorium/diff-engine) - Platform-agnostic character-level diff engine
 - [embedded-swift-utilities](https://github.com/gnorium/embedded-swift-utilities) - Utility functions for Embedded Swift environments
 - [markdown-utilities](https://github.com/gnorium/markdown-utilities) - Markdown rendering with media attribution support
-- [tex-utilities](https://github.com/gnorium/tex-utilities) - TeX formula rendering with locally served KaTeX
+- [tex-utilities](https://github.com/gnorium/tex-utilities) - Pure-Swift TeX math to Presentation MathML Core compiler
 - [web-apis](https://github.com/gnorium/web-apis) - Web API implementations for Swift WebAssembly
 - [web-builders](https://github.com/gnorium/web-builders) - HTML, CSS, JS, and SVG DSL builders
 - [web-formats](https://github.com/gnorium/web-formats) - Structured data format builders

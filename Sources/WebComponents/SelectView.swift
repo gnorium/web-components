@@ -508,8 +508,8 @@
         }
       }
 
-      // Dispatch change event
-      let event = CustomEvent(type: "select-change", detail: value)
+      // Dispatch change event (bubbles so ancestor form dirty-trackers observe it)
+      let event = CustomEvent(type: "select-change", detail: value, bubbles: true)
       select.dispatchEvent(event)
 
       if !stringIsEmpty(requiredErrorID) && !stringIsEmpty(stringTrim(value)) {
