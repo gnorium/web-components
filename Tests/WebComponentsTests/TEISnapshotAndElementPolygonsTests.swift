@@ -80,24 +80,27 @@ final class TEISnapshotAndElementPolygonsTests: XCTestCase {
       classed("tei-page", in: elements(in: TEIView(teiXml: doc, glossURL: "/gloss", lazyZones: true).build())).first)
     XCTAssertEqual(attribute("data-zones-lazy", of: lazyPage), "true")
     XCTAssertEqual(attribute("data-page-snapshot", of: lazyPage), expected)
+    XCTAssertNil(attribute("data-word-geometry", of: lazyPage))
     XCTAssertNil(attribute("data-element-zones", of: lazyPage))
 
-    // `renderingOnly: true` comparison pane stamps `data-page-snapshot`
+    // `renderingOnly: true` comparison pane stamps `data-page-snapshot` and `data-word-geometry`
     let comparePage = try XCTUnwrap(
       classed("tei-page", in: elements(in: TEIView(teiXml: doc, renderingOnly: true).build())).first)
     XCTAssertEqual(attribute("data-page-snapshot", of: comparePage), expected)
+    XCTAssertEqual(attribute("data-word-geometry", of: comparePage), attribute("data-word-geometry", of: fullPage))
 
     // `editable: true` page stamps `data-page-snapshot`
     let editablePage = try XCTUnwrap(
       classed("tei-page", in: elements(in: TEIView(teiXml: doc, editable: true).build())).first)
     XCTAssertEqual(attribute("data-page-snapshot", of: editablePage), expected)
 
-    // `?part=zones` carrier `.tei-page-zones` stamps the exact same `data-page-snapshot`
+    // `?part=zones` carrier `.tei-page-zones` stamps the exact same `data-page-snapshot` and `data-word-geometry`
     let carrier = try XCTUnwrap(TEIView.zonesCarrierView(page: parsedPage) as? DOM.Element)
     XCTAssertEqual(attribute("class", of: carrier), "tei-page-zones")
     XCTAssertEqual(attribute("data-page-snapshot", of: carrier), expected)
     XCTAssertNotNil(attribute("data-scan-layout", of: carrier))
     XCTAssertNotNil(attribute("data-word-zones", of: carrier))
+    XCTAssertEqual(attribute("data-word-geometry", of: carrier), attribute("data-word-geometry", of: fullPage))
     XCTAssertNotNil(attribute("data-element-zones", of: carrier))
   }
 
@@ -251,6 +254,7 @@ final class TEISnapshotAndElementPolygonsTests: XCTestCase {
     XCTAssertEqual(attribute("data-page-snapshot", of: page), TEIPageSnapshot.token(of: parsedPage))
     XCTAssertEqual(attribute("data-element-zones", of: page), "0:120.5,80.25 320.75,80.25 320.75,110.5 120.5,110.5")
     XCTAssertEqual(attribute("data-word-zones", of: page), "2:1 p1-wz1")
+    XCTAssertEqual(attribute("data-word-geometry", of: page), "p1-wz1 0 0 100 200 180 200 180 230 100 230")
     XCTAssertFalse((attribute("data-scan-layout", of: page) ?? "").isEmpty)
   }
 
@@ -328,6 +332,9 @@ final class TEISnapshotAndElementPolygonsTests: XCTestCase {
 
     let glossPage = try XCTUnwrap(classed("tei-page", in: glossNodes).first)
     XCTAssertEqual(attribute("data-word-zones", of: glossPage), "1:1 p1-wz1;1:3 p1-wz3")
+    XCTAssertEqual(
+      attribute("data-word-geometry", of: glossPage),
+      "p1-wz1 0 0 100 100 200 100 200 130 100 130;p1-wz3 0 0 320 100 430 100 430 130 320 130")
 
     // With `marksWords: true` and `glossURL: nil`, `data-word-id` is still emitted without interactive `role="button"`.
     let markedNodes = elements(in: TEIView(teiXml: doc, marksWords: true).build())

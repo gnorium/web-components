@@ -436,6 +436,17 @@ final class TEIPrintedLayoutTests: XCTestCase {
       let place = "\(try XCTUnwrap(attribute("data-line", of: wordSpan))):\(try XCTUnwrap(attribute("data-word", of: wordSpan)))"
       XCTAssertTrue(wordZones.contains("\(place) \(zoneID)"), wordZones)
     }
+    let expectedWordGeometry =
+      "z1 0 0 200 100 230 100 230 130 200 130;z2 0 0 240 100 270 100 270 130 240 130"
+    XCTAssertEqual(attribute("data-word-geometry", of: page), expectedWordGeometry)
+
+    // Deferred (?part=zones) and comparison (renderingOnly) pages serialize identical word geometry.
+    let parsedPage = try XCTUnwrap(TEIRenderer.pages(in: xml, marksWords: true).first)
+    let carrier = try XCTUnwrap(TEIView.zonesCarrierView(page: parsedPage) as? DOM.Element)
+    XCTAssertEqual(attribute("data-word-geometry", of: carrier), expectedWordGeometry)
+    let comparePage = try XCTUnwrap(
+      classed("tei-page", in: elements(in: TEIView(teiXml: xml, marksWords: true, renderingOnly: true).build())).first)
+    XCTAssertEqual(attribute("data-word-geometry", of: comparePage), expectedWordGeometry)
 
     // Stylesheet emits 3x `--border-width-base` for every double border side and palette tokens after ink rules.
     let css = compactCSS(rawCSS)
@@ -467,5 +478,41 @@ final class TEIPrintedLayoutTests: XCTestCase {
       XCTAssertGreaterThan(idx, lastInkRuleIndex, "\(expectedSelector) must appear after ink color rules")
       XCTAssertTrue(rules[idx].contains("border-color:\(ink.value)"), rules[idx])
     }
+  }
+
+  /// A ruled `<div rendition="#frame-1">` wrapping multiple `<ab>`s—including a
+  /// shaded `<ab rendition="#fill-1">`—renders ONE continuous outer `.tei-box`
+  /// carrying the frame borders with a nested inner `.tei-box` for the fill.
+  func testNestedRuledFrameDivAndShadedAbComposeWithoutSplittingOuterFrame() throws {
+    let xml = ##"""
+      <TEI xmlns="http://www.tei-c.org/ns/1.0">
+        <teiHeader><encodingDesc><tagsDecl>
+          <rendition xml:id="frame-1" scheme="css">border-inline-start-style:double;border-inline-end-style:double;border-color:red;padding-inline:0.2rem</rendition>
+          <rendition xml:id="fill-1" scheme="css">background-color:#d7e4f3;padding:0.5rem</rendition>
+        </tagsDecl></encodingDesc></teiHeader>
+        <text><body>
+          <pb n="1"/>
+          <div rendition="#frame-1">
+            <ab><lb/>First outer line</ab>
+            <ab rendition="#fill-1"><lb/>Shaded inner line</ab>
+            <ab rend="align(center)"><lb/>Centered outer line</ab>
+          </div>
+        </body></text>
+      </TEI>
+      """##
+    let nodes = elements(in: TEIView(teiXml: xml).build())
+    let allBoxes = classed("tei-box", in: nodes)
+    let frameBoxes = allBoxes.filter { (attribute("data-rend", of: $0) ?? "").contains("css:border-inline-start-style=double") }
+    let fillBoxes = allBoxes.filter { (attribute("data-rend", of: $0) ?? "").contains("css:background-color=#d7e4f3") }
+    XCTAssertEqual(frameBoxes.count, 1, "Enclosing ruled frame must stay one continuous .tei-box")
+    XCTAssertEqual(fillBoxes.count, 1, "Inner shaded <ab> must render one nested .tei-box")
+    let nestedInsideFrame = classed("tei-box", in: elements(in: frameBoxes[0])).filter {
+      (attribute("data-rend", of: $0) ?? "").contains("css:background-color=#d7e4f3")
+    }
+    XCTAssertEqual(nestedInsideFrame.count, 1, "Shaded .tei-box must nest inside the ruled frame .tei-box")
+    XCTAssertTrue(text(of: frameBoxes[0]).contains("First outer line"))
+    XCTAssertTrue(text(of: frameBoxes[0]).contains("Shaded inner line"))
+    XCTAssertTrue(text(of: frameBoxes[0]).contains("Centered outer line"))
+    XCTAssertEqual(text(of: fillBoxes[0]).trimmingCharacters(in: .whitespacesAndNewlines), "Shaded inner line")
   }
 }

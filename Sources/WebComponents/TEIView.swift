@@ -100,9 +100,9 @@ public enum TEISentenceSelection {
     /// Defer rendering read-only Raw XML (`tei-page-raw`) until the reader's
     /// XML toggle is activated, fetching it on demand via `pagesURL?part=raw`.
     let lazyRaw: Bool
-    /// Defer serializing `data-scan-layout`, `data-word-zones`, and
-    /// `data-element-zones` until Frame or Overlay is active, fetching them on
-    /// demand via `pagesURL?part=zones`.
+    /// Defer serializing `data-scan-layout`, `data-word-zones`,
+    /// `data-word-geometry`, and `data-element-zones` until Frame or Overlay is
+    /// active, fetching them on demand via `pagesURL?part=zones`.
     let lazyZones: Bool
     /// Emit only the rendered diplomatic (and translated, when supplied)
     /// layers without Raw XML blocks or interactive gloss buttons, while
@@ -225,6 +225,7 @@ public enum TEISentenceSelection {
         .data("page-snapshot", snapshot)
         .data("scan-layout", Self.scanLayoutData(of: page))
         .data("word-zones", Self.wordZonesData(of: page))
+        .data("word-geometry", Self.wordGeometryData(of: page))
         .data("element-zones", Self.elementZonesData(of: page))
         .build()
     }
@@ -339,6 +340,19 @@ public enum TEISentenceSelection {
     static func wordZonesData(words: [TEIWord]) -> String {
       words.filter { !$0.zones.isEmpty }.map { word in
         (["\(word.place.line):\(word.place.word)"] + word.zones).joined(separator: " ")
+      }.joined(separator: ";")
+    }
+
+    /// Authoritative word geometry for every referenced word zone on the page
+    /// (`TEIFacsimile.wordZones(of:)`), normalizing rectangular `@facs` zones
+    /// to 4-corner polygons in 0–1000 space (to hundredths) while retaining
+    /// physical block/line indices and optional line baseline:
+    /// `"<id> <block> <line> <x0> <y0> <x1> <y1> <x2> <y2> <x3> <y3>[ <bx0> <by0> <bx1> <by1>]"`,
+    /// one zone a `";"`; `""` where no word references a resolvable zone.
+    static func wordGeometryData(of page: TEIPage) -> String {
+      TEIFacsimile.wordZones(of: page).map { zone in
+        ([zone.id, "\(zone.block)", "\(zone.line)"]
+          + (zone.fractions + zone.baseline).map { number(($0 * 100_000).rounded() / 100) }).joined(separator: " ")
       }.joined(separator: ";")
     }
 
@@ -1234,32 +1248,55 @@ public enum TEISentenceSelection {
     private func laidOut(
       _ lines: [TEILine], facsimileURL: String, label: String, tabStop: GlossTabStop? = nil, columns: String = ""
     ) -> [DOM.Node] {
-      // Runs of lines one box sets (an epigraph's), each its sections.
-      var boxes: [(box: String, sections: [[LaidOut]])] = []
-      for item in Self.layout(of: lines) {
-        let first: TEILine
+      renderBoxes(
+        Self.layout(of: lines), depth: 0, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
+    }
+
+    private func renderBoxes(
+      _ items: [LaidOut], depth: Int, facsimileURL: String, label: String, tabStop: GlossTabStop?, columns: String
+    ) -> [DOM.Node] {
+      func firstLine(_ item: LaidOut) -> TEILine {
         switch item {
-        case .line(let line): first = line
-        case .block(let lines), .furniture(let lines): first = lines[0]
-        }
-        if boxes.isEmpty || boxes[boxes.count - 1].box != first.box {
-          boxes.append((first.box, [[item]]))
-        } else if first.opensParagraph {
-          boxes[boxes.count - 1].sections.append([item])
-        } else {
-          let last = boxes[boxes.count - 1].sections.count - 1
-          boxes[boxes.count - 1].sections[last].append(item)
+        case .line(let line): return line
+        case .block(let lines), .furniture(let lines): return lines[0]
         }
       }
-      return boxes.flatMap { run -> [DOM.Node] in
-        let sections = sectioned(
-          run.sections, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
-        guard !run.box.isEmpty else { return sections }
+      func boxAt(_ item: LaidOut, depth: Int) -> String {
+        let stack = firstLine(item).boxes
+        return depth < stack.count ? stack[depth] : ""
+      }
+      var groups: [(box: String, items: [LaidOut])] = []
+      for item in items {
+        let key = boxAt(item, depth: depth)
+        if groups.isEmpty || groups[groups.count - 1].box != key {
+          groups.append((key, [item]))
+        } else {
+          groups[groups.count - 1].items.append(item)
+        }
+      }
+      return groups.flatMap { group -> [DOM.Node] in
+        let hasDeeper = group.items.contains { firstLine($0).boxes.count > depth + 1 }
+        let inner: [DOM.Node]
+        if hasDeeper {
+          inner = renderBoxes(
+            group.items, depth: depth + 1, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
+        } else {
+          var sections: [[LaidOut]] = []
+          for item in group.items {
+            if sections.isEmpty || firstLine(item).opensParagraph {
+              sections.append([item])
+            } else {
+              sections[sections.count - 1].append(item)
+            }
+          }
+          inner = sectioned(sections, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
+        }
+        guard !group.box.isEmpty else { return inner }
         // Its own box only (a printed box's rule, inset and measure, its
         // margins): its lines carry the rest of their setting.
         return [
-          div { sections }.class("tei-box").data("rend", run.box)
-            .addingAttribute("style", TEIRendition.css(from: run.box, only: Self.ownBoxProperties)).build()
+          div { inner }.class("tei-box").data("rend", group.box)
+            .addingAttribute("style", TEIRendition.css(from: group.box, only: Self.ownBoxProperties)).build()
         ]
       }
     }
@@ -2090,6 +2127,7 @@ public enum TEISentenceSelection {
               .data("text-block-derived", page.textBlock?.derived == true)
               .data("scan-layout", Self.scanLayoutData(of: page))
               .data("word-zones", Self.wordZonesData(words: pageWords))
+              .data("word-geometry", Self.wordGeometryData(of: page))
               .data("element-zones", Self.elementZonesData(zones: elementZones))
               .data("body-leading", Self.bodyLeadingData(of: page))
               .data("scan-em", Self.scanEmData(of: page))
@@ -2109,8 +2147,9 @@ public enum TEISentenceSelection {
               .data("text-block-derived", page.textBlock?.derived == true)
             // The scan's measured layout (blocks, lines, words) and the body's
             // leading: the structure overlay and the word correspondence; each
-            // word's zones, which the correspondence reads; each glossable
-            // element's independent polygons, which open its gloss on the scan.
+            // word's zones and authoritative word polygons, which the
+            // correspondence reads; each glossable element's independent
+            // polygons, which open its gloss on the scan.
             // Deferred until Frame or Overlay is active when `defersZones` is true.
             let zoned =
               defersZones
@@ -2118,6 +2157,7 @@ public enum TEISentenceSelection {
               : fullPage
                 .data("scan-layout", Self.scanLayoutData(of: page))
                 .data("word-zones", Self.wordZonesData(words: pageWords))
+                .data("word-geometry", Self.wordGeometryData(of: page))
                 .data("element-zones", Self.elementZonesData(zones: elementZones))
             zoned
               .data("body-leading", Self.bodyLeadingData(of: page))
