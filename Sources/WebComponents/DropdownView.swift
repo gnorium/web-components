@@ -1024,7 +1024,7 @@ public struct DropdownView: HTMLContent {
         // when the viewport forces them to.
         width(.maxContent)
         minWidth(perc(100))
-        maxWidth(vw(100) - spacing16 * 2)
+        CSS.Property("max-width", "calc(100dvw - 2 * \(spacing16.value))")
         marginBlockStart(spacing4)
         backgroundColor(backgroundColorBase)
         border(borderWidthBase, .solid, borderColorSubtle)
@@ -1725,17 +1725,71 @@ public struct DropdownView: HTMLContent {
       return true
     }
 
+    private func isResultsListAttached() -> Bool {
+      guard let resultsList, let menu else { return false }
+      return resultsList.isConnected && resultsList.parentElement?.id == menu.id
+    }
+
+    @discardableResult
+    private func releaseDetachedResultsList() -> Bool {
+      if let existing = resultsList {
+        if isResultsListAttached() { return false }
+        var keptListeners: [ListListeners] = []
+        for bound in listListeners {
+          if bound.list.id == existing.id {
+            if bound.mousedown >= 0 { bound.list.removeEventListener(.mousedown, bound.mousedown) }
+            if bound.click >= 0 { bound.list.removeEventListener(.click, bound.click) }
+            if bound.mousemove >= 0 { bound.list.removeEventListener(.mousemove, bound.mousemove) }
+            if bound.mouseleave >= 0 { bound.list.removeEventListener(.mouseleave, bound.mouseleave) }
+          } else {
+            keptListeners.append(bound)
+          }
+        }
+        listListeners = keptListeners
+        for old in resultOptions { old.forgetIfDetached() }
+        resultNote?.forgetIfDetached()
+        existing.forgetIfDetached()
+        resultsList = nil
+        resultOptions = []
+        resultNote = nil
+        showingResults = false
+        return true
+      }
+      if showingResults || !resultOptions.isEmpty || resultNote != nil {
+        for old in resultOptions { old.forgetIfDetached() }
+        resultNote?.forgetIfDetached()
+        resultOptions = []
+        resultNote = nil
+        showingResults = false
+        return true
+      }
+      return false
+    }
+
     /// Reconciles live DOM option mutations (such as SSE morph updates) against
     /// this surviving dropdown instance while preserving valid selections and
     /// open-menu state without duplicating listeners.
     fileprivate func reconcileFromDOM() {
       guard !lifecycle.disposed, let container, let optionsList else { return }
       container.setAttribute(data("dropdown-hydrated"), true)
+      status = menu?.querySelector(":scope > .options-status-view")
       if let nextPlaceholder = selectedText?.getAttribute("data-placeholder"), !stringIsEmpty(nextPlaceholder) {
         placeholder = nextPlaceholder
       }
       if let chevronEl = container.querySelector(".animated-up-down-chevron-view") {
         chevronInstance = AnimatedUpDownChevronFactory.from(element: chevronEl)
+      }
+      let detachedResults = releaseDetachedResultsList()
+      if detachedResults {
+        if searchTimer != 0 {
+          clearTimeout(searchTimer)
+          searchTimer = 0
+        }
+        _ = remoteSearch.begin(query: "")
+        searchBusy = false
+        searchFailed = false
+        optionsList.removeAttribute(.hidden)
+        setActiveListboxID(stringJoin([dropdownID, "-options"], separator: ""))
       }
       let freshOptions = Array(optionsList.querySelectorAll("[data-dropdown-option=\"true\"]"))
       for option in freshOptions {
@@ -1743,6 +1797,8 @@ public struct DropdownView: HTMLContent {
       }
       ownOptions = freshOptions
       if !showingResults && !hasQuery {
+        allOptions = ownOptions
+      } else if detachedResults {
         allOptions = ownOptions
       }
       let currentValues = chosenValues()
@@ -1781,6 +1837,17 @@ public struct DropdownView: HTMLContent {
         searchInput?.setAttribute(.ariaExpanded, "true")
         _ = container.classList.add("is-open")
         chevronInstance?.setState(expanded: true, animated: false)
+      }
+      if !stringIsEmpty(searchURL) && (detachedResults || (hasQuery && !showingResults && !searchBusy)) {
+        let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        if isOpen && !stringIsEmpty(liveQuery) {
+          searchRemotely(liveQuery)
+          return
+        }
+        hasQuery = false
+        showOwnOptions()
+        showStatus()
+        return
       }
       if !showingResults && !hasQuery {
         applyExclusions()
@@ -2236,13 +2303,21 @@ public struct DropdownView: HTMLContent {
 
     private func clearRemoteResults() {
       keepChosen()
+      if resultsList != nil && !isResultsListAttached() {
+        _ = releaseDetachedResultsList()
+        return
+      }
       if let resultsList {
         for old in resultOptions {
-          resultsList.removeChild(old)
+          if old.parentElement?.id == resultsList.id {
+            resultsList.removeChild(old)
+          }
           old.forgetIfDetached()
         }
         if let resultNote {
-          resultsList.removeChild(resultNote)
+          if resultNote.parentElement?.id == resultsList.id {
+            resultsList.removeChild(resultNote)
+          }
           resultNote.forgetIfDetached()
         }
         resultsList.removeAttribute(data("results-query"))
@@ -2269,9 +2344,15 @@ public struct DropdownView: HTMLContent {
 
     private func showResults(from answer: DOM.Element, query: String, sequence: Int) {
       clearRemoteResults()
+      _ = releaseDetachedResultsList()
+      if let menu {
+        if status == nil || status?.parentElement?.id != menu.id {
+          status = menu.querySelector(":scope > .options-status-view")
+        }
+      }
       let resultsID = stringJoin([dropdownID, "-results"], separator: "")
       let results: DOM.Element
-      if let resultsList {
+      if let resultsList, isResultsListAttached() {
         results = resultsList
       } else {
         results = document.createElement(.div)
@@ -2284,7 +2365,11 @@ public struct DropdownView: HTMLContent {
         }
         results.setAttribute(data("dropdown-results"), true)
         // In its own list's place, before what it says under them.
-        if let status { menu?.insertBefore(results, status) } else { menu?.appendChild(results) }
+        if let status, let menu, status.parentElement?.id == menu.id {
+          menu.insertBefore(results, status)
+        } else {
+          menu?.appendChild(results)
+        }
         bindList(results)
         resultsList = results
       }
@@ -2480,6 +2565,7 @@ public struct DropdownView: HTMLContent {
     }
 
     private func isOptionSelectable(_ option: DOM.Element) -> Bool {
+      guard option.isConnected else { return false }
       if stringEquals(option.getAttribute(data("excluded")) ?? "", "true")
         || stringEquals(option.getAttribute(data("unoffered")) ?? "", "true")
       {
@@ -2491,7 +2577,7 @@ public struct DropdownView: HTMLContent {
         guard !showingResults, remoteSearch.canSelectOwnOption(liveQuery: liveQuery) else { return false }
         return ownOptions.contains { $0.id == option.id }
       }
-      guard showingResults else { return false }
+      guard showingResults, isResultsListAttached() else { return false }
       guard resultOptions.contains(where: { $0.id == option.id }) else { return false }
       let optionQuery = option.getAttribute(data("results-query"))
       let optionSequence = parseInt(option.getAttribute(data("results-sequence")) ?? "")
@@ -2554,7 +2640,7 @@ public struct DropdownView: HTMLContent {
           container.closest(".dropdown-view")?.getAttribute(data("submit-form-on-change")) ?? "", "true")
       {
         if let form = container.closest("form") as? HTML.HTMLFormElement {
-          form.submit()
+          form.requestSubmit()
         }
       }
     }
@@ -2645,7 +2731,7 @@ public struct DropdownView: HTMLContent {
           container.closest(".dropdown-view")?.getAttribute(data("submit-form-on-change")) ?? "", "true")
       {
         if let form = container.closest("form") as? HTML.HTMLFormElement {
-          form.submit()
+          form.requestSubmit()
         }
       }
     }

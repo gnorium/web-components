@@ -22,6 +22,7 @@ public struct RadioView: HTMLContent {
   let labelContent: [DOM.Node]
   let descriptionContent: [DOM.Node]
   let customInputContent: [DOM.Node]
+  let inputAttributes: [(String, String)]
   var `class`: String
 
   public enum ValidationStatus: String, Sendable {
@@ -46,6 +47,7 @@ public struct RadioView: HTMLContent {
     disabled: Bool = false,
     hideLabel: Bool = false,
     status: ValidationStatus = .default,
+    inputAttributes: [(String, String)] = [],
     class: String = "",
     @HTMLBuilder label: () -> [DOM.Node],
     @HTMLBuilder description: () -> [DOM.Node] = { [] },
@@ -60,6 +62,7 @@ public struct RadioView: HTMLContent {
     self.inline = inline
     self.disabled = disabled
     self.status = status
+    self.inputAttributes = inputAttributes
     self.`class` = `class`
     self.labelContent = label()
     self.descriptionContent = description()
@@ -77,20 +80,25 @@ public struct RadioView: HTMLContent {
     let hasCustomInput = !customInputContent.isEmpty
     let descriptionID = hasDescription && !hideLabel ? "\(id)-description" : nil
 
+    let baseRadio = input()
+      .type(.radio)
+      .id(id)
+      .name(name)
+      .value(value)
+    var radioInput = (form.map { baseRadio.form($0) } ?? baseRadio)
+      .checked(checked)
+      .disabled(disabled)
+      .ariaDescribedby(descriptionID)
+      .class("radio-input")
+    for (attrName, attrValue) in inputAttributes {
+      radioInput = radioInput.addingAttribute(attrName, attrValue)
+    }
+
     var radioView = div {
       if hasCustomInput {
         customInputContent
       } else {
-        let radio = input()
-          .type(.radio)
-          .id(id)
-          .name(name)
-          .value(value)
-        (form.map { radio.form($0) } ?? radio)
-          .checked(checked)
-          .disabled(disabled)
-          .ariaDescribedby(descriptionID)
-          .class("radio-input")
+        radioInput
       }
 
       span {}

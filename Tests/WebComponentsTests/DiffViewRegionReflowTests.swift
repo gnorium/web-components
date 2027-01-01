@@ -142,4 +142,16 @@ final class DiffViewRegionReflowTests: XCTestCase {
     XCTAssertTrue(unchangedHTML.contains("[Figure: Fig 1]"), unchangedHTML)
     XCTAssertFalse(unchangedHTML.contains("region changed"), unchangedHTML)
   }
+
+  func testDiffViewUsesLogicalRowBlockSizeAndVerticalSignInlineSize() {
+    let css = HTMLGlobalStyle.collecting {
+      _ = DiffView(.rendered(
+        old: [DiffEngine.RenderedLine(tokens: [.init(text: "天地")], opensBlock: true, role: "")],
+        new: [DiffEngine.RenderedLine(tokens: [.init(text: "玄黄")], opensBlock: true, role: "")]
+      ), writingMode: "vertical-rl").build()
+    }.currentStyleSheets().map(\.css).joined(separator: "\n")
+    XCTAssertTrue(css.contains("min-block-size:"), css)
+    XCTAssertTrue(css.contains("inline-size:"), css)
+    XCTAssertTrue(css.contains("[data-writing-mode='vertical-rl'] > .diff-lines .diff-sign"), css)
+  }
 }

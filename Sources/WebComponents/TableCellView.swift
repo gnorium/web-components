@@ -93,9 +93,9 @@ public struct TableCellView: HTMLContent {
       }
       // A value too long for its column fades out at its end (EdgeFadeView.swift).
       edgeFadeView("&")
-      selector("&[data-align='start']") { textAlign(.left) }
+      selector("&[data-align='start']") { textAlign(.start) }
       selector("&[data-align='center']") { textAlign(.center) }
-      selector("&[data-align='end']", "&[data-align='number']") { textAlign(.right) }
+      selector("&[data-align='end']", "&[data-align='number']") { textAlign(.end) }
       selector("&[data-align='number']") { fontVariantNumeric(.tabularNums) }
       selector("&[data-vertical-align='top']") { verticalAlign(.top) }
       selector("&[data-vertical-align='middle']") { verticalAlign(.middle) }

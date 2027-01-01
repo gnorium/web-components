@@ -283,23 +283,25 @@ public struct TimeInputView: HTMLContent {
       // Exactly the field's width, as the date picker's calendar is (user,
       // 2026-10-10); border only. Its columns share the width.
       descendant(".time-input-popover") {
-        insetInlineStart(0).important()
-        insetInlineEnd(0).important()
-        width(perc(100)).important()
         minWidth(0).important()
         maxWidth(.none).important()
         boxShadow(.none).important()
         boxSizing(.borderBox)
+      }
+      descendant(".time-input-popover:not([data-popover-anchored='true'])") {
+        insetInlineStart(0).important()
+        insetInlineEnd(0).important()
+        width(perc(100)).important()
       }
       // Time start over Time end, one a row as every form has it (user,
       // 2026-10-10), so the popover is one end's width.
       selector("&[data-range='true'] .time-input-parts") {
         flexDirection(.column)
       }
-      descendant(".time-input-popover[data-placement^='bottom']") {
+      descendant(".time-input-popover:not([data-popover-anchored='true'])[data-placement^='bottom']") {
         top(calc("100% + \(spacing4.value)"))
       }
-      descendant(".time-input-popover[data-placement^='top']") {
+      descendant(".time-input-popover:not([data-popover-anchored='true'])[data-placement^='top']") {
         bottom(calc("100% + \(spacing4.value)"))
       }
       descendant(".time-input-popover .popover-body") {
@@ -350,6 +352,7 @@ public struct TimeInputView: HTMLContent {
     private var zone: String = ""
     private var isOpen = false
     private var revealingProgrammatically = false
+    private let anchoredPopover: AnchoredPopover?
 
     init(root: DOM.Element) {
       self.root = root
@@ -362,6 +365,20 @@ public struct TimeInputView: HTMLContent {
       doneButton = root.querySelector(".time-input-done")
       zoneNote = root.querySelector(".time-input-zone-note")
       isRange = stringEquals(root.getAttribute(data("range")) ?? "", "true")
+      if let popover {
+        anchoredPopover = AnchoredPopover(
+          popover: popover,
+          preferredPlacement: .bottomStart,
+          renderInPlace: stringEquals(popover.getAttribute(data("render-in-place")) ?? "", "true"),
+          matchAnchorWidth: true,
+          gap: 4.0,
+          margin: 8.0,
+          portalScopeClasses: ["time-input-view"],
+          portalScopeData: [(data("range"), isRange ? "true" : "false")]
+        )
+      } else {
+        anchoredPopover = nil
+      }
       let initialRaw = valueInput?.value ?? ""
       let parts = TimeInputView.parts(initialRaw, range: isRange)
       start = parts.start
@@ -524,7 +541,7 @@ public struct TimeInputView: HTMLContent {
       _ = document.addEventListener(.mousedown) { event in
         guard let target = event.target else { return }
         for input in opened where input.isOpen {
-          if !input.root.contains(target) {
+          if !input.root.contains(target) && !(input.popover?.contains(target) ?? false) {
             input.close(returnFocus: false)
           }
         }
@@ -665,7 +682,7 @@ public struct TimeInputView: HTMLContent {
 
     /// Each column's selected option, and its Tab stop.
     private func markAll() {
-      for column in root.querySelectorAll(".time-input-column") {
+      for column in (popover ?? root).querySelectorAll(".time-input-column") {
         guard let unit = column.getAttribute(data("unit")),
           let part = column.closest(".time-input-part-view")?.getAttribute(data("part"))
         else { continue }
@@ -701,7 +718,7 @@ public struct TimeInputView: HTMLContent {
       field?.setAttribute("aria-expanded", "true")
       position()
       // Each column brought round to its time without scrolling outer clipped ancestors.
-      let columns = root.querySelectorAll(".time-input-column")
+      let columns = (self.popover ?? root).querySelectorAll(".time-input-column")
       for column in columns {
         if let selectedOption = column.querySelector("[tabindex=\"0\"]") {
           ScrollPort.reveal(selectedOption, in: column)
@@ -719,11 +736,13 @@ public struct TimeInputView: HTMLContent {
       guard isOpen else { return }
       isOpen = false
       Self.opened.removeAll { $0.number == number }
+      let columns = (popover ?? root).querySelectorAll(".time-input-column")
+      anchoredPopover?.unmount()
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
       popover?.style.setProperty("translate", "")
-      for column in root.querySelectorAll(".time-input-column") {
+      for column in columns {
         ScrollPort.resetManagedSurface(scrollable: column)
       }
       if returnFocus {
@@ -733,12 +752,12 @@ public struct TimeInputView: HTMLContent {
 
     // MARK: - Placement
 
-    /// Always under the field, as a dropdown opens, and exactly its width
-    /// (user, 2026-10-10): the page scrolls on to whatever does not fit.
+    /// Anchors the time picker popover in the top layer (with portal fallback),
+    /// flipping above the field and clamping to the viewport whenever needed.
     private func position() {
-      guard let popover else { return }
-      popover.setAttribute(data("placement"), "bottom-start")
-      popover.style.setProperty("translate", "")
+      guard let anchoredPopover else { return }
+      let anchorElement: DOM.Element = field ?? root
+      anchoredPopover.mount(anchoredTo: anchorElement)
     }
   }
 

@@ -152,4 +152,23 @@ final class CodeBlockHydrationTests: XCTestCase {
     let code = try XCTUnwrap(pre.children.compactMap { $0 as? DOM.Element }.first { $0.tag == "code" })
     XCTAssertEqual(attribute("class", in: code), "language-swift")
   }
+
+  func testCodeViewAndCodeEditorEnforceLTRIsolationAndFlagNonASCIILines() throws {
+    var viewNode: DOM.Node?
+    var editorNode: DOM.Node?
+    let css = HTMLGlobalStyle.collecting {
+      viewNode = CodeView("<p>مرحبا</p>", language: "xml").build()
+      editorNode = CodeEditorView(id: "ed", name: "xml", value: "<p>漢字</p>", ariaLabel: "TEI XML").build()
+    }.currentStyleSheets().map(\.css).joined(separator: "\n")
+
+    let viewEl = try XCTUnwrap(viewNode as? DOM.Element)
+    let editorEl = try XCTUnwrap(editorNode as? DOM.Element)
+    XCTAssertEqual(attribute("dir", in: viewEl), "ltr")
+    XCTAssertEqual(attribute("dir", in: editorEl), "ltr")
+    XCTAssertTrue(css.contains("unicode-bidi: isolate") || css.contains("unicode-bidi:isolate"), css)
+    XCTAssertTrue(css.contains("direction: ltr") || css.contains("direction:ltr"), css)
+
+    let flags = CodeLines.nonASCIILines(in: Array("ascii\nمرحبا\nplain\n漢字\n".utf8))
+    XCTAssertEqual(flags, [false, true, false, true, false])
+  }
 }

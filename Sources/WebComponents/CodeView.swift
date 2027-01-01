@@ -197,6 +197,7 @@
         }
       }
       .class("code-view")
+      .dir("ltr")
       .data("lined", lined)
       .style {
         selector("&") {
@@ -204,6 +205,8 @@
           flexDirection(.row)
           alignItems(.flexStart)
           gap(spacing12)
+          direction(.ltr)
+          CSS.Property("unicode-bidi", "isolate")
           fontFamily(typographyFontMono)
           // CodeEditorView's own size (user, 2026-10-08): code reads at one
           // size whether it can be edited or not, line for line.
@@ -489,6 +492,20 @@ public enum CodeLines {
     }
     out.append((String(decoding: current, as: UTF8.self), indent))
     return out
+  }
+
+  /// Returns one boolean per newline-delimited logical line indicating
+  /// whether that line contains any non-ASCII byte (`>= 0x80`).
+  public static func nonASCIILines(in bytes: [UInt8]) -> [Bool] {
+    var result: [Bool] = [false]
+    for byte in bytes {
+      if byte == 0x0A {
+        result.append(false)
+      } else if byte >= 0x80 {
+        result[result.count - 1] = true
+      }
+    }
+    return result
   }
 
   /// The gutter's width for so many lines: a character a digit.

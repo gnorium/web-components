@@ -65,6 +65,29 @@ public enum ScrollPort {
     }
     return 0
   }
+
+  /// Computes the horizontal scroll delta needed to reveal `[left, left + elementWidth]`
+  /// inside `[0, viewportWidth]`, aligning to the start edge (right edge when
+  /// `startOnRight` is true for RTL or `vertical-rl`, left edge otherwise) when
+  /// the element is wider than the viewport.
+  public static func horizontalRevealDelta(
+    left: Double,
+    elementWidth: Double,
+    viewportWidth: Double,
+    startOnRight: Bool
+  ) -> Double {
+    guard viewportWidth > 0 else { return 0 }
+    if elementWidth > viewportWidth {
+      return startOnRight ? (left + elementWidth - viewportWidth) : left
+    }
+    if left < 0 {
+      return left
+    }
+    if left + elementWidth > viewportWidth {
+      return left + elementWidth - viewportWidth
+    }
+    return 0
+  }
 }
 
 #if CLIENT
@@ -90,8 +113,16 @@ public enum ScrollPort {
       if top < 0 || top + box.height > height {
         port.scrollTop += top < 0 || box.height > height ? top : top + box.height - height
       }
-      if left < 0 || left + box.width > width {
-        port.scrollLeft += left < 0 || box.width > width ? left : left + box.width - width
+      let portStyle = window.getComputedStyle(port)
+      let mode = stringLowercased(stringTrim(portStyle.getPropertyValue("writing-mode")))
+      let startOnRight =
+        stringEquals(mode, "vertical-rl") || stringEquals(mode, "sideways-rl")
+        || (!(stringEquals(mode, "vertical-lr") || stringEquals(mode, "sideways-lr"))
+          && stringEquals(portStyle.getPropertyValue("direction"), "rtl"))
+      let deltaX = horizontalRevealDelta(
+        left: left, elementWidth: box.width, viewportWidth: width, startOnRight: startOnRight)
+      if deltaX != 0 {
+        port.scrollLeft += deltaX
       }
     }
 
@@ -144,6 +175,14 @@ public enum ScrollPort {
 
       if let scrollable, let focusTarget {
         reveal(focusTarget, in: scrollable)
+      }
+
+      // Top-layer and viewport-anchored popovers already flip and clamp inside
+      // the viewport; walking ancestor scrollers would jump the page needlessly.
+      if surface.hasAttribute("popover")
+        || stringEquals(surface.getAttribute("data-popover-anchored") ?? "", "true")
+      {
+        return
       }
 
       // Walk vertical scrollport ancestors (`overflow-y: auto | scroll`) without

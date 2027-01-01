@@ -370,19 +370,21 @@ public struct DatePickerView: HTMLContent {
       // viewport has no room below. A container, so its contents lay out
       // by its own width.
       descendant(".date-picker-popover") {
-        insetInlineStart(0).important()
-        insetInlineEnd(0).important()
-        width(perc(100)).important()
         minWidth(0).important()
         maxWidth(.none).important()
         boxShadow(.none).important()
         boxSizing(.borderBox)
         containerType(.inlineSize)
       }
-      descendant(".date-picker-popover[data-placement^='bottom']") {
+      descendant(".date-picker-popover:not([data-popover-anchored='true'])") {
+        insetInlineStart(0).important()
+        insetInlineEnd(0).important()
+        width(perc(100)).important()
+      }
+      descendant(".date-picker-popover:not([data-popover-anchored='true'])[data-placement^='bottom']") {
         top(calc("100% + \(spacing4.value)"))
       }
-      descendant(".date-picker-popover[data-placement^='top']") {
+      descendant(".date-picker-popover:not([data-popover-anchored='true'])[data-placement^='top']") {
         bottom(calc("100% + \(spacing4.value)"))
       }
 
@@ -558,6 +560,7 @@ public struct DatePickerView: HTMLContent {
     private var focused: CalendarDate
     private var pane: Pane = .days
     private var isOpen = false
+    private let anchoredPopover: AnchoredPopover?
 
     init(root: DOM.Element) {
       self.root = root
@@ -581,6 +584,20 @@ public struct DatePickerView: HTMLContent {
       minDate = CalendarDate.parse(root.getAttribute(data("min")) ?? "")
       maxDate = CalendarDate.parse(root.getAttribute(data("max")) ?? "")
       monthLabelID = monthTitle.map { $0.getAttribute("id") ?? "" } ?? ""
+      if let popover {
+        anchoredPopover = AnchoredPopover(
+          popover: popover,
+          preferredPlacement: .bottomStart,
+          renderInPlace: stringEquals(popover.getAttribute(data("render-in-place")) ?? "", "true"),
+          matchAnchorWidth: true,
+          gap: 4.0,
+          margin: 8.0,
+          portalScopeClasses: ["date-picker-view"],
+          portalScopeData: [(data("range"), isRange ? "true" : "false")]
+        )
+      } else {
+        anchoredPopover = nil
+      }
       let start = CalendarDate.today()
       shown = start
       focused = start
@@ -818,7 +835,7 @@ public struct DatePickerView: HTMLContent {
       _ = document.addEventListener(.mousedown) { event in
         guard let target = event.target else { return }
         for picker in opened where picker.isOpen {
-          if !picker.root.contains(target) {
+          if !picker.root.contains(target) && !(picker.popover?.contains(target) ?? false) {
             picker.close(returnFocus: false)
           }
         }
@@ -1048,6 +1065,7 @@ public struct DatePickerView: HTMLContent {
       guard isOpen else { return }
       isOpen = false
       Self.opened.removeAll { $0.number == number }
+      anchoredPopover?.unmount()
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")
@@ -1115,8 +1133,25 @@ public struct DatePickerView: HTMLContent {
     }
 
     /// Pages a month in the days, a year in the months, a decade in the
-    /// years.
+    /// years. When re-rendering disables or detaches the focused navigation
+    /// button, moves focus to the active cell so Escape and Tab handling stay
+    /// inside the calendar.
     private func page(by direction: Int) {
+      let activeControl = document.activeElement
+      let activeWasNavigation: Bool = {
+        guard let activeControl else { return false }
+        if let prev = previousButton, activeControl.id == prev.id || prev.contains(activeControl) {
+          return true
+        }
+        if let next = nextButton, activeControl.id == next.id || next.contains(activeControl) {
+          return true
+        }
+        if let cap = caption, activeControl.id == cap.id || cap.contains(activeControl) {
+          return true
+        }
+        return false
+      }()
+
       let months: Int
       switch pane {
       case .days: months = direction
@@ -1126,6 +1161,28 @@ public struct DatePickerView: HTMLContent {
       focused = focused.adding(months: months).clamped(min: minDate, max: maxDate)
       shown = focused
       render()
+      if isOpen { anchoredPopover?.reposition() }
+
+      let controlBecameUnfocusable: Bool = {
+        guard let activeControl else { return false }
+        if !activeControl.isConnected || activeControl.hasAttribute("disabled") {
+          return true
+        }
+        if activeControl.closest("[disabled], [hidden], [inert]") != nil {
+          return true
+        }
+        return false
+      }()
+      let focusLeftPopover: Bool = {
+        guard let popover else { return false }
+        guard let currentActive = document.activeElement else { return true }
+        return !popover.contains(currentActive)
+      }()
+      if activeWasNavigation && (controlBecameUnfocusable || focusLeftPopover) {
+        focusActive(visible: true)
+      } else {
+        revealSurface(focusTarget: document.activeElement)
+      }
     }
 
     private func moveFocus(to date: CalendarDate) {
@@ -1171,6 +1228,7 @@ public struct DatePickerView: HTMLContent {
 
     private func revealSurface(focusTarget: DOM.Element?) {
       guard isOpen, let popover else { return }
+      anchoredPopover?.reposition()
       ScrollPort.revealManagedSurface(surface: popover, scrollable: popoverBody, focusTarget: focusTarget)
     }
 
@@ -1192,9 +1250,9 @@ public struct DatePickerView: HTMLContent {
         rangeEnd: days?.end
       )
       markPresets()
-      (root.querySelector(".date-picker-start .text-input-input") as? HTML.HTMLInputElement)?.value =
+      ((popover ?? root).querySelector(".date-picker-start .text-input-input") as? HTML.HTMLInputElement)?.value =
         days?.start?.display ?? ""
-      (root.querySelector(".date-picker-end .text-input-input") as? HTML.HTMLInputElement)?.value =
+      ((popover ?? root).querySelector(".date-picker-end .text-input-input") as? HTML.HTMLInputElement)?.value =
         days?.end?.display ?? ""
       let kind: DatePickerPeriodView.Kind
       switch pane {
@@ -1265,12 +1323,12 @@ public struct DatePickerView: HTMLContent {
       stringEquals(window.getComputedStyle(root).getPropertyValue("direction"), "rtl")
     }
 
-    /// Always under the field, as a dropdown opens, and exactly its width
-    /// (user, 2026-10-10): the page scrolls on to whatever does not fit.
+    /// Anchors the calendar popover in the top layer (with portal fallback),
+    /// flipping above the field and clamping to the viewport whenever needed.
     private func position() {
-      guard let popover else { return }
-      popover.setAttribute(data("placement"), "bottom-start")
-      popover.style.setProperty("translate", "")
+      guard let anchoredPopover else { return }
+      let anchorElement: DOM.Element = field ?? root
+      anchoredPopover.mount(anchoredTo: anchorElement)
     }
   }
 

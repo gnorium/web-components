@@ -100,13 +100,33 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
     let verticalTEI = #"""
       <TEI><text xml:lang="mnc-Mong"><body>
         <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
-        <p><w>ᠮᠠᠨᠵᡠ</w> <foreign xml:lang="lat"><w>pax</w></foreign></p>
+        <p><w>ᠮᠠᠨᠵᡠ</w> <foreign xml:lang="lat"><w>pax</w></foreign> <foreign xml:lang="lzh"><w>漢</w></foreign> <foreign xml:lang="ja"><w>和</w></foreign> <foreign xml:lang="en"><w>note</w></foreign></p>
       </body></text></TEI>
       """#
-    let (vRoot, _) = try capture { TEIView(teiXml: verticalTEI, writingMode: "vertical-lr").build() }
-    let latSpan = try XCTUnwrap(
-      elements(in: vRoot).first { attribute("lang", of: $0) == "lat" })
-    XCTAssertEqual(attribute("data-writing-mode", of: latSpan), "horizontal-tb")
+    let (vRoot, vCSS) = try capture { TEIView(teiXml: verticalTEI, writingMode: "vertical-lr").build() }
+    for langTag in ["lat", "lzh", "ja", "en"] {
+      let span = try XCTUnwrap(
+        elements(in: vRoot).first { attribute("lang", of: $0) == langTag },
+        "Missing inline span for \(langTag)")
+      XCTAssertNil(
+        attribute("data-writing-mode", of: span),
+        "Dual-axis \(langTag) inside vertical-lr must stay inline without horizontal-tb box")
+    }
+    XCTAssertFalse(vCSS.contains(".tei-lang-span[data-writing-mode='horizontal-tb']"), vCSS)
+
+    let verticalRLTEI = #"""
+      <TEI><text xml:lang="lzh"><body>
+        <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
+        <p><w>天下</w> <foreign xml:lang="la"><w>pax</w></foreign> <foreign xml:lang="ja"><w>かな</w></foreign></p>
+      </body></text></TEI>
+      """#
+    let (vRLRoot, _) = try capture { TEIView(teiXml: verticalRLTEI, writingMode: "vertical-rl").build() }
+    for langTag in ["la", "ja"] {
+      let span = try XCTUnwrap(
+        elements(in: vRLRoot).first { attribute("lang", of: $0) == langTag },
+        "Missing inline span for \(langTag) in vertical-rl")
+      XCTAssertNil(attribute("data-writing-mode", of: span))
+    }
 
     // Translation page declares `ara` while wrapper `Translation.language` is `eng`:
     // both outer `.tei-page-translation` attributes and inner grouping must use `ara`.
@@ -152,7 +172,10 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
         "mathsize": "1.2em",
         "xml:lang": "ara",
       ])
-    let (root, _) = try capture { TEIMathView(formula).build() }
+    let (root, mathCSS) = try capture { TEIMathView(formula).build() }
+    XCTAssertTrue(mathCSS.contains("overflow-y: visible") || mathCSS.contains("overflow-y:visible"), mathCSS)
+    XCTAssertFalse(mathCSS.contains("overflow-y: hidden") || mathCSS.contains("overflow-y:hidden"), mathCSS)
+    XCTAssertTrue(mathCSS.contains("padding-left:") && mathCSS.contains("padding-right:"), mathCSS)
     let mathEl = try XCTUnwrap(elements(in: root).first { $0.tag == "math" })
     XCTAssertEqual(attribute("display", of: mathEl), "block")
     XCTAssertEqual(attribute("dir", of: mathEl), "rtl")

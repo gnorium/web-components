@@ -515,4 +515,67 @@ final class TEIPrintedLayoutTests: XCTestCase {
     XCTAssertTrue(text(of: frameBoxes[0]).contains("Centered outer line"))
     XCTAssertEqual(text(of: fillBoxes[0]).trimmingCharacters(in: .whitespacesAndNewlines), "Shaded inner line")
   }
+
+  func testInterlineSpaceSuppressedBetweenNoSpaceScriptsAndPreservedForLatin() throws {
+    let cjk = ##"<TEI><text><body><pb n="1"/><p>天地<lb/>玄黄</p></body></text></TEI>"##
+    let cjkRoot = TEIView(teiXml: cjk).build()
+    let cjkLayer = try XCTUnwrap(elements(in: cjkRoot).first { attribute("data-layer", of: $0) == "rendering" })
+    XCTAssertEqual(text(of: cjkLayer), "天地玄黄")
+
+    let thai = ##"<TEI><text><body><pb n="1"/><p>ภาษา<lb/>ไทย</p></body></text></TEI>"##
+    let thaiRoot = TEIView(teiXml: thai).build()
+    let thaiLayer = try XCTUnwrap(elements(in: thaiRoot).first { attribute("data-layer", of: $0) == "rendering" })
+    XCTAssertEqual(text(of: thaiLayer), "ภาษาไทย")
+
+    let latin = ##"<TEI><text><body><pb n="1"/><p>Hello<lb/>world</p></body></text></TEI>"##
+    let latinRoot = TEIView(teiXml: latin).build()
+    let latinLayer = try XCTUnwrap(elements(in: latinRoot).first { attribute("data-layer", of: $0) == "rendering" })
+    XCTAssertEqual(text(of: latinLayer), "Hello world")
+  }
+
+  func testWhiteInkAdaptsToThemeAndFilledBoxStampsContrastSurface() throws {
+    let whiteInk = try XCTUnwrap(TEIView.inks.first { $0.name == "white" }?.ink)
+    XCTAssertEqual(whiteInk.value, colorBase.value)
+    XCTAssertEqual(TEIView.boxSurfaceTone(of: "css:background-color=#d7e4f3"), "light")
+    XCTAssertEqual(TEIView.boxSurfaceTone(of: "css:background-color=#112233"), "dark")
+    XCTAssertEqual(TEIView.boxSurfaceTone(of: "css:background-color=#fff"), "light")
+    XCTAssertEqual(TEIView.boxSurfaceTone(of: "css:background-color=#000"), "dark")
+    XCTAssertNil(TEIView.boxSurfaceTone(of: "align(center)"))
+
+    let xml = ##"""
+      <TEI xmlns="http://www.tei-c.org/ns/1.0">
+        <teiHeader><encodingDesc><tagsDecl>
+          <rendition xml:id="light-box" scheme="css">background-color:#d7e4f3;padding:0.5rem</rendition>
+          <rendition xml:id="dark-box" scheme="css">background-color:#101820;padding:0.5rem</rendition>
+        </tagsDecl></encodingDesc></teiHeader>
+        <text><body>
+          <pb n="1"/>
+          <ab rendition="#light-box">Light surface</ab>
+          <ab rendition="#dark-box" rend="color(white)">Dark surface</ab>
+        </body></text>
+      </TEI>
+      """##
+    var node: DOM.Node?
+    let css = HTMLGlobalStyle.collecting { node = TEIView(teiXml: xml).build() }
+      .currentStyleSheets().map(\.css).joined(separator: "\n")
+    let boxes = classed("tei-box", in: elements(in: try XCTUnwrap(node)))
+    let lightBox = try XCTUnwrap(boxes.first { attribute("data-box-surface", of: $0) == "light" })
+    let darkBox = try XCTUnwrap(boxes.first { attribute("data-box-surface", of: $0) == "dark" })
+    XCTAssertTrue((attribute("style", of: lightBox) ?? "").contains("background-color:#d7e4f3"))
+    XCTAssertTrue((attribute("style", of: darkBox) ?? "").contains("background-color:#101820"))
+    XCTAssertTrue(css.contains("--tei-box-ink: var(--color-base-fixed)") || css.contains("--tei-box-ink:var(--color-base-fixed)"), css)
+    XCTAssertTrue(css.contains("--tei-box-ink: var(--color-inverted-fixed)") || css.contains("--tei-box-ink:var(--color-inverted-fixed)"), css)
+    XCTAssertTrue(css.contains("[data-box-surface='dark'][data-rend~='color(white)']"), css)
+  }
+
+  func testVerticalReflowTypeAreaAndColumnGridCSS() throws {
+    let tei = ##"""
+      <TEI><text xml:lang="lzh"><body><pb n="1"/><p>天地</p></body></text></TEI>
+      """##
+    let css = HTMLGlobalStyle.collecting { _ = TEIView(teiXml: tei, writingMode: "vertical-rl").build() }
+      .currentStyleSheets().map(\.css).joined(separator: "\n")
+    XCTAssertTrue(css.contains("container-type: normal") || css.contains("container-type:normal"), css)
+    XCTAssertTrue(css.contains("--tei-reflow-height"), css)
+    XCTAssertTrue(css.contains("grid-auto-flow: row") || css.contains("grid-auto-flow:row"), css)
+  }
 }

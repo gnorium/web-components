@@ -123,19 +123,24 @@
           height(dvh(100))
         }
         // A popover: where it stands is set on it (`DialogSheet.pop`); it
-        // is as large as its panel.
+        // sizes to its panel while staying inside the scrollbar-free viewport.
         selector("&[data-placement='popover']") {
           position(.fixed)
-          width(.auto)
+          width(.maxContent)
+          CSS.Property("min-width", "min(\(px(320).value), calc(min(100dvw, 100%) - \(spacing32.value)))")
+          CSS.Property("max-width", "min(\(size512.value), calc(min(100dvw, 100%) - \(spacing32.value)))")
           height(.auto)
         }
         // Native CSS Anchor Positioning for opener-tethered popovers
         // (gated client-side on `data-anchored='true'` only when the browser
         // supports `position-area` and `anchor-name`): compositor-locked
-        // scrolling with zero WASM scroll-listener jiggle and automatic edge flips.
+        // scrolling with zero WASM scroll-listener jiggle, automatic edge flips,
+        // and centered fallbacks when neither inline-aligned side fits.
         selector("&[data-placement='popover'][data-anchored='true']") {
           CSS.Property("position-area", "block-end span-inline-end")
-          CSS.Property("position-try-fallbacks", "flip-block, flip-inline, flip-block flip-inline")
+          CSS.Property(
+            "position-try-fallbacks",
+            "flip-block, flip-inline, flip-block flip-inline, block-end center, block-start center, center")
           CSS.Property("position-visibility", "anchors-visible")
           CSS.Property("inset", "auto")
           margin(0)
@@ -192,9 +197,9 @@
         selector("&[data-placement='popover'] .sheet-panel") {
           display(.flex)
           flexDirection(.column)
-          width(.maxContent)
-          minWidth(min(px(320), calc(vw(100) - spacing32)))
-          maxWidth(min(size512, calc(vw(100) - spacing32)))
+          width(perc(100))
+          minWidth(0)
+          maxWidth(perc(100))
           maxHeight(min(calc(px(320)), calc(dvh(100) - spacing32)))
           overflow(.hidden)
           paddingBlock(spacing16)

@@ -59,6 +59,7 @@ extension CodeLines {
           .class("code-editor-input")
       }
       .class("code-editor-view")
+      .dir("ltr")
       .style {
         // Its own scrollport sideways (2026-10-28): its code view gives up
         // scrolling to it, so a line wider than the field scrolls here, the
@@ -71,6 +72,8 @@ extension CodeLines {
           minWidth(0)
           maxWidth(perc(100))
           overflowX(.auto)
+          direction(.ltr)
+          CSS.Property("unicode-bidi", "isolate")
         }
         // At a field's 16px (user, 2026-10-08): under 16px, iOS Safari zooms
         // the page as the text is focused. Its surface is the pane's.
@@ -154,10 +157,12 @@ extension CodeLines {
       var colored = false
       /// Whether it is on screen: painted only then.
       var shown = false
-      /// Its lines' starts (UTF-16) and tops (from its view's top), as
-      /// `number` last measured them; empty for text that is not lined.
+      /// Its lines' starts (UTF-16), tops (from its view's top), and whether
+      /// each line contains any non-ASCII code units, as `number` last measured
+      /// them; empty for text that is not lined.
       var lineStarts: [Int] = []
       var lineTops: [Double] = []
+      var lineHasNonASCII: [Bool] = []
       var timer: Int32 = 0
       /// Each text node's first byte in `bytes`, in `nodes`' order.
       var byteStarts: [Int] = []
@@ -934,6 +939,7 @@ extension CodeLines {
       else { return }
       var starts: [(DOM.Text, Int, Int)] = []
       var offsets: [Int] = []
+      var nonASCII: [Bool] = []
       var atStart = true
       var total = 0
       let walker = document.createTreeWalker(code, DOM.NodeFilter.SHOW_TEXT)
@@ -947,6 +953,10 @@ extension CodeLines {
             let step = (unit >= 0xD800 && unit <= 0xDBFF && index + 1 < count) ? 2 : 1
             starts.append((node, index, step))
             offsets.append(total)
+            nonASCII.append(false)
+          }
+          if unit >= 0x80, !nonASCII.isEmpty {
+            nonASCII[nonASCII.count - 1] = true
           }
           atStart = unit == 0x0A
           index += 1
@@ -988,6 +998,7 @@ extension CodeLines {
         let trailingTop = (tops.last ?? (codeRect.top - parentRect.top)) + lastLineHeight
         tops.append(trailingTop)
         offsets.append(total)
+        nonASCII.append(false)
         let number = document.createElement(.span)
         number.textContent = intToString(starts.count + 1)
         number.setAttribute(.style, stringJoin(["top: ", intToString(Int(trailingTop)), "px"], separator: ""))
@@ -1008,6 +1019,7 @@ extension CodeLines {
       if let editor = editors.first(where: { $0.code.id == code.id }) {
         editor.lineStarts = tops.count == offsets.count ? offsets : []
         editor.lineTops = tops.count == offsets.count ? tops : []
+        editor.lineHasNonASCII = tops.count == nonASCII.count ? nonASCII : []
         repaint(editor)
       }
     }
@@ -1119,6 +1131,7 @@ extension CodeLines {
         units += length
       }
       let tokens = CodeSyntax.tokens(bytes, language: editor.language)
+      editor.lineHasNonASCII = CodeLines.nonASCIILines(in: bytes)
       var sameNodes = nodes.count == editor.nodes.count
       if sameNodes {
         for i in 0..<nodes.count where nodes[i].0.id != editor.nodes[i].0.id {
@@ -1304,6 +1317,13 @@ extension CodeLines {
       for index in lines {
         let token = editor.tokens[index]
         while line + 1 < editor.lineStarts.count, editor.lineStarts[line + 1] <= token.start { line += 1 }
+        // Non-ASCII lines (wide CJK glyphs, combining marks, RTL bidi runs,
+        // emoji) do not advance linearly at ASCII `charWidth`; skip horizontal
+        // column culling on those lines so visible syntax highlights stay intact.
+        if line >= editor.lineHasNonASCII.count || editor.lineHasNonASCII[line] {
+          shown.append(index)
+          continue
+        }
         let column = token.start - editor.lineStarts[line]
         let length = token.end - token.start
         if column + length >= firstColumn && column <= lastColumn { shown.append(index) }
@@ -1311,13 +1331,13 @@ extension CodeLines {
       return shown
     }
 
-    /// One character's width in the editor's text, measured once.
+    /// One printable ASCII character's width in the editor's text, measured once.
     static func charWidth(_ editor: Editor) -> Double? {
       if editor.charWidth > 0 { return editor.charWidth }
       for (node, _, _) in editor.nodes {
         var offset = 0
         for unit in node.data.utf16 {
-          if unit != 0x0A && unit != 0x09 && unit != 0x20 {
+          if unit >= 0x21 && unit <= 0x7E {
             let range = document.createRange()
             range.setStart(node, offset)
             range.setEnd(node, offset + 1)

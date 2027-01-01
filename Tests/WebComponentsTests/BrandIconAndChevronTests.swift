@@ -115,4 +115,20 @@ final class BrandIconAndChevronTests: XCTestCase {
       XCTAssertEqual(attribute("aria-hidden", in: svgElement), "true")
     }
   }
+
+  func testAnimatedChevronsMatchStandardTightIconStrokeWidthAndRTLRotation() throws {
+    var upDownNode: DOM.Node?
+    var rightDownNode: DOM.Node?
+    let css = HTMLGlobalStyle.collecting {
+      upDownNode = AnimatedUpDownChevronView(id: "ud", expanded: false, size: px(16)).build()
+      rightDownNode = AnimatedRightDownChevronView(id: "rd", expanded: false, size: px(16)).build()
+    }.currentStyleSheets().map(\.css).joined(separator: "\n")
+
+    let upDownHTML = try XCTUnwrap(upDownNode).render()
+    let rightDownHTML = try XCTUnwrap(rightDownNode).render()
+    XCTAssertTrue(upDownHTML.contains("stroke-width=\"93.09\""), upDownHTML)
+    XCTAssertTrue(rightDownHTML.contains("stroke-width=\"93.09\""), rightDownHTML)
+    XCTAssertTrue(upDownHTML.contains("viewBox=\"0 0 1024 577.82\""), upDownHTML)
+    XCTAssertTrue(css.contains(":dir(rtl)") && css.contains("rotate(90deg)"), css)
+  }
 }

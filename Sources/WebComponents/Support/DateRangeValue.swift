@@ -68,7 +68,8 @@ public struct DateRangeValue: Sendable {
   }
 
   /// Whether `start..end` is guaranteed empty or inverted regardless of
-  /// `now` and the reader's time zone.
+  /// `now` and the reader's time zone. Mixed calendar-day and elapsed-hour
+  /// bounds depend on DST transitions and are evaluated at resolution time.
   static func isInverted(_ start: Bound?, _ end: Bound?) -> Bool {
     switch (start, end) {
     case (.instant(let first)?, .instant(let last)?):
@@ -77,10 +78,6 @@ public struct DateRangeValue: Sendable {
       return first < last
     case (.hours(let first)?, .hours(let last)?):
       return first <= last
-    case (.days(let first)?, .hours(let last)?):
-      return Int64(last) >= Int64(first) * 24
-    case (.hours(let first)?, .days(let last)?):
-      return last >= 2 && Int64(first) <= Int64(last - 2) * 24
     default:
       return false
     }

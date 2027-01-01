@@ -486,24 +486,17 @@ public struct DiffView: HTMLContent {
         boxSizing(.borderBox)
       }
       selector(
-        "& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines > .diff-row",
-        "& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines > .diff-row"
-      ) {
-        minHeight(0)
-        CSS.Property("min-block-size", lineHeightSmall22.value)
-      }
-      selector(
         "& .diff-box[data-writing-mode='vertical-rl'] > .diff-lines > .diff-row > .diff-sign",
         "& .diff-box[data-writing-mode='vertical-lr'] > .diff-lines > .diff-row > .diff-sign"
       ) {
-        width(.auto)
-        CSS.Property("inline-size", "1ch")
+        CSS.Property("inline-size", "1em")
+        textAlign(.center)
       }
       descendant(".diff-row") {
         display(.flex)
         alignItems(.baseline)
         gap(spacing8)
-        minHeight(lineHeightSmall22)
+        CSS.Property("min-block-size", lineHeightSmall22.value)
       }
       // A box of lines gives its sides' inset to each line, so a changed
       // line's tint runs from edge to edge, and has none above or below
@@ -535,7 +528,7 @@ public struct DiffView: HTMLContent {
       }
       descendant(".diff-sign") {
         flexShrink(0)
-        width(ch(1))
+        CSS.Property("inline-size", "1ch")
         whiteSpace(.pre)
         userSelect(.none)
       }
@@ -545,7 +538,7 @@ public struct DiffView: HTMLContent {
         overflowWrap(.anywhere)
       }
       selector("& .diff-box[data-passage-linked='true'] .diff-row") {
-        CSS.Property("min-height", "var(--passage-line-height, 0px)")
+        CSS.Property("min-block-size", "var(--passage-line-height, 0px)")
       }
       // Wrapped beside a source, its text the source line's width (the
       // sync's `--passage-column`): the same breaks, line for line.
@@ -554,8 +547,8 @@ public struct DiffView: HTMLContent {
         CSS.Property("inline-size", "var(--passage-column)")
       }
       selector("& .diff-box[data-passage-wrap='true'][style*='--passage-column'] .diff-lines") {
-        width(.maxContent)
-        minWidth(perc(100))
+        CSS.Property("inline-size", "max-content")
+        CSS.Property("min-inline-size", "100%")
       }
       // The shift in each row, so the row's own color runs under it.
       selector("& .diff-box[style*='--passage-shift']:not([style*='--code-start']) > .diff-lines > .diff-row") {
@@ -571,12 +564,12 @@ public struct DiffView: HTMLContent {
         CSS.Property("column-gap", "0").important()
       }
       selector("& .diff-box[style*='--code-start'] > .diff-lines > .diff-row > .diff-sign") {
-        CSS.Property("width", "var(--code-start)")
+        CSS.Property("inline-size", "var(--code-start)")
         textAlign(.center)
       }
       selector("& .diff-box[data-passage-wrap='false'] .diff-lines") {
-        width(.maxContent)
-        minWidth(perc(100))
+        CSS.Property("inline-size", "max-content")
+        CSS.Property("min-inline-size", "100%")
       }
       selector("& .diff-box[data-passage-wrap='false'] .diff-content") {
         whiteSpace(.pre)
@@ -680,7 +673,7 @@ public struct DiffView: HTMLContent {
         lineHeight(lineHeightSmall22)
       }
       selector("&[data-diff-mode='code'] .diff-row") {
-        minHeight(lineHeightSmall22)
+        CSS.Property("min-block-size", lineHeightSmall22.value)
       }
 
       // Rendered: the reading's own type, each line set as it reads.
@@ -688,12 +681,20 @@ public struct DiffView: HTMLContent {
         fontFamily(typographyFontSerif)
         fontSize(fontSizeMedium16)
         lineHeight(lineHeightMedium26)
-        // Ligatures only where the print has them (user, 2026-10-31): the
-        // face's own off; a marked one (`ligature`) joined.
-        CSS.Property("font-variant-ligatures", "none")
+        // Ligatures only where the print has them (user, 2026-10-31): automatic
+        // Latin ligatures off while keeping OpenType `calt` (contextual alternates)
+        // active for Mongolian/Manchu, Hebrew, Ethiopic, etc.; a marked one
+        // (`ligature`) joined.
+        CSS.Property("font-variant-ligatures", "no-common-ligatures no-discretionary-ligatures no-historical-ligatures")
+      }
+      selector(
+        "&[data-diff-mode='rendered'] .diff-box:is(:lang(ar), :lang(ara), :lang(arb), :lang(fa), :lang(fas), :lang(ur), :lang(urd), :lang(hy), :lang(hye))",
+        "&[data-diff-mode='rendered'] .diff-box :is(:lang(ar), :lang(ara), :lang(arb), :lang(fa), :lang(fas), :lang(ur), :lang(urd), :lang(hy), :lang(hye))"
+      ) {
+        CSS.Property("font-variant-ligatures", "common-ligatures no-discretionary-ligatures no-historical-ligatures")
       }
       selector("&[data-diff-mode='rendered'] .diff-row") {
-        minHeight(lineHeightMedium26)
+        CSS.Property("min-block-size", lineHeightMedium26.value)
       }
       // A reading's lines come spaced as XML text is displayed
       // (`TEIRenderer`): what white space is left is the page's own—one
@@ -717,7 +718,7 @@ public struct DiffView: HTMLContent {
       descendant("[data-style~='bold']") { fontWeight(fontWeightBold) }
       descendant("[data-style~='underline']") { textDecoration(.underline) }
       descendant("[data-style~='smallcaps']") { CSS.Property("font-variant-caps", "small-caps") }
-      descendant("[data-style~='ligature']") {
+      selector("& [data-style~='ligature']", "&[data-diff-mode='rendered'] .diff-box [data-style~='ligature']") {
         CSS.Property("font-variant-ligatures", "common-ligatures discretionary-ligatures")
       }
       descendant("[data-style~='sub']") {

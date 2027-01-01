@@ -72,9 +72,14 @@
         menuItems.first(where: { $0.value == selectedValue })
         ?? menuGroups.flatMap(\.items).first(where: { $0.value == selectedValue })
 
-      let displayLabel = selectedItem?.label ?? selectedItem?.value ?? defaultLabel
+      let selectedLabel: String? = selectedItem.flatMap { item in
+        if let label = item.label, !label.isEmpty { return label }
+        if !item.value.isEmpty { return item.value }
+        return nil
+      }
+      let displayLabel = selectedLabel ?? defaultLabel
       let displayIcon = selectedItem?.icon ?? defaultIcon
-      let hasSelection = selectedValue != nil
+      let hasSelection = selectedValue != nil && !(selectedValue!.isEmpty && selectedLabel == nil)
       let widthClass = fullWidth ? "select-full-width" : "select-compact"
       let stateClass = "\(widthClass)\(disabled ? " select-disabled" : "")\(status == .error ? " select-error" : "")"
       let selectClass = `class`.isEmpty ? "select-view \(stateClass)" : "select-view \(stateClass) \(`class`)"
@@ -124,6 +129,10 @@
 
       if !disabled {
         selectHandle = selectHandle.tabindex(0)
+      }
+
+      if !defaultLabel.isEmpty {
+        selectHandle = selectHandle.data("default-label", defaultLabel)
       }
 
       if let value = selectedValue {
@@ -267,6 +276,7 @@
     private var isOpen: Bool = false
     private var blurTimer: Int32 = 0
     private var requiredErrorID: String = ""
+    private var defaultLabel: String = ""
     private var validation: (form: DOM.Element, listener: Int32)?
 
     var isConnected: Bool { select.isConnected }
@@ -278,6 +288,13 @@
       menu = select.querySelector(".menu-view")
       if let h = handle {
         chevron = AnimatedUpDownChevronInstance(element: h)
+        if let explicitDefault = h.getAttribute(data("default-label")) {
+          defaultLabel = explicitDefault
+        } else if let labelEl = select.querySelector(".select-label"),
+          stringEquals(labelEl.getAttribute(data("selected")) ?? "", "false")
+        {
+          defaultLabel = labelEl.textContent
+        }
       }
 
       bindEvents()
@@ -481,18 +498,25 @@
       var selectedItem: DOM.Element?
       if let menu {
         for item in menu.querySelectorAll(".menu-item-view") {
-          if let itemVal = item.getAttribute("data-value"), stringEquals(itemVal, value) {
+          if item.hasAttribute("data-value"),
+            stringEquals(item.getAttribute("data-value") ?? "", value)
+          {
             selectedItem = item
             break
           }
         }
       }
       if let selectedItem {
-        if let label = select.querySelector(".select-label"),
-          let itemLabel = selectedItem.querySelector(".menu-item-label")
-        {
-          label.textContent = itemLabel.textContent
-          label.dataset["selected"] = "true"
+        if let label = select.querySelector(".select-label") {
+          let itemText: String
+          if let itemLabel = selectedItem.querySelector(".menu-item-label") {
+            itemText = itemLabel.textContent
+          } else {
+            itemText = ""
+          }
+          let resolvedText = stringIsEmpty(itemText) ? defaultLabel : itemText
+          label.textContent = resolvedText
+          label.dataset["selected"] = stringIsEmpty(value) && stringIsEmpty(itemText) ? "false" : "true"
         }
 
         // Update icon if present, preserving nested SVG icons without wiping them via textContent.
@@ -506,22 +530,29 @@
             existingIcon.textContent = itemIcon.textContent
           }
         }
+      } else if stringIsEmpty(value), let label = select.querySelector(".select-label") {
+        label.textContent = defaultLabel
+        label.dataset["selected"] = "false"
       }
 
       // Dispatch change event (bubbles so ancestor form dirty-trackers observe it)
       let event = CustomEvent(type: "select-change", detail: value, bubbles: true)
       select.dispatchEvent(event)
 
-      if !stringIsEmpty(requiredErrorID) && !stringIsEmpty(stringTrim(value)) {
-        clearRequiredError(errorID: requiredErrorID)
+      if !stringIsEmpty(requiredErrorID) {
+        if stringIsEmpty(stringTrim(value)) {
+          showRequiredError(errorID: requiredErrorID)
+        } else {
+          clearRequiredError(errorID: requiredErrorID)
+        }
       }
 
       closeMenu()
 
-      // Submit closest form if requested
+      // Submit closest form if requested, preserving constraint validation and submit listeners.
       if stringEquals(select.getAttribute(data("submit-form-on-change")) ?? "", "true") {
         if let form = select.closest("form") as? HTML.HTMLFormElement {
-          form.submit()
+          form.requestSubmit()
         }
       }
     }

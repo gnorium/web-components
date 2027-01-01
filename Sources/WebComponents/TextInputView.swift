@@ -265,6 +265,7 @@ public struct TextInputView: HTMLContent {
     }
     var hasExplicitAriaInvalid = false
     var hasExplicitAriaLabel = false
+    var hasExplicitDir = false
     var describedByLists: [String?] = []
     for (attrName, attrValue) in inputAttributes {
       let loweredName = stringLowercased(attrName)
@@ -277,8 +278,20 @@ public struct TextInputView: HTMLContent {
         if stringEquals(loweredName, "aria-label") {
           hasExplicitAriaLabel = true
         }
+        if stringEquals(loweredName, "dir") {
+          hasExplicitDir = true
+        }
         inputEl = inputEl.addingAttribute(attrName, attrValue)
       }
+    }
+    let usesAutoDir: Bool
+    switch type {
+    case .text, .search: usesAutoDir = true
+    case .number, .email, .password, .tel, .url, .week, .month, .date, .datetimeLocal, .time:
+      usesAutoDir = false
+    }
+    if usesAutoDir && !hasExplicitDir {
+      inputEl = inputEl.dir("auto")
     }
     if stringIsEmpty(labelText), !hasExplicitAriaLabel, let ariaLabel, !stringIsEmpty(ariaLabel) {
       inputEl = inputEl.ariaLabel(ariaLabel)

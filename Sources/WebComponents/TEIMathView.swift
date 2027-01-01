@@ -155,7 +155,7 @@
           display(.block)
           maxWidth(perc(100))
           overflowX(.auto)
-          overflowY(.hidden)
+          overflowY(.visible)
         }
         selector("& .tei-math-enclose", "& .tei-math-enclose-layer") {
           position(.relative)
@@ -182,27 +182,27 @@
         }
         selector("& [data-enclose-shape='left']") {
           borderLeft(borderWidthBase, .solid, .currentColor)
-          paddingInlineStart(spacing2)
+          paddingLeft(spacing2)
         }
         selector("& [data-enclose-shape='right']") {
           borderRight(borderWidthBase, .solid, .currentColor)
-          paddingInlineEnd(spacing2)
+          paddingRight(spacing2)
         }
         selector("& [data-enclose-shape='actuarial']") {
           borderTop(borderWidthBase, .solid, .currentColor)
           borderRight(borderWidthBase, .solid, .currentColor)
-          paddingInlineEnd(spacing2)
+          paddingRight(spacing2)
         }
         selector("& [data-enclose-shape='madruwb']") {
           borderBottom(borderWidthBase, .solid, .currentColor)
           borderRight(borderWidthBase, .solid, .currentColor)
-          paddingInlineEnd(spacing2)
+          paddingRight(spacing2)
         }
         selector("& [data-enclose-shape='longdiv']") {
           borderTop(borderWidthBase, .solid, .currentColor)
           borderLeft(borderWidthBase, .solid, .currentColor)
           borderTopLeftRadius(borderRadiusBase)
-          paddingInlineStart(spacing4)
+          paddingLeft(spacing4)
         }
         selector("& .tei-math-enclose[data-notation-unsupported='true']") {
           outline(borderWidthBase, .dashed, .currentColor)

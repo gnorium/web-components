@@ -191,7 +191,10 @@ public enum FragmentHostErrorMarkup {
       guard !stringEquals(host.dataset["fragmentBound"] ?? "", "true") else { return }
       host.dataset["fragmentBound"] = "true"
       _ = host.addEventListener(.submit) { (event: Event) in
-        guard let form = event.target?.closest("form") else { return }
+        guard !event.defaultPrevented,
+          let form = event.target?.closest("form"),
+          form.closest("[data-fragment-host-view]")?.id == host.id
+        else { return }
         let method = stringTrim(stringLowercased(form.getAttribute("method") ?? ""))
         if !stringIsEmpty(method) && !stringEquals(method, "get") { return }
         event.preventDefault()
@@ -225,7 +228,10 @@ public enum FragmentHostErrorMarkup {
           Self.load(host, url: retryURL)
           return
         }
-        guard let link = event.target?.closest("a"), let href = link.getAttribute("href") else { return }
+        guard let link = event.target?.closest("a"),
+          link.closest("[data-fragment-host-view]")?.id == host.id,
+          let href = link.getAttribute("href")
+        else { return }
         if link.hasAttribute("download") { return }
         if let target = link.getAttribute("target"), !stringIsEmpty(target), !stringEquals(target, "_self") { return }
         let base = Self.base(of: host)

@@ -176,13 +176,15 @@ public struct NumberRangeInputView: HTMLContent {
       // Exactly the field's width, as a dropdown's menu is; under it, border
       // only.
       descendant(".number-range-input-popover") {
-        insetInlineStart(0).important()
-        insetInlineEnd(0).important()
-        width(perc(100)).important()
         minWidth(0).important()
         maxWidth(.none).important()
         boxShadow(.none).important()
         boxSizing(.borderBox)
+      }
+      descendant(".number-range-input-popover:not([data-popover-anchored='true'])") {
+        insetInlineStart(0).important()
+        insetInlineEnd(0).important()
+        width(perc(100)).important()
         top(calc("100% + \(spacing4.value)"))
       }
       descendant(".number-range-input-ends") {
@@ -232,6 +234,7 @@ public struct NumberRangeInputView: HTMLContent {
     private var isOpen = false
     private var focusOutTimer: Int32 = 0
     private var lifecycle: FilterControlLifecycle
+    private let anchoredPopover: AnchoredPopover?
 
     init(root: DOM.Element) {
       self.root = root
@@ -244,6 +247,19 @@ public struct NumberRangeInputView: HTMLContent {
       errorElement = root.querySelector(".number-range-input-error")
       errorID = errorElement?.getAttribute("id") ?? ""
       chevron = AnimatedUpDownChevronInstance(element: root)
+      if let popover {
+        anchoredPopover = AnchoredPopover(
+          popover: popover,
+          preferredPlacement: .bottomStart,
+          renderInPlace: stringEquals(popover.getAttribute(data("render-in-place")) ?? "", "true"),
+          matchAnchorWidth: true,
+          gap: 4.0,
+          margin: 8.0,
+          portalScopeClasses: ["number-range-input-view"]
+        )
+      } else {
+        anchoredPopover = nil
+      }
       root.setAttribute(data("hydrated"), true)
       syncDisabled()
       NumberRangeInputHydration.ensureSubmitValidation()
@@ -304,7 +320,11 @@ public struct NumberRangeInputView: HTMLContent {
         self.focusOutTimer = window.setTimeout(0) { [self] in
           self.focusOutTimer = 0
           guard !self.lifecycle.disposed, self.isOpen else { return }
-          if let active = document.activeElement, self.root.contains(active) { return }
+          if let active = document.activeElement,
+            self.root.contains(active) || (self.popover?.contains(active) ?? false)
+          {
+            return
+          }
           self.close(returnFocus: false)
         }
       }
@@ -408,7 +428,7 @@ public struct NumberRangeInputView: HTMLContent {
       _ = document.addEventListener(.mousedown) { event in
         guard let target = event.target else { return }
         for input in opened where input.isOpen {
-          if !input.root.contains(target) {
+          if !input.root.contains(target) && !(input.popover?.contains(target) ?? false) {
             input.close(returnFocus: false)
           }
         }
@@ -451,10 +471,13 @@ public struct NumberRangeInputView: HTMLContent {
         isOpen = true
         if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
         popover.setAttribute(data("open"), true)
-        popover.setAttribute(data("placement"), "bottom-start")
         root.setAttribute(data("open"), true)
         field?.setAttribute("aria-expanded", "true")
         chevron?.morph(toExpanded: true)
+        let anchorElement: DOM.Element = field ?? root
+        anchoredPopover?.mount(anchoredTo: anchorElement)
+      } else {
+        anchoredPopover?.reposition()
       }
       target?.focus(DOM.FocusOptions(preventScroll: true))
       ScrollPort.revealManagedSurface(surface: popover, scrollable: nil, focusTarget: target)
@@ -464,6 +487,7 @@ public struct NumberRangeInputView: HTMLContent {
       guard isOpen else { return }
       isOpen = false
       Self.opened.removeAll { $0.number == number }
+      anchoredPopover?.unmount()
       popover?.setAttribute(data("open"), false)
       root.setAttribute(data("open"), false)
       field?.setAttribute("aria-expanded", "false")

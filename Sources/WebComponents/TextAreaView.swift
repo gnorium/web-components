@@ -150,6 +150,7 @@ public struct TextAreaView: HTMLContent {
       .readonly(readonly)
       .required(required)
       .rows(rows ?? (autosize ? 1 : Self.defaultRows))
+      .dir("auto")
       .class("text-area-input")
 
     if autosize {

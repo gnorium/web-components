@@ -522,12 +522,12 @@
           return
         }
 
-        // Get value
-        let value = self.menuItem.dataset["value"] ?? ""
-        if stringEquals(value, "") { return }
+        // Guard on attribute presence so explicit empty values (`data-value=""`) clear selections cleanly.
+        guard self.menuItem.hasAttribute("data-value") else { return }
+        let value = self.menuItem.getAttribute("data-value") ?? ""
 
-        // Dispatch change event
-        let customEvent = CustomEvent(type: "menu-item-change", detail: value)
+        // Dispatch bubbling change event so menus with dynamically replaced items receive it.
+        let customEvent = CustomEvent(type: "menu-item-change", detail: value, bubbles: true)
         self.menuItem.dispatchEvent(customEvent)
       }
 
@@ -536,7 +536,7 @@
         guard !stringEquals(self.menuItem.getAttribute("aria-disabled") ?? "", "true") else { return }
         self.menuItem.dataset["highlighted"] = "true"
 
-        let event = CustomEvent(type: "menu-item-highlight", detail: "")
+        let event = CustomEvent(type: "menu-item-highlight", detail: "", bubbles: true)
         self.menuItem.dispatchEvent(event)
       }
 

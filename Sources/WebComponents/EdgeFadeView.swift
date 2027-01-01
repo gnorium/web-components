@@ -53,8 +53,9 @@ import WebTypes
 // fades only at rest, never while focused. Its fade is drawn over it in its
 // ground color rather than by a mask, since a mask would fade its border
 // and ground too. A textarea wraps, and has none.
-// No vertical writing mode is handled yet: the fade and the measure are the
-// inline axis of horizontal text, left-to-right or right-to-left.
+// Both horizontal (LTR/RTL) and vertical (`vertical-rl`/`vertical-lr`) writing
+// modes are supported: fades, scroll overflow, and hit-testing follow the
+// element's inline axis.
 
 /// Clip `selectors` to one line that scrolls sideways, fading out each edge
 /// that hides some of it.
@@ -94,6 +95,28 @@ public func edgeFadeView(_ selectors: String...) -> [CSSOM.CSSRule] {
   selector(edgeFadeViewSelectors(selectors, "[data-overflowing='true']:not([data-edge-fade-expanded='true']):dir(rtl)")) {
     maskImage(.custom(edgeFadeViewGradient(.left)))
     webkitMaskImage(.custom(edgeFadeViewGradient(.left)))
+  }
+  selector(
+    edgeFadeViewSelectors(
+      selectors, "[data-overflowing='true']:not([data-edge-fade-expanded='true'])[data-edge-fade-axis='vertical']"),
+    edgeFadeViewSelectors(
+      selectors, "[data-overflowing='true']:not([data-edge-fade-expanded='true'])[data-writing-mode^='vertical']")
+  ) {
+    overflowX(.hidden)
+    overflowY(.auto)
+    maskImage(.custom(edgeFadeViewGradient(.bottom)))
+    webkitMaskImage(.custom(edgeFadeViewGradient(.bottom)))
+  }
+  selector(
+    edgeFadeViewSelectors(
+      selectors,
+      "[data-overflowing='true']:not([data-edge-fade-expanded='true'])[data-edge-fade-axis='vertical']:dir(rtl)"),
+    edgeFadeViewSelectors(
+      selectors,
+      "[data-overflowing='true']:not([data-edge-fade-expanded='true'])[data-writing-mode^='vertical']:dir(rtl)")
+  ) {
+    maskImage(.custom(edgeFadeViewGradient(.top)))
+    webkitMaskImage(.custom(edgeFadeViewGradient(.top)))
   }
   selector(edgeFadeViewSelectors(selectors, "[data-edge-fade-expanded]")) {
     cursor(.pointer)
@@ -163,11 +186,32 @@ public func edgeFadeView(control: String, input: String) -> [CSSOM.CSSRule] {
     insetInlineEnd(`var`("--edge-fade-inset-end") as CSS.Length)
     backgroundImage("linear-gradient(to right, transparent, var(--edge-fade-ground))")
   }
-  selector("\(control):dir(rtl)::before") {
+  selector("\(control):dir(rtl)::before", "\(control):has(> \(input):dir(rtl))::before") {
     backgroundImage("linear-gradient(to right, transparent, var(--edge-fade-ground))")
   }
-  selector("\(control):dir(rtl)::after") {
+  selector("\(control):dir(rtl)::after", "\(control):has(> \(input):dir(rtl))::after") {
     backgroundImage("linear-gradient(to left, transparent, var(--edge-fade-ground))")
+  }
+  // When a `dir="auto"` input resolves opposite to its control wrapper's
+  // direction (e.g. Arabic typed inside an LTR page), swap start/end edges so
+  // `::before` stays on the input's start edge and `::after` on its end edge.
+  selector("\(control):dir(ltr):has(> \(input):dir(rtl))::before") {
+    insetInlineStart(.auto)
+    insetInlineEnd(`var`("--edge-fade-inset-end") as CSS.Length)
+  }
+  selector("\(control):dir(ltr):has(> \(input):dir(rtl))::after") {
+    insetInlineEnd(.auto)
+    insetInlineStart(`var`("--edge-fade-inset-start") as CSS.Length)
+  }
+  selector("\(control):dir(rtl):has(> \(input):dir(ltr))::before") {
+    insetInlineStart(.auto)
+    insetInlineEnd(`var`("--edge-fade-inset-end") as CSS.Length)
+    backgroundImage("linear-gradient(to left, transparent, var(--edge-fade-ground))")
+  }
+  selector("\(control):dir(rtl):has(> \(input):dir(ltr))::after") {
+    insetInlineEnd(.auto)
+    insetInlineStart(`var`("--edge-fade-inset-start") as CSS.Length)
+    backgroundImage("linear-gradient(to right, transparent, var(--edge-fade-ground))")
   }
   selector(
     "\(control):has(> \(input)[data-overflowing='true'][data-overflowing-start='true']:not(:focus))::before"
@@ -330,11 +374,33 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
     }
 
     /// Whether a transition of `property` can change a line's fit: a
-    /// width, an inline size, a padding, a flex basis or a grid's tracks.
+    /// width, height, inline/block size, padding, flex basis or grid tracks.
     static func resizes(_ property: String) -> Bool {
-      stringContains(property, "width") || stringContains(property, "inline-size")
+      stringContains(property, "width") || stringContains(property, "height")
+        || stringContains(property, "inline-size") || stringContains(property, "block-size")
         || stringContains(property, "padding") || stringEquals(property, "flex-basis")
         || stringStartsWith(property, "grid-template")
+    }
+
+    /// Whether `box` flows along a vertical writing mode (`vertical-*` / `sideways-*`).
+    static func isVertical(_ box: DOM.Element) -> Bool {
+      let mode = stringLowercased(stringTrim(window.getComputedStyle(box).getPropertyValue("writing-mode")))
+      return stringStartsWith(mode, "vertical-") || stringStartsWith(mode, "sideways-")
+    }
+
+    static func markAxis(_ box: DOM.Element, vertical: Bool) {
+      let current = box.getAttribute(data("edge-fade-axis")) ?? ""
+      if vertical {
+        if !stringEquals(current, "vertical") {
+          _ = box.setAttribute(data("edge-fade-axis"), "vertical")
+        }
+      } else if !stringIsEmpty(current) {
+        box.removeAttribute(data("edge-fade-axis"))
+      }
+    }
+
+    static func exceedsInlineBox(_ box: DOM.Element, vertical: Bool) -> Bool {
+      vertical ? (box.scrollHeight > box.clientHeight + 1) : (box.scrollWidth > box.clientWidth + 1)
     }
 
     /// Re-reads the boxes at the next frame, however many changes ask.
@@ -351,18 +417,23 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
     /// one layout serves them all.
     public static func refresh() {
       let boxes = document.querySelectorAll("[data-edge-fade-view]")
+      var verticals: [Bool] = []
       var overflowing: [Bool] = []
       var edges: [(start: Bool, end: Bool)] = []
+      verticals.reserveCapacity(boxes.count)
       overflowing.reserveCapacity(boxes.count)
       edges.reserveCapacity(boxes.count)
       for box in boxes {
-        // Ignore <= 1px subpixel rounding deltas between scrollWidth and clientWidth
+        let vertical = isVertical(box)
+        verticals.append(vertical)
+        // Ignore <= 1px subpixel rounding deltas between scroll and client extents
         // (matching `hiddenEdges`'s fractional-pixel tolerance).
-        let over = isExpanded(box) ? isOverflowing(box) : box.scrollWidth > box.clientWidth + 1
+        let over = isExpanded(box) ? isOverflowing(box) : exceedsInlineBox(box, vertical: vertical)
         overflowing.append(over)
-        edges.append(over ? hiddenEdges(box) : (false, false))
+        edges.append(over ? hiddenEdges(box, vertical: vertical) : (false, false))
       }
       for (index, box) in boxes.enumerated() {
+        markAxis(box, vertical: verticals[index])
         mark(box, overflowing: overflowing[index])
         markEdges(box, edges[index])
       }
@@ -393,8 +464,10 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
       guard let box = event.target, !stringIsEmpty(box.tagName), box.hasAttribute(data("edge-fade-view")) else {
         return
       }
-      if !isExpanded(box) { mark(box, overflowing: box.scrollWidth > box.clientWidth + 1) }
-      markEdges(box, hiddenEdges(box))
+      let vertical = isVertical(box)
+      markAxis(box, vertical: vertical)
+      if !isExpanded(box) { mark(box, overflowing: exceedsInlineBox(box, vertical: vertical)) }
+      markEdges(box, hiddenEdges(box, vertical: vertical))
     }
 
     /// The disabled input the pointer is over: the pointer goes through it
@@ -445,7 +518,12 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
     /// scrolled, the end while more remains. Under right-to-left the scroll
     /// runs from 0 into the negative, so its distance is what counts. Half a
     /// pixel is none: a fractional width leaves a sliver to scroll.
-    static func hiddenEdges(_ box: DOM.Element) -> (start: Bool, end: Bool) {
+    static func hiddenEdges(_ box: DOM.Element, vertical: Bool = false) -> (start: Bool, end: Bool) {
+      if vertical {
+        let offset = box.scrollTop
+        let scrolled = offset < 0 ? -offset : offset
+        return (scrolled > 0.5, scrolled + box.clientHeight < box.scrollHeight - 0.5)
+      }
       let offset = box.scrollLeft
       let scrolled = offset < 0 ? -offset : offset
       return (scrolled > 0.5, scrolled + box.clientWidth < box.scrollWidth - 0.5)
@@ -606,8 +684,10 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
         expandedBox = box
       } else {
         if let open = expandedBox, open.id == box.id { expandedBox = nil }
-        mark(box, overflowing: box.scrollWidth > box.clientWidth + 1)
-        markEdges(box, hiddenEdges(box))
+        let vertical = isVertical(box)
+        markAxis(box, vertical: vertical)
+        mark(box, overflowing: exceedsInlineBox(box, vertical: vertical))
+        markEdges(box, hiddenEdges(box, vertical: vertical))
       }
     }
 
@@ -632,8 +712,17 @@ public struct EdgeFadeDisclosurePlan: Equatable, Sendable {
       guard let rect = box.getBoundingClientRect() else { return false }
       let style = window.getComputedStyle(box)
       let fade = fadeLength(style)
-      let edges = hiddenEdges(box)
+      let mode = stringLowercased(stringTrim(style.getPropertyValue("writing-mode")))
+      let vertical = stringStartsWith(mode, "vertical-") || stringStartsWith(mode, "sideways-")
+      let edges = hiddenEdges(box, vertical: vertical)
       let rtl = stringEquals(style.getPropertyValue("direction"), "rtl")
+      if vertical {
+        let inTop = event.clientY <= rect.top + fade
+        let inBottom = event.clientY >= rect.bottom - fade
+        if edges.end && (rtl ? inTop : inBottom) { return true }
+        if edges.start && (rtl ? inBottom : inTop) { return true }
+        return false
+      }
       let inLeft = event.clientX <= rect.left + fade
       let inRight = event.clientX >= rect.right - fade
       if edges.end && (rtl ? inLeft : inRight) { return true }

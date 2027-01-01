@@ -737,13 +737,22 @@ public enum TEISentenceSelection {
       return (first.lowercased(), script)
     }
 
-    static func writingMode(ofLanguageTag tag: String) -> String {
+    /// Returns the exclusively vertical CSS writing mode required for `tag`
+    /// when its script cannot flow inline along a horizontal axis (Mongolian,
+    /// Phags-pa, Soyombo, Zanabazar Square, Manchu, Xibe), or `nil` for
+    /// dual-axis scripts (CJK, Latin, Cyrillic, Greek, etc.) that inherit the
+    /// enclosing writing mode cleanly under CSS `text-orientation: mixed`.
+    static func exclusiveWritingMode(ofLanguageTag tag: String) -> String? {
       let parts = bcp47Parts(of: tag)
-      guard !parts.primary.isEmpty else { return "horizontal-tb" }
+      guard !parts.primary.isEmpty else { return nil }
       if let script = parts.script {
-        return topToBottomScripts.contains(script) ? "vertical-lr" : "horizontal-tb"
+        return topToBottomScripts.contains(script) ? "vertical-lr" : nil
       }
-      return topToBottomPrimaryLanguages.contains(parts.primary) ? "vertical-lr" : "horizontal-tb"
+      return topToBottomPrimaryLanguages.contains(parts.primary) ? "vertical-lr" : nil
+    }
+
+    static func writingMode(ofLanguageTag tag: String) -> String {
+      exclusiveWritingMode(ofLanguageTag: tag) ?? "horizontal-tb"
     }
 
     static func direction(ofLanguageTag tag: String) -> String? {
@@ -826,10 +835,12 @@ public enum TEISentenceSelection {
     /// layer's baseline grouped inside one `<bdi class="tei-lang-span" lang="…"
     /// dir="…">` boundary so inline foreign words and their adjacent
     /// punctuation share one bidi isolation scope without breaking word-level
-    /// gloss controls. When the run's writing axis differs from the enclosing
-    /// layer (`vertical-lr`/`vertical-rl` vs `horizontal-tb`), emits
-    /// `data-writing-mode` so CSS creates an orthogonal inline formatting
-    /// context.
+    /// gloss controls. Exclusively vertical scripts (`Mong`, `Phag`, `Soyo`,
+    /// `Zanb`) embedded in a horizontal layer emit `data-writing-mode` so CSS
+    /// creates an orthogonal inline formatting context; dual-axis scripts
+    /// (CJK, Latin, Cyrillic, Greek, etc.) inside a vertical layer stay inline
+    /// along the enclosing vertical axis instead of breaking into sideways
+    /// `horizontal-tb` inline-blocks.
     private func languageIsolated(
       _ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?
     ) -> [DOM.Node] {
@@ -841,6 +852,7 @@ public enum TEISentenceSelection {
       } else {
         enclosingMode = "horizontal-tb"
       }
+      let enclosingIsVertical = enclosingMode == "vertical-lr" || enclosingMode == "vertical-rl"
       var groups: [(key: String?, lang: String?, runs: [TEILine.Run])] = []
       for run in runs {
         let lang = isolatedLanguage(of: run)
@@ -855,15 +867,15 @@ public enum TEISentenceSelection {
         guard let lang = group.lang else {
           return wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop)
         }
-        let runMode = Self.writingMode(ofLanguageTag: lang)
-        let switchesAxis = runMode != enclosingMode
+        let requiredMode = Self.exclusiveWritingMode(ofLanguageTag: lang)
+        let switchesAxis = requiredMode != nil && !enclosingIsVertical && requiredMode != enclosingMode
         let runDir = switchesAxis ? (Self.direction(ofLanguageTag: lang) ?? "auto") : "auto"
         let element = bdi { wordContent(group.runs, facsimileURL: facsimileURL, tabStop: tabStop) }
           .class("tei-lang-span")
           .lang(lang)
           .dir(runDir)
-        if switchesAxis {
-          return [element.data("writing-mode", runMode).build()]
+        if switchesAxis, let requiredMode {
+          return [element.data("writing-mode", requiredMode).build()]
         }
         return [element.build()]
       }
@@ -1293,11 +1305,15 @@ public enum TEISentenceSelection {
         }
         guard !group.box.isEmpty else { return inner }
         // Its own box only (a printed box's rule, inset and measure, its
-        // margins): its lines carry the rest of their setting.
-        return [
-          div { inner }.class("tei-box").data("rend", group.box)
-            .addingAttribute("style", TEIRendition.css(from: group.box, only: Self.ownBoxProperties)).build()
-        ]
+        // margins): its lines carry the rest of their setting. Filled boxes
+        // also carry their WCAG luminance polarity (`data-box-surface`) so
+        // foreground text remains readable across both light and dark themes.
+        let boxNode = div { inner }.class("tei-box").data("rend", group.box)
+          .addingAttribute("style", TEIRendition.css(from: group.box, only: Self.ownBoxProperties))
+        if let surface = Self.boxSurfaceTone(of: group.box) {
+          return [boxNode.data("box-surface", surface).build()]
+        }
+        return [boxNode.build()]
       }
     }
 
@@ -1511,13 +1527,14 @@ public enum TEISentenceSelection {
               renderingLine(line, facsimileURL: facsimileURL, label: label, tabStop: tabStop)
             case .block(let lines):
               // A block's lines run on as one paragraph, a break inside a
-              // word joining it with no space. The block always holds
-              // text between its lines (empty at such a break), so its
-              // markup is written inline: an indented block put a
-              // newline, a space as read, inside the broken word.
+              // word or between no-space scripts joining with no space. The
+              // block always holds text between its lines (empty at such a
+              // break), so its markup is written inline: an indented block
+              // put a newline, a space as read, inside the broken word.
+              let blockRows = Self.rows(of: lines)
               div {
-                for (index, row) in Self.rows(of: lines).enumerated() {
-                  if index > 0 { row[0].joinsPrevious ? "" : " " }
+                for (index, row) in blockRows.enumerated() {
+                  if index > 0 { Self.joinsWithoutInterlineSpace(previous: blockRows[index - 1], next: row) ? "" : " " }
                   let breaksReflow = index > 0 && row[0].breaksReflow
                   if row.count == 1 {
                     renderingLine(
@@ -1542,7 +1559,7 @@ public enum TEISentenceSelection {
                 }
               }.class("tei-block").data("rend", lines[0].rend).data("part", lines[0].part)
                 // How many lines the print sets it in: one runs, reflowed, as far as its pane lets it.
-                .data("printed-lines", Self.rows(of: lines).count).addingAttribute(
+                .data("printed-lines", blockRows.count).addingAttribute(
                 "style",
                 setting(
                   columns.isEmpty ? lines[0].rend : TEIRendition.inColumns(lines[0].rend, of: columns),
@@ -2194,7 +2211,19 @@ public enum TEISentenceSelection {
           display(.flex)
           flexDirection(.column)
           minWidth(0)
-          CSS.Property("font-variant-ligatures", "none")
+          // Suppress automatic Latin/typographic ligatures while keeping OpenType
+          // `calt` (contextual alternates) active for Mongolian/Manchu, Hebrew,
+          // Ethiopic, and other contextually shaped scripts.
+          CSS.Property("font-variant-ligatures", "no-common-ligatures no-discretionary-ligatures no-historical-ligatures")
+        }
+        // Scripts whose standard shaping requires OpenType `liga` re-enable
+        // `common-ligatures` while keeping discretionary and historical ligatures
+        // off unless explicitly marked.
+        selector(
+          "&:is(:lang(ar), :lang(ara), :lang(arb), :lang(fa), :lang(fas), :lang(ur), :lang(urd), :lang(hy), :lang(hye))",
+          "& :is(:lang(ar), :lang(ara), :lang(arb), :lang(fa), :lang(fas), :lang(ur), :lang(urd), :lang(hy), :lang(hye))"
+        ) {
+          CSS.Property("font-variant-ligatures", "common-ligatures no-discretionary-ligatures no-historical-ligatures")
         }
         selector(
           "&[data-writing-mode='vertical-lr'] .tei-page-text:not([data-type-area='true'])",
@@ -2218,8 +2247,9 @@ public enum TEISentenceSelection {
         ) {
           CSS.Property("writing-mode", "horizontal-tb")
         }
-        // Orthogonal inline language spans: independent inline
-        // formatting context switching between vertical and horizontal axes.
+        // Orthogonal inline language spans: exclusively vertical scripts
+        // embedded in horizontal text get an independent vertical formatting
+        // context; dual-axis scripts inside vertical text stay inline.
         selector("& .tei-lang-span[data-writing-mode]") {
           display(.inlineBlock)
           CSS.Property("vertical-align", "top")
@@ -2230,9 +2260,6 @@ public enum TEISentenceSelection {
         }
         selector("& .tei-lang-span[data-writing-mode='vertical-rl']") {
           CSS.Property("writing-mode", "vertical-rl")
-        }
-        selector("& .tei-lang-span[data-writing-mode='horizontal-tb']") {
-          CSS.Property("writing-mode", "horizontal-tb")
         }
         selector("& .tei-page-translation[data-writing-mode='vertical-lr'] .tei-page-text") {
           CSS.Property("writing-mode", "vertical-lr")
@@ -2680,6 +2707,20 @@ public enum TEISentenceSelection {
           maxWidth(perc(100))
           boxSizing(.borderBox)
         }
+        selector(
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-block",
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-section"
+        ) {
+          maxWidth(.none)
+          maxInlineSize(perc(100))
+        }
+        selector(
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block",
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-section"
+        ) {
+          maxWidth(perc(100))
+          CSS.Property("max-inline-size", "none")
+        }
         // Reflowed, every line it wraps is a whole line of its type (user,
         // 2026-11-03: Hamlet Q1's front cover wrapped "HAMLE" over its "T"
         // 0.714 em below, its box's height): lines set closer than their
@@ -2765,6 +2806,49 @@ public enum TEISentenceSelection {
           boxSizing(.borderBox)
           CSS.Property(
             "padding-inline", "max(var(--tei-reflow-outdent, 0rem), (100% - var(--tei-type-area-measure) * 1rem) / 2)")
+        }
+        // Vertical Reflow type-area: disable inline-size containment so
+        // multi-column pages expand horizontally along the block axis, use
+        // physical head/right/foot/left leaf margins, map `min-block-size` to
+        // horizontal measure and `inline-size` to vertical column height, and
+        // keep `padding-inline` to outdent alone rather than horizontal
+        // centering padding.
+        selector("[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true']") {
+          CSS.Property("container-type", "normal")
+          boxSizing(.borderBox)
+          CSS.Property("--tei-reflow-room", "var(--tei-reflow-outdent, 0rem)")
+          CSS.Property(
+            "padding",
+            "calc(var(--tei-type-area-head) * 1rem) calc(var(--tei-type-area-right) * 1rem) calc(var(--tei-type-area-foot) * 1rem) calc(var(--tei-type-area-left) * 1rem)")
+        }
+        selector("[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true'] > .tei-text-block") {
+          CSS.Property("min-block-size", "calc(var(--tei-type-area-measure) * 1rem)")
+          CSS.Property(
+            "inline-size",
+            "min(calc(var(--tei-type-area-height) * 1rem), max(1rem, calc(var(--tei-reflow-height, calc((var(--tei-type-area-height) + var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)) - (var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)))")
+        }
+        selector(
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true'] > .tei-text-block",
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true'] > .tei-margin"
+        ) {
+          width(.maxContent)
+          CSS.Property("padding-inline", "var(--tei-reflow-outdent, 0rem)")
+          CSS.Property("padding-block", "0")
+        }
+        selector("[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true'] > .tei-margin") {
+          CSS.Property("min-block-size", "0")
+          CSS.Property(
+            "max-inline-size",
+            "min(calc(var(--tei-type-area-height) * 1rem), max(1rem, calc(var(--tei-reflow-height, calc((var(--tei-type-area-height) + var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)) - (var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)))")
+        }
+        selector("[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true'])") {
+          boxSizing(.borderBox)
+          CSS.Property("max-inline-size", "var(--tei-reflow-height, none)")
+        }
+        selector(
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-page-text:not([data-type-area='true'])"
+        ) {
+          CSS.Property("max-inline-size", "none")
         }
         selector(
           "[data-reflow='true'] & .tei-page-text[data-type-area='true'] > * > .tei-section > .tei-block[data-printed-lines='1']:not([style*='--tei-reflow-size'])",
@@ -2905,6 +2989,14 @@ public enum TEISentenceSelection {
         selector("& .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *") {
           CSS.Property("min-inline-size", "calc(\(size640.value) - 2 * \(spacing16.value))")
         }
+        selector("&[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *") {
+          CSS.Property("min-inline-size", "0")
+        }
+        selector(
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *"
+        ) {
+          CSS.Property("min-inline-size", "calc(\(size640.value) - 2 * \(spacing16.value))")
+        }
         selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > *") {
           display(.block)
           CSS.Property("text-indent", "0")
@@ -3040,6 +3132,31 @@ public enum TEISentenceSelection {
           width(.maxContent)
           minWidth(perc(100))
         }
+        // In vertical writing modes, grid rows progress horizontally along the
+        // block axis (right-to-left in `vertical-rl`, left-to-right in
+        // `vertical-lr`), keeping facing spread pages and column sets side by side.
+        selector(
+          "&[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-spread",
+          "&[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-columns"
+        ) {
+          CSS.Property("grid-auto-flow", "row")
+          CSS.Property("grid-auto-columns", "auto")
+          CSS.Property("grid-auto-rows", "1fr")
+          CSS.Property("inline-size", "auto")
+          CSS.Property("min-inline-size", "0")
+          CSS.Property("block-size", "max-content")
+          CSS.Property("min-block-size", "100%")
+        }
+        selector(
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-page-text:not([data-reflow='true'] *) .tei-spread",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-page-text:not([data-reflow='true'] *) .tei-columns"
+        ) {
+          CSS.Property("grid-auto-flow", "column")
+          CSS.Property("grid-auto-columns", "1fr")
+          CSS.Property("grid-auto-rows", "auto")
+          width(.maxContent)
+          minWidth(perc(100))
+        }
         descendant(".tei-section") {
           display(.flex)
           flexDirection(.column)
@@ -3131,10 +3248,42 @@ public enum TEISentenceSelection {
             CSS.Property(TEIDrawing.inkProperty("ink-\(name)"), ink.value)
           }
         }
+        // Filled boxes draw their encoded ground in every theme, so their
+        // default foreground ink follows the background's WCAG luminance
+        // polarity (`data-box-surface`) rather than the page's light/dark theme.
+        selector("& .tei-box:where([style*='background-color'][data-box-surface='light'])") {
+          CSS.Property("--tei-box-ink", colorBaseFixed.value)
+          CSS.Property("color", "var(--tei-box-ink)")
+        }
+        selector("& .tei-box:where([style*='background-color'][data-box-surface='dark'])") {
+          CSS.Property("--tei-box-ink", colorInvertedFixed.value)
+          CSS.Property("color", "var(--tei-box-ink)")
+        }
+        selector(
+          "& .tei-box[data-box-surface] .tei-line",
+          "& .tei-box[data-box-surface] .tei-rule",
+          "& .tei-box[data-box-surface] .tei-figure-drawing > svg"
+        ) {
+          CSS.Property("color", "var(--tei-box-ink)")
+        }
         for (name, ink) in Self.inks {
           selector(Self.inkSelectors(name).joined(separator: ", ")) {
             color(ink)
           }
+        }
+        // Explicit `color(white)` stays theme-adaptive (`colorBase`) on the
+        // page so it is never invisible white-on-white in light mode, and
+        // renders fixed white (`colorInvertedFixed`) inside dark-filled boxes.
+        selector(
+          "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)']",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)'] .tei-line",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)'] .tei-figure-drawing > svg",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-run[data-rend~='color(white)']",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-block[data-rend~='color(white)'] > .tei-line",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-block[data-rend~='color(white)'] > .tei-row > .tei-line",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-section > .tei-line[data-rend~='color(white)']"
+        ) {
+          color(colorInvertedFixed)
         }
         // Named `border-color` on a box paints its border in the theme-aware
         // palette ink while leaving inner `.tei-line` text color untouched.
@@ -3542,14 +3691,176 @@ public enum TEISentenceSelection {
     /// and dark as the palette is, never a centroid or a sampled shade. A
     /// gilt is yellow (gnorium-python `base_tei.INK_CLASSES`), a silver
     /// gray; brown and olive, which the palette has no hue for, the orange
-    /// and the yellow nearest them; black the text's ink and white the
-    /// white that stays white in every theme.
+    /// and the yellow nearest them; black and white follow the theme's base
+    /// ink outside explicitly dark-filled `.tei-box` containers so white ink
+    /// never becomes invisible white-on-white in light mode.
     static let inks: [(name: String, ink: CSS.Color)] = [
       ("pink", colorPink), ("red", colorRed), ("orange", colorOrange), ("brown", colorOrange),
       ("yellow", colorYellow), ("olive", colorYellow), ("yellow-green", colorLime), ("green", colorGreen),
-      ("blue", colorBlue), ("purple", colorViolet), ("white", colorInvertedFixed), ("gray", colorGray),
+      ("blue", colorBlue), ("purple", colorViolet), ("white", colorBase), ("gray", colorGray),
       ("black", colorBase),
     ]
+
+    /// Computes whether a box's declared `background-color` is WCAG `"dark"`
+    /// (requiring white foreground) or `"light"` (requiring black foreground),
+    /// returning `nil` when no solid background color is declared or parseable.
+    static func boxSurfaceTone(of rend: String) -> String? {
+      let css = TEIRendition.css(from: rend, only: ["background-color"])
+      guard css.hasPrefix("background-color:") else { return nil }
+      let raw = String(css.dropFirst("background-color:".count).prefix { $0 != ";" })
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .lowercased()
+      guard let rgb = parseRGBColor(raw) else { return nil }
+      let luminance = wcagRelativeLuminance(r: rgb.r, g: rgb.g, b: rgb.b)
+      // White (#fff, L=1) has higher WCAG contrast than black (#000, L=0)
+      // when (1 + 0.05) / (L + 0.05) > (L + 0.05) / 0.05  <=>  L < sqrt(0.0525) - 0.05.
+      return luminance < 0.179128784747792 ? "dark" : "light"
+    }
+
+    private static func parseRGBColor(_ raw: String) -> (r: Double, g: Double, b: Double)? {
+      if raw == "black" { return (0, 0, 0) }
+      if raw == "white" { return (1, 1, 1) }
+      if raw.hasPrefix("#") {
+        let hex = String(raw.dropFirst())
+        func byte(_ pair: Substring) -> Double? {
+          UInt8(pair, radix: 16).map { Double($0) / 255.0 }
+        }
+        func nibble(_ ch: Character) -> Double? {
+          UInt8(String(ch), radix: 16).map { Double($0 * 17) / 255.0 }
+        }
+        let chars = Array(hex)
+        if chars.count == 3 || chars.count == 4 {
+          if chars.count == 4, let a = nibble(chars[3]), a < 0.5 { return nil }
+          guard let r = nibble(chars[0]), let g = nibble(chars[1]), let b = nibble(chars[2]) else { return nil }
+          return (r, g, b)
+        }
+        if chars.count == 6 || chars.count == 8 {
+          if chars.count == 8, let a = byte(hex[hex.index(hex.startIndex, offsetBy: 6)...]), a < 0.5 { return nil }
+          let i2 = hex.index(hex.startIndex, offsetBy: 2)
+          let i4 = hex.index(hex.startIndex, offsetBy: 4)
+          let i6 = hex.index(hex.startIndex, offsetBy: 6)
+          guard let r = byte(hex[..<i2]), let g = byte(hex[i2..<i4]), let b = byte(hex[i4..<i6]) else { return nil }
+          return (r, g, b)
+        }
+        return nil
+      }
+      if (raw.hasPrefix("rgb(") || raw.hasPrefix("rgba(")) && raw.hasSuffix(")") {
+        let open = raw.firstIndex(of: "(")!
+        let inner = raw[raw.index(after: open)..<raw.index(before: raw.endIndex)]
+        let parts = inner.split(whereSeparator: { $0 == "," || $0 == "/" || $0.isWhitespace }).map(String.init)
+        guard parts.count >= 3 else { return nil }
+        if parts.count >= 4 {
+          let aStr = parts[3]
+          let alpha = aStr.hasSuffix("%") ? Double(aStr.dropLast()).map { $0 / 100.0 } : Double(aStr)
+          if let alpha, alpha < 0.5 { return nil }
+        }
+        func channel(_ token: String) -> Double? {
+          if token.hasSuffix("%") {
+            return Double(token.dropLast()).map { min(max($0 / 100.0, 0), 1) }
+          }
+          return Double(token).map { min(max($0 / 255.0, 0), 1) }
+        }
+        guard let r = channel(parts[0]), let g = channel(parts[1]), let b = channel(parts[2]) else { return nil }
+        return (r, g, b)
+      }
+      return nil
+    }
+
+    private static func wcagRelativeLuminance(r: Double, g: Double, b: Double) -> Double {
+      func linearize(_ c: Double) -> Double {
+        c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    }
+
+    /// Whether `scalar` belongs to a script that writes words continuously
+    /// without inter-word spaces (Han, Hiragana, Katakana, Bopomofo, CJK
+    /// punctuation/symbols, Thai, Lao, Khmer, Myanmar).
+    static func isNoSpaceScriptScalar(_ scalar: UnicodeScalar) -> Bool {
+      switch scalar.value {
+      case 0x0E00...0x0E7F,      // Thai
+           0x0E80...0x0EFF,      // Lao
+           0x1000...0x109F,      // Myanmar
+           0x1780...0x17FF,      // Khmer
+           0x19E0...0x19FF,      // Khmer Symbols
+           0x2E80...0x2EFF,      // CJK Radicals Supplement
+           0x2F00...0x2FDF,      // Kangxi Radicals
+           0x3000...0x303F,      // CJK Symbols and Punctuation
+           0x3040...0x309F,      // Hiragana
+           0x30A0...0x30FF,      // Katakana
+           0x3100...0x312F,      // Bopomofo
+           0x31A0...0x31BF,      // Bopomofo Extended
+           0x31C0...0x31EF,      // CJK Strokes
+           0x31F0...0x31FF,      // Katakana Phonetic Extensions
+           0x3200...0x32FF,      // Enclosed CJK Letters and Months
+           0x3300...0x33FF,      // CJK Compatibility
+           0x3400...0x4DBF,      // CJK Unified Ideographs Extension A
+           0x4E00...0x9FFF,      // CJK Unified Ideographs
+           0xA9E0...0xA9FF,      // Myanmar Extended-B
+           0xAA60...0xAA7F,      // Myanmar Extended-A
+           0xF900...0xFAFF,      // CJK Compatibility Ideographs
+           0xFE10...0xFE1F,      // Vertical Forms
+           0xFE30...0xFE4F,      // CJK Compatibility Forms
+           0xFF01...0xFF0F,      // Fullwidth CJK punctuation
+           0xFF1A...0xFF20,      // Fullwidth CJK punctuation
+           0xFF3B...0xFF40,      // Fullwidth brackets
+           0xFF5B...0xFF65,      // Fullwidth braces / halfwidth CJK punctuation
+           0xFF66...0xFF9F,      // Halfwidth Katakana
+           0x1B000...0x1B16F,    // Kana Supplement / Extended-A / Small Kana
+           0x20000...0x2EBEF,    // CJK Unified Ideographs Extensions B–F
+           0x2F800...0x2FA1F,    // CJK Compatibility Ideographs Supplement
+           0x30000...0x323AF:    // CJK Unified Ideographs Extensions G–H
+        return true
+      default:
+        return false
+      }
+    }
+
+    private static func lastNonWhitespaceScalar(in row: [TEILine]) -> UnicodeScalar? {
+      for line in row.reversed() {
+        if !line.runs.isEmpty {
+          for run in line.runs.reversed() {
+            for scalar in run.text.unicodeScalars.reversed() where !scalar.properties.isWhitespace {
+              return scalar
+            }
+          }
+        } else {
+          for scalar in line.text.unicodeScalars.reversed() where !scalar.properties.isWhitespace {
+            return scalar
+          }
+        }
+      }
+      return nil
+    }
+
+    private static func firstNonWhitespaceScalar(in row: [TEILine]) -> UnicodeScalar? {
+      for line in row {
+        if !line.runs.isEmpty {
+          for run in line.runs {
+            for scalar in run.text.unicodeScalars where !scalar.properties.isWhitespace {
+              return scalar
+            }
+          }
+        } else {
+          for scalar in line.text.unicodeScalars where !scalar.properties.isWhitespace {
+            return scalar
+          }
+        }
+      }
+      return nil
+    }
+
+    /// Whether a reflowed `<lb/>` boundary between `previous` and `next` rows
+    /// should omit the inter-line ASCII space: true on `<lb break="no"/>` or
+    /// when both neighboring non-whitespace scalars belong to no-space scripts.
+    static func joinsWithoutInterlineSpace(previous: [TEILine], next: [TEILine]) -> Bool {
+      guard let firstNext = next.first else { return true }
+      if firstNext.joinsPrevious { return true }
+      guard let left = lastNonWhitespaceScalar(in: previous),
+        let right = firstNonWhitespaceScalar(in: next)
+      else { return false }
+      return isNoSpaceScriptScalar(left) && isNoSpaceScriptScalar(right)
+    }
 
     /// The rules that draw a run, a block's lines, a box and a section's line in `name`'s ink.
     static func inkSelectors(_ name: String) -> [String] {

@@ -384,15 +384,10 @@ public struct TableView: HTMLContent {
     return (isNegative: isNegative, integer: integer, fraction: fraction)
   }
 
-  /// Compares two strict ASCII signed decimal sort keys (`[+-]?[0-9]+(\.[0-9]+)?`)
-  /// with arbitrary precision: exact sign, integer digit count (after stripping
-  /// leading zeros), lexicographic integer digits, and right-zero-padded fraction
-  /// digits. Avoids wasm32 `Int32` overflow and `Double` rounding.
-  /// Returns `-1`, `0`, or `1`, or `nil` if either string is not a valid decimal key.
-  public static func compareNumericSortKeys(_ a: String, _ b: String) -> Int? {
-    guard let parsedA = parseSignedDecimalKey(a), let parsedB = parseSignedDecimalKey(b) else {
-      return nil
-    }
+  private static func compareParsedDecimalKeys(
+    _ parsedA: (isNegative: Bool, integer: [UInt8], fraction: [UInt8]),
+    _ parsedB: (isNegative: Bool, integer: [UInt8], fraction: [UInt8])
+  ) -> Int {
     if parsedA.isNegative != parsedB.isNegative {
       return parsedA.isNegative ? -1 : 1
     }
@@ -425,6 +420,18 @@ public struct TableView: HTMLContent {
     }
     if magCmp == 0 { return 0 }
     return parsedA.isNegative ? -magCmp : magCmp
+  }
+
+  /// Compares two strict ASCII signed decimal sort keys (`[+-]?[0-9]+(\.[0-9]+)?`)
+  /// with arbitrary precision: exact sign, integer digit count (after stripping
+  /// leading zeros), lexicographic integer digits, and right-zero-padded fraction
+  /// digits. Avoids wasm32 `Int32` overflow and `Double` rounding.
+  /// Returns `-1`, `0`, or `1`, or `nil` if either string is not a valid decimal key.
+  public static func compareNumericSortKeys(_ a: String, _ b: String) -> Int? {
+    guard let parsedA = parseSignedDecimalKey(a), let parsedB = parseSignedDecimalKey(b) else {
+      return nil
+    }
+    return compareParsedDecimalKeys(parsedA, parsedB)
   }
 
   /// Whether plain cell text represents a missing value (`""` or `"—"`).
@@ -467,10 +474,12 @@ public struct TableView: HTMLContent {
     return String(decoding: out, as: UTF8.self)
   }
 
-  /// Shared sort ordering predicate for table cells:
-  /// missing values (`""`, `"—"`) always sort last regardless of direction;
-  /// `data-sort-value` keys compare via `compareNumericSortKeys` before text;
-  /// unvalued cells compare formatted integers numerically before text.
+  /// Shared strict weak ordering predicate for table cells:
+  /// missing values (`""`, `"—"`) always sort last and compare equivalent
+  /// regardless of direction; non-missing keys are independently classified
+  /// into numeric vs text categories (preserving valued-before-unvalued
+  /// separation) and compared by arbitrary-precision numeric order or UTF-8
+  /// lexical order within each category.
   public static func precedesSortKey(
     _ keyA: (text: String, valued: Bool),
     _ keyB: (text: String, valued: Bool),
@@ -478,27 +487,29 @@ public struct TableView: HTMLContent {
   ) -> Bool {
     let missingA = keyA.valued ? stringIsEmpty(stringTrim(keyA.text)) : isMissingCellText(keyA.text)
     let missingB = keyB.valued ? stringIsEmpty(stringTrim(keyB.text)) : isMissingCellText(keyB.text)
-    if missingA != missingB { return !missingA }
+    if missingA || missingB {
+      if missingA && missingB { return false }
+      return !missingA
+    }
     if keyA.valued != keyB.valued { return keyA.valued }
+
+    let parsedA = keyA.valued
+      ? parseSignedDecimalKey(keyA.text)
+      : normalizedFormattedInt(keyA.text).flatMap(parseSignedDecimalKey)
+    let parsedB = keyB.valued
+      ? parseSignedDecimalKey(keyB.text)
+      : normalizedFormattedInt(keyB.text).flatMap(parseSignedDecimalKey)
+
     let cmp: Int
-    if keyA.valued && keyB.valued {
-      if let numeric = compareNumericSortKeys(keyA.text, keyB.text) {
-        cmp = numeric
-      } else {
-        cmp = stringCompare(keyA.text, keyB.text)
-      }
-    } else {
-      let numA = normalizedFormattedInt(keyA.text)
-      let numB = normalizedFormattedInt(keyB.text)
-      if let a = numA, let b = numB, let numeric = compareNumericSortKeys(a, b) {
-        cmp = numeric
-      } else if case .some = numA {
-        cmp = -1
-      } else if case .some = numB {
-        cmp = 1
-      } else {
-        cmp = stringCompare(keyA.text, keyB.text)
-      }
+    switch (parsedA, parsedB) {
+    case (.some(let a), .some(let b)):
+      cmp = compareParsedDecimalKeys(a, b)
+    case (.some, .none):
+      cmp = -1
+    case (.none, .some):
+      cmp = 1
+    case (.none, .none):
+      cmp = stringCompare(keyA.text, keyB.text)
     }
     return ascending ? cmp < 0 : cmp > 0
   }
@@ -777,6 +788,46 @@ public struct TableView: HTMLContent {
     self.emptyStateContent = emptyState()
   }
 
+  private static func hasClassToken(_ raw: String, _ token: String) -> Bool {
+    let bytes = Array(raw.utf8)
+    var start = 0
+    var i = 0
+    while i <= bytes.count {
+      let isEnd = i == bytes.count
+      let isSpace = !isEnd && (bytes[i] == 32 || bytes[i] == 9 || bytes[i] == 10 || bytes[i] == 13)
+      if isEnd || isSpace {
+        if i > start {
+          let word = String(decoding: bytes[start..<i], as: UTF8.self)
+          if stringEquals(word, token) { return true }
+        }
+        start = i + 1
+      }
+      i += 1
+    }
+    return false
+  }
+
+  private static func countTopLevelRows(in nodes: [DOM.Node]) -> Int {
+    var count = 0
+    for node in nodes {
+      if let fragment = node as? DOM.DocumentFragment {
+        count += countTopLevelRows(in: fragment.children)
+      } else if let element = node as? DOM.Element, stringEquals(element.tag, "tr") {
+        let cls = element.attributes.first(where: { stringEquals($0.0, "class") })?.1 ?? ""
+        let excluded =
+          hasClassToken(cls, "table-empty-row")
+          || hasClassToken(cls, "table-sub-row")
+          || hasClassToken(cls, "lemma-history-sub-row")
+          || hasClassToken(cls, "table-group-child")
+          || hasClassToken(cls, "batch-group-child")
+        if !excluded {
+          count += 1
+        }
+      }
+    }
+    return count
+  }
+
   public func build() -> DOM.Node {
     let hasCustomHeader = !headerContent.isEmpty
     let hasCustomThead = !theadContent.isEmpty
@@ -787,40 +838,54 @@ public struct TableView: HTMLContent {
     // Custom tbody supplies its own rows (data often stays [])—not an empty table.
     let isEmpty = data.isEmpty && !pending && !hasCustomTbody
 
-    let computedCurrentPage = currentPage ?? 1
     // A grouped table pages by what a reader counts—the parent rows. Counting
     // every row made one antiphon with 413 runs read as "1–25 of 414", and the
     // first page was mostly that antiphon's own children.
-    let topLevelCount = data.filter { ($0.groupID.map { _ in false } ?? true) || $0.isGroupHeader }.count
-    let computedTotalItems = totalItems ?? topLevelCount
+    let topLevelCount =
+      hasCustomTbody
+      ? Self.countTopLevelRows(in: tbodyContent)
+      : data.filter { ($0.groupID.map { _ in false } ?? true) || $0.isGroupHeader }.count
+    let computedTotalItems = max(0, totalItems ?? topLevelCount)
     let computedTotalPages =
       totalPages
-      ?? (topLevelCount == 0 ? 1 : (topLevelCount - 1) / paginationSizeDefault + 1)
+      ?? (computedTotalItems == 0 ? 1 : (computedTotalItems - 1) / paginationSizeDefault + 1)
     let safeTotalPages = max(1, computedTotalPages)
+    let normalizedPage = max(1, min(safeTotalPages, currentPage ?? 1))
 
+    let hasRenderedRows = !data.isEmpty || (hasCustomTbody && topLevelCount > 0)
     let startRange: Int
     let endRange: Int
-    if let currentPage = currentPage {
-      startRange = data.isEmpty ? 0 : (currentPage - 1) * paginationSizeDefault + 1
-      endRange = data.isEmpty ? 0 : min(currentPage * paginationSizeDefault, computedTotalItems)
+    if hasRenderedRows && computedTotalItems > 0 {
+      let (offset, offsetOverflow) = (normalizedPage - 1).multipliedReportingOverflow(by: paginationSizeDefault)
+      if offsetOverflow || offset >= computedTotalItems {
+        startRange = 0
+        endRange = 0
+      } else {
+        startRange = offset + 1
+        let (rawEnd, endOverflow) = offset.addingReportingOverflow(paginationSizeDefault)
+        endRange = endOverflow ? computedTotalItems : min(rawEnd, computedTotalItems)
+      }
     } else {
-      startRange = data.isEmpty ? 0 : 1
-      endRange = data.isEmpty ? 0 : min(paginationSizeDefault, computedTotalItems)
+      startRange = 0
+      endRange = 0
     }
     let paginationInfo = PaginationFooterView.showingResultsInfo(
       start: startRange, end: endRange, total: computedTotalItems)
     let idPrefix = Self.nextInstancePrefix()
+    let pagerBaseURL = serverQuery?.url(sort: sort, page: normalizedPage)
     let previousURL: String
     let nextURL: String
     if let serverQuery {
-      previousURL = serverQuery.url(sort: sort, page: max(1, min(computedCurrentPage - 1, safeTotalPages)))
-      nextURL = serverQuery.url(sort: sort, page: min(computedCurrentPage + 1, safeTotalPages))
+      let previousPage = normalizedPage > 1 ? normalizedPage - 1 : 1
+      let nextPage = normalizedPage < safeTotalPages ? normalizedPage + 1 : safeTotalPages
+      previousURL = serverQuery.url(sort: sort, page: previousPage)
+      nextURL = serverQuery.url(sort: sort, page: nextPage)
     } else {
       previousURL = "#"
       nextURL = "#"
     }
 
-    return div {
+    var tableRoot = div {
       // Header
       if hasCustomHeader || !hideCaption {
         div {
@@ -839,14 +904,15 @@ public struct TableView: HTMLContent {
         PaginationFooterView(
           info: paginationInfo,
           pagination: PaginationView(
-            currentPage: computedCurrentPage,
+            currentPage: normalizedPage,
             totalPages: safeTotalPages,
-            previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
-            nextUrl: serverQuery != nil && computedCurrentPage < safeTotalPages ? nextURL : nil,
+            previousUrl: serverQuery != nil && normalizedPage > 1 ? previousURL : nil,
+            nextUrl: serverQuery != nil && normalizedPage < safeTotalPages ? nextURL : nil,
+            baseURL: pagerBaseURL,
             size: paginationControlSize,
             kind: serverQuery == nil ? "table-client" : "",
-            previousDisabled: computedCurrentPage <= 1,
-            nextDisabled: computedCurrentPage >= safeTotalPages,
+            previousDisabled: normalizedPage <= 1,
+            nextDisabled: normalizedPage >= safeTotalPages,
             class: "table-pagination-controls"
           ),
           class: "table-pagination-top"
@@ -1100,17 +1166,19 @@ public struct TableView: HTMLContent {
                                 value: rowID,
                                 checked: isSelected,
                                 inline: true,
-                                hideLabel: true
+                                hideLabel: true,
+                                inputAttributes: [("data-table-row-selection", "true")]
                               ) {
                                 rowSelectionLabel
                               }
                             } else {
                               RadioView(
                                 id: "\(idPrefix)-row-\(rowID)",
-                                name: "row-selection",
+                                name: "\(idPrefix)-row-selection",
                                 value: rowID,
                                 checked: isSelected,
-                                hideLabel: true
+                                hideLabel: true,
+                                inputAttributes: [("data-table-row-selection", "true")]
                               ) {
                                 rowSelectionLabel
                               }
@@ -1280,14 +1348,15 @@ public struct TableView: HTMLContent {
         PaginationFooterView(
           info: paginationInfo,
           pagination: PaginationView(
-            currentPage: computedCurrentPage,
+            currentPage: normalizedPage,
             totalPages: safeTotalPages,
-            previousUrl: serverQuery != nil && computedCurrentPage > 1 ? previousURL : nil,
-            nextUrl: serverQuery != nil && computedCurrentPage < safeTotalPages ? nextURL : nil,
+            previousUrl: serverQuery != nil && normalizedPage > 1 ? previousURL : nil,
+            nextUrl: serverQuery != nil && normalizedPage < safeTotalPages ? nextURL : nil,
+            baseURL: pagerBaseURL,
             size: paginationControlSize,
             kind: serverQuery == nil ? "table-client" : "",
-            previousDisabled: computedCurrentPage <= 1,
-            nextDisabled: computedCurrentPage >= safeTotalPages,
+            previousDisabled: normalizedPage <= 1,
+            nextDisabled: normalizedPage >= safeTotalPages,
             class: "table-pagination-controls"
           ),
           class: "table-pagination-bottom"
@@ -1306,11 +1375,16 @@ public struct TableView: HTMLContent {
     .data("selection-mode", selectionMode?.value ?? "")
     .data("paginate", paginate ? "true" : "false")
     .data("paginate-server", serverQuery == nil ? "false" : "true")
-    .data("current-page", intToString(computedCurrentPage))
+    .data("current-page", intToString(normalizedPage))
     .data("pagination-size", intToString(paginationSizeDefault))
-    .data("total-items", intToString(computedTotalItems))
     .data("sort-column", sort?.columnID ?? "")
     .data("sort-order", sort?.direction.value ?? "")
+    if let explicitTotal = totalItems {
+      tableRoot = tableRoot.data("total-items", intToString(max(0, explicitTotal)))
+    } else if serverQuery != nil && !hasCustomTbody {
+      tableRoot = tableRoot.data("total-items", intToString(computedTotalItems))
+    }
+    return tableRoot
     .style {
       selector("&") {
         width(perc(100))
@@ -1425,7 +1499,7 @@ public struct TableView: HTMLContent {
       selector("& .table-measure-sort-button .table-sort-icon") {
         alignItems(.center).important()
         justifyContent(.center).important()
-        marginLeft(0).important()
+        marginInlineStart(0).important()
       }
       descendant(".table-header") {
         display(.flex)
@@ -2054,6 +2128,7 @@ public struct TableView: HTMLContent {
     private var paginationNextBtns: [DOM.Element] = []
     private var paginationPageInputs: [DOM.Element] = []
     private var selectedRows: [String] = []
+    private var expandedGroups: [String] = []
     private var collapsedGroups: [String] = []
     private var expandedSubrowGroups: [String] = []
     private var groupTimers: [(key: String, timer: Int32)] = []
@@ -2502,47 +2577,21 @@ public struct TableView: HTMLContent {
       setTableWidth(total + ceil(spacerWidth))
     }
 
-    public init(table: DOM.Element) {
-      self.table = table
-      self.wrapper = table.parentElement ?? table
-      self.tableTable = table.querySelector(".table-table") ?? table
-
-      // Get selection mode and current page from data attributes
-      if let mode = table.getAttribute(data("selection-mode")) {
-        selectionMode = mode
+    private func readInitialGroupCollapsed(_ header: DOM.Element) -> Bool {
+      if let toggle = owned(".table-group-toggle", in: header).first,
+        let ariaExpanded = toggle.getAttribute("aria-expanded")
+      {
+        return !stringEquals(ariaExpanded, "true")
       }
-      if let pageAttr = table.getAttribute(data("current-page")), let p = parseInt(pageAttr) {
-        currentPage = p
+      if let rightDownChevron = header.querySelector("[data-expanded]") {
+        return !stringEquals(rightDownChevron.getAttribute(data("expanded")) ?? "true", "true")
       }
+      return true
+    }
 
+    private func refreshHeaderAndPagerControls() {
       selectAllCheckbox = owned("input[name='select-all']").first
-      // Query for both checkbox and radio inputs
       sortButtons = owned(".table-sort-button")
-      groupHeaders = owned(".table-group-header")
-
-      // Pre-populate collapsedGroups with any groups that start collapsed
-      for header in groupHeaders {
-        if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
-          if let toggle = owned(".table-group-toggle", in: header).first,
-            let ariaExpanded = toggle.getAttribute("aria-expanded")
-          {
-            if !stringEquals(ariaExpanded, "true") {
-              collapsedGroups.append(groupID)
-            }
-          } else if let rightDownChevron = header.querySelector("[data-expanded]") {
-            let isExpanded = stringEquals(rightDownChevron.getAttribute(data("expanded")) ?? "true", "true")
-            if !isExpanded {
-              collapsedGroups.append(groupID)
-            }
-          } else {
-            // Default to collapsed for any AnimatedUpDownChevronView group headers
-            collapsedGroups.append(groupID)
-          }
-        }
-      }
-
-      // Hydrate all animated chevrons
-      AnimatedUpDownChevronFactory.hydrateAll(in: table)
 
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
       let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
@@ -2581,59 +2630,24 @@ public struct TableView: HTMLContent {
         }
       }
       hasOwnedClientPager = !ownedClientPagers.isEmpty
-
-      let sortColumn = table.getAttribute(data("sort-column")) ?? ""
-      let sortOrder = table.getAttribute(data("sort-order")) ?? ""
-      fitHeaderLabels()
-      bindEvents()
-      refreshRows()
-
-      if !isServerPaginated {
-        if !stringIsEmpty(sortColumn) && !stringIsEmpty(sortOrder) {
-          applySort(columnID: sortColumn, direction: sortOrder, initial: true)
-        }
-        if hasOwnedClientPager {
-          self.goToPage(currentPage, emitEvent: false)
-        }
-      }
     }
 
-    private func bindEvents() {
-      // Column resizing delegated on the stable table root so morphed or newly
-      // inserted `.table-resizer` nodes stay interactive without rebinding.
-      _ = table.addEventListener(.pointerdown) { [self] event in
-        guard event.button == 0 else { return }
-        guard let resizer = self.ownedResizer(for: event) else { return }
-        self.initResize(event, resizer: resizer, isPointer: true)
-      }
-      _ = table.addEventListener(.mousedown) { [self] event in
-        guard event.button == 0 else { return }
-        guard let resizer = self.ownedResizer(for: event) else { return }
-        if self.activeResizer != nil {
-          event.preventDefault()
-          return
-        }
-        self.initResize(event, resizer: resizer, isPointer: false)
-      }
-      _ = table.addEventListener(.dblclick) { [self] event in
-        guard let resizer = self.ownedResizer(for: event) else { return }
-        self.snapResize(event, resizer: resizer)
-      }
-      _ = table.addEventListener(.keydown) { [self] event in
-        guard let resizer = self.ownedResizer(for: event) else { return }
-        self.handleResizerKeydown(event, resizer: resizer)
-      }
+    private func bindHeaderAndPagerControls() {
       // Select all checkbox (only for multiple selection mode)
-      if stringEquals(selectionMode, "multiple") {
-        if let selectAll = selectAllCheckbox {
-          _ = selectAll.addEventListener(.change) { [self] _ in
-            self.toggleSelectAll()
-          }
+      if stringEquals(selectionMode, "multiple"),
+        let selectAll = selectAllCheckbox,
+        !stringEquals(selectAll.getAttribute(data("table-control-bound")) ?? "", "true")
+      {
+        selectAll.setAttribute(data("table-control-bound"), "true")
+        _ = selectAll.addEventListener(.change) { [self] _ in
+          self.toggleSelectAll()
         }
       }
 
       // Sort buttons
       for button in sortButtons {
+        guard !stringEquals(button.getAttribute(data("table-control-bound")) ?? "", "true") else { continue }
+        button.setAttribute(data("table-control-bound"), "true")
         _ = button.addEventListener(.click) { [self] _ in
           // A server-sorted table: the server rendered the header's link,
           // path and query in force included.
@@ -2657,6 +2671,8 @@ public struct TableView: HTMLContent {
       if hasOwnedClientPager {
         // Pagination buttons (strictly scoped to owned [data-pager-kind='table-client'])
         for prevBtn in paginationPrevBtns {
+          guard !stringEquals(prevBtn.getAttribute(data("table-control-bound")) ?? "", "true") else { continue }
+          prevBtn.setAttribute(data("table-control-bound"), "true")
           _ = prevBtn.addEventListener(.click) { [self] (event: Event) in
             event.preventDefault()
             self.goToPage(self.currentPage - 1)
@@ -2664,6 +2680,8 @@ public struct TableView: HTMLContent {
         }
 
         for nextBtn in paginationNextBtns {
+          guard !stringEquals(nextBtn.getAttribute(data("table-control-bound")) ?? "", "true") else { continue }
+          nextBtn.setAttribute(data("table-control-bound"), "true")
           _ = nextBtn.addEventListener(.click) { [self] (event: Event) in
             event.preventDefault()
             self.goToPage(self.currentPage + 1)
@@ -2671,6 +2689,8 @@ public struct TableView: HTMLContent {
         }
 
         for pageInput in paginationPageInputs {
+          guard !stringEquals(pageInput.getAttribute(data("table-control-bound")) ?? "", "true") else { continue }
+          pageInput.setAttribute(data("table-control-bound"), "true")
           _ = pageInput.addEventListener(.change) { [self] _ in
             guard let input = pageInput as? HTML.HTMLInputElement else { return }
             self.commitPageInput(input)
@@ -2710,14 +2730,116 @@ public struct TableView: HTMLContent {
       }
     }
 
+    public init(table: DOM.Element) {
+      self.table = table
+      self.wrapper = table.parentElement ?? table
+      self.tableTable = table.querySelector(".table-table") ?? table
+
+      // Get selection mode and current page from data attributes
+      if let mode = table.getAttribute(data("selection-mode")) {
+        selectionMode = mode
+      }
+      if let pageAttr = table.getAttribute(data("current-page")), let p = parseInt(pageAttr) {
+        currentPage = max(1, p)
+      }
+
+      groupHeaders = owned(".table-group-header")
+
+      // Partition initial group headers into expanded vs collapsed sets by stable group ID
+      for header in groupHeaders {
+        if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
+          if readInitialGroupCollapsed(header) {
+            if !collapsedGroups.contains(where: { stringEquals($0, groupID) }) {
+              collapsedGroups.append(groupID)
+            }
+          } else if !expandedGroups.contains(where: { stringEquals($0, groupID) }) {
+            expandedGroups.append(groupID)
+          }
+        }
+      }
+
+      // Hydrate all animated chevrons
+      AnimatedUpDownChevronFactory.hydrateAll(in: table)
+
+      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
+      refreshHeaderAndPagerControls()
+
+      let sortColumn = table.getAttribute(data("sort-column")) ?? ""
+      let sortOrder = table.getAttribute(data("sort-order")) ?? ""
+      fitHeaderLabels()
+      bindEvents()
+      refreshRows(reapplyDisclosure: false)
+
+      if !isServerPaginated {
+        if !stringIsEmpty(sortColumn) && !stringIsEmpty(sortOrder) {
+          applySort(columnID: sortColumn, direction: sortOrder, initial: true)
+        }
+        if hasOwnedClientPager {
+          self.goToPage(currentPage, emitEvent: false)
+        }
+      }
+    }
+
+    private func bindEvents() {
+      // Column resizing delegated on the stable table root so morphed or newly
+      // inserted `.table-resizer` nodes stay interactive without rebinding.
+      _ = table.addEventListener(.pointerdown) { [self] event in
+        guard event.button == 0 else { return }
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.initResize(event, resizer: resizer, isPointer: true)
+      }
+      _ = table.addEventListener(.mousedown) { [self] event in
+        guard event.button == 0 else { return }
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        if self.activeResizer != nil {
+          event.preventDefault()
+          return
+        }
+        self.initResize(event, resizer: resizer, isPointer: false)
+      }
+      _ = table.addEventListener(.dblclick) { [self] event in
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.snapResize(event, resizer: resizer)
+      }
+      _ = table.addEventListener(.keydown) { [self] event in
+        guard let resizer = self.ownedResizer(for: event) else { return }
+        self.handleResizerKeydown(event, resizer: resizer)
+      }
+      bindHeaderAndPagerControls()
+    }
+
+    /// Reconciles an already-hydrated table after an in-place live DOM morph:
+    /// refreshes replaced header/pager controls, retains group and subrow
+    /// expansion by stable ID while pruning vanished IDs, reapplies disclosure
+    /// classes and ARIA state, and re-applies active client pagination.
+    func reconcile() {
+      if let currentTable = table.querySelector(".table-table") {
+        self.tableTable = currentTable
+      }
+      if let mode = table.getAttribute(data("selection-mode")) {
+        selectionMode = mode
+      }
+      refreshHeaderAndPagerControls()
+      bindHeaderAndPagerControls()
+      refreshRows(reapplyDisclosure: true)
+
+      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
+      if !isServerPaginated && hasOwnedClientPager {
+        self.goToPage(currentPage, emitEvent: false)
+      } else {
+        TableInstance.updateZebraStriping(for: table)
+      }
+    }
+
     /// Binds newly inserted body rows (e.g. after a live-region SSE morph),
+    /// optionally reapplies retained disclosure state onto morphed markup,
     /// refreshes cell edge-fades, and reapplies zebra striping idempotently.
-    func refreshRows() {
+    func refreshRows(reapplyDisclosure: Bool = false) {
       if let currentTable = table.querySelector(".table-table") {
         self.tableTable = currentTable
       }
       syncResizerAria()
-      rowInputs = owned("input[name='row-selection']")
+      rowInputs = owned("input[data-table-row-selection='true'], input[name='row-selection']")
       for input in rowInputs {
         guard !stringEquals(input.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
         input.setAttribute(data("table-row-bound"), "true")
@@ -2725,49 +2847,155 @@ public struct TableView: HTMLContent {
           self.updateRowSelection()
         }
       }
+      if reapplyDisclosure {
+        syncSelectionState(emitEvent: false)
+      }
+
+      AnimatedUpDownChevronFactory.hydrateAll(in: table)
 
       groupHeaders = owned(".table-group-header")
+      var liveGroupIDs: [String] = []
       for header in groupHeaders {
+        if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
+          if !liveGroupIDs.contains(where: { stringEquals($0, groupID) }) {
+            liveGroupIDs.append(groupID)
+          }
+          let isTrackedExpanded = expandedGroups.contains(where: { stringEquals($0, groupID) })
+          let isTrackedCollapsed = collapsedGroups.contains(where: { stringEquals($0, groupID) })
+          if !isTrackedExpanded && !isTrackedCollapsed {
+            if readInitialGroupCollapsed(header) {
+              collapsedGroups.append(groupID)
+            } else {
+              expandedGroups.append(groupID)
+            }
+          }
+        }
         if let toggle = owned(".table-group-toggle", in: header).first,
           !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
         {
           toggle.setAttribute(data("table-row-bound"), "true")
-          if let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) {
-            let ariaExpanded = toggle.getAttribute("aria-expanded")
-            let chevronExpanded = toggle.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
-              ?? header.querySelector("[data-expanded]")?.getAttribute(data("expanded"))
-            let isCollapsed: Bool
-            if let ariaExpanded {
-              isCollapsed = !stringEquals(ariaExpanded, "true")
-            } else if let chevronExpanded {
-              isCollapsed = !stringEquals(chevronExpanded, "true")
-            } else {
-              isCollapsed = true
-            }
-            if isCollapsed && !collapsedGroups.contains(where: { stringEquals($0, groupID) }) {
-              collapsedGroups.append(groupID)
-            }
-          }
           _ = toggle.addEventListener(.click) { [self] _ in
             self.toggleGroup(header)
           }
         }
       }
 
+      // Prune vanished group IDs and their timers
+      expandedGroups = expandedGroups.filter { id in
+        liveGroupIDs.contains(where: { stringEquals($0, id) })
+      }
+      collapsedGroups = collapsedGroups.filter { id in
+        liveGroupIDs.contains(where: { stringEquals($0, id) })
+      }
+      var remainingGroupTimers: [(key: String, timer: Int32)] = []
+      for entry in groupTimers {
+        if liveGroupIDs.contains(where: { stringEquals($0, entry.key) }) {
+          remainingGroupTimers.append(entry)
+        } else {
+          window.clearTimeout(entry.timer)
+        }
+      }
+      groupTimers = remainingGroupTimers
+
+      if reapplyDisclosure {
+        let allGroupChildren = owned(".table-group-child[data-group-id], .batch-group-child[data-group-id]")
+        for header in groupHeaders {
+          guard let groupID = header.getAttribute(data("group-id")), !stringIsEmpty(groupID) else { continue }
+          let isExpanded = expandedGroups.contains(where: { stringEquals($0, groupID) })
+          cancelTimer(for: groupID, in: &groupTimers)
+          if let toggle = owned(".table-group-toggle", in: header).first {
+            toggle.setAttribute("aria-expanded", isExpanded ? "true" : "false")
+          }
+          if let upDownChevron = AnimatedUpDownChevronFactory.from(element: header) {
+            upDownChevron.setState(expanded: isExpanded, animated: false)
+          } else if let rightDownChevron = header.querySelector("[data-expanded]") {
+            rightDownChevron.setAttribute(data("expanded"), isExpanded ? "true" : "false")
+          }
+          for child in allGroupChildren {
+            if let gid = child.getAttribute("data-group-id"), stringEquals(gid, groupID) {
+              if isExpanded {
+                child.classList.remove("table-row-hidden")
+                child.classList.remove("table-row-collapsed")
+              } else {
+                child.classList.add("table-row-collapsed")
+                child.classList.add("table-row-hidden")
+              }
+            }
+          }
+        }
+      }
+
+      var liveSubrowParents: [(id: String, row: DOM.Element)] = []
       for toggle in owned(".lemma-history-toggle, .table-subrow-toggle") {
-        guard let row = toggle.closest("tr"),
-          !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true")
-        else { continue }
+        guard let row = toggle.closest("tr") else { continue }
+        let parentID = subrowGroupID(of: row)
+        if let parentID, !stringIsEmpty(parentID) {
+          liveSubrowParents.append((id: parentID, row: row))
+        }
+        guard !stringEquals(toggle.getAttribute(data("table-row-bound")) ?? "", "true") else { continue }
         toggle.setAttribute(data("table-row-bound"), "true")
-        let expanded = toggle.getAttribute("aria-expanded") ?? toggle.getAttribute(data("expanded")) ?? "false"
-        if stringEquals(expanded, "true"), let id = subrowGroupID(of: row),
-          !expandedSubrowGroups.contains(where: { stringEquals($0, id) })
-        {
-          expandedSubrowGroups.append(id)
+        if !reapplyDisclosure {
+          let expanded = toggle.getAttribute("aria-expanded") ?? toggle.getAttribute(data("expanded")) ?? "false"
+          if stringEquals(expanded, "true"), let id = parentID,
+            !expandedSubrowGroups.contains(where: { stringEquals($0, id) })
+          {
+            expandedSubrowGroups.append(id)
+          }
         }
         _ = toggle.addEventListener(.click) { [self] _ in
-          if let parentID = self.subrowGroupID(of: row) {
-            self.toggleSubrowGroup(row, parentID: parentID)
+          if let pid = self.subrowGroupID(of: row) {
+            self.toggleSubrowGroup(row, parentID: pid)
+          }
+        }
+      }
+
+      if reapplyDisclosure {
+        let liveParentIDs = liveSubrowParents.map { $0.id }
+        expandedSubrowGroups = expandedSubrowGroups.filter { id in
+          liveParentIDs.contains(where: { stringEquals($0, id) })
+        }
+        var remainingSubrowTimers: [(key: String, timer: Int32)] = []
+        for entry in subrowTimers {
+          if liveParentIDs.contains(where: { stringEquals($0, entry.key) }) {
+            remainingSubrowTimers.append(entry)
+          } else {
+            window.clearTimeout(entry.timer)
+          }
+        }
+        subrowTimers = remainingSubrowTimers
+
+        let allSubrows = subrows()
+        for entry in liveSubrowParents {
+          let parentHiddenByGroup = entry.row.classList.contains("table-row-hidden")
+          if parentHiddenByGroup {
+            expandedSubrowGroups = expandedSubrowGroups.filter { !stringEquals($0, entry.id) }
+          }
+          let isExpanded = !parentHiddenByGroup
+            && expandedSubrowGroups.contains(where: { stringEquals($0, entry.id) })
+          cancelTimer(for: entry.id, in: &subrowTimers)
+          for subRow in allSubrows {
+            if let pid = subrowParentID(of: subRow), stringEquals(pid, entry.id) {
+              if isExpanded {
+                subRow.classList.remove("table-row-hidden")
+                subRow.classList.remove("table-row-collapsed")
+              } else {
+                subRow.classList.add("table-row-collapsed")
+                subRow.classList.add("table-row-hidden")
+              }
+            }
+          }
+          let historyChevronID = "lemma-history-\(entry.id)-chevron"
+          let subrowChevronID = "subrow-toggle-\(entry.id)-chevron"
+          for candidate in owned("[id], .lemma-history-toggle, .table-subrow-toggle", in: entry.row) {
+            let cid = candidate.getAttribute("id") ?? ""
+            let matches = stringEquals(cid, historyChevronID) || stringEquals(cid, subrowChevronID)
+              || candidate.classList.contains("lemma-history-toggle")
+              || candidate.classList.contains("table-subrow-toggle")
+            if matches {
+              candidate.setAttribute(data("expanded"), isExpanded)
+              if candidate.hasAttribute("aria-expanded") { candidate.setAttribute(.ariaExpanded, isExpanded) }
+              break
+            }
           }
         }
       }
@@ -2791,14 +3019,15 @@ public struct TableView: HTMLContent {
         }
       }
 
-      AnimatedUpDownChevronFactory.hydrateAll(in: table)
       let pageCells = owned(
         ".table-tbody td > div:not(.table-resizer):not(.table-selection-container):not(.table-empty-state-content):not([data-edge-fade-view]), .table-tbody td > span:not(.table-group-indent):not([data-edge-fade-view])")
       for box in pageCells {
         _ = box.setAttribute(data("edge-fade-view"), "expand")
       }
       EdgeFadeViewHydration.scheduleRefresh()
-      TableInstance.updateZebraStriping(for: table)
+      if !reapplyDisclosure {
+        TableInstance.updateZebraStriping(for: table)
+      }
     }
 
     private func initResize(_ event: Event, resizer: DOM.Element, isPointer: Bool) {
@@ -3022,11 +3251,17 @@ public struct TableView: HTMLContent {
       let isCollapsed = collapsedGroups.contains(where: { stringEquals($0, groupID) })
 
       if isCollapsed {
-        // Expand: remove from collapsed list
+        // Expand: move from collapsed to expanded list
         collapsedGroups = collapsedGroups.filter { !stringEquals($0, groupID) }
+        if !expandedGroups.contains(where: { stringEquals($0, groupID) }) {
+          expandedGroups.append(groupID)
+        }
       } else {
-        // Collapse: add to collapsed list
-        collapsedGroups.append(groupID)
+        // Collapse: move from expanded to collapsed list
+        expandedGroups = expandedGroups.filter { !stringEquals($0, groupID) }
+        if !collapsedGroups.contains(where: { stringEquals($0, groupID) }) {
+          collapsedGroups.append(groupID)
+        }
       }
 
       // Animate child rows (avoid CSS selector interpolation)
@@ -3233,6 +3468,10 @@ public struct TableView: HTMLContent {
     }
 
     private func updateRowSelection() {
+      syncSelectionState(emitEvent: true)
+    }
+
+    private func syncSelectionState(emitEvent: Bool) {
       selectedRows = []
 
       for input in rowInputs {
@@ -3262,10 +3501,12 @@ public struct TableView: HTMLContent {
         }
       }
 
-      // Dispatch selection change event
-      let joinedRows = stringJoin(selectedRows, separator: ",")
-      let event = CustomEvent(type: "table-selection-change", detail: joinedRows)
-      self.table.dispatchEvent(event)
+      if emitEvent {
+        // Dispatch selection change event
+        let joinedRows = stringJoin(selectedRows, separator: ",")
+        let event = CustomEvent(type: "table-selection-change", detail: joinedRows)
+        self.table.dispatchEvent(event)
+      }
     }
 
     /// A row's sort key in a column: the `data-sort-value` on the cell itself
@@ -3439,6 +3680,7 @@ public struct TableView: HTMLContent {
       maxPage: Int
     ) {
       let isPaginated = stringEquals(table.getAttribute(data("paginate")) ?? "false", "true")
+      let isServerPaginated = stringEquals(table.getAttribute(data("paginate-server")) ?? "false", "true")
       let sizeStr = table.getAttribute(data("pagination-size")) ?? ""
       let pageSize = max(1, parseInt(sizeStr) ?? PaginationView.perPage)
       let allDataRows = owned(".table-tbody > tr").filter {
@@ -3450,8 +3692,15 @@ public struct TableView: HTMLContent {
         !$0.classList.contains("table-group-child")
           && !$0.classList.contains("batch-group-child")
       }
-      let serverTotal = parseInt(table.getAttribute(data("total-items")) ?? "")
-      let displayTotal = serverTotal ?? topLevelRows.count
+      let explicitTotal = parseInt(table.getAttribute(data("total-items")) ?? "")
+      let displayTotal: Int
+      if isServerPaginated {
+        displayTotal = max(0, explicitTotal ?? topLevelRows.count)
+      } else if let explicitTotal, explicitTotal >= 0 {
+        displayTotal = explicitTotal
+      } else {
+        displayTotal = topLevelRows.count
+      }
       let maxPage = displayTotal <= 0 ? 1 : (displayTotal - 1) / pageSize + 1
       return (isPaginated, pageSize, allDataRows, topLevelRows, displayTotal, maxPage)
     }
@@ -3459,10 +3708,31 @@ public struct TableView: HTMLContent {
     private func syncPaginationControls(page: Int, maxPage: Int) {
       let pageStr = intToString(page)
       let maxStr = intToString(maxPage)
+      let formattedMax = formatNumberWithCommas(maxPage)
+      let digits = PaginationView.decimalDigits(of: maxPage)
       table.setAttribute(data("current-page"), pageStr)
       for pager in ownedClientPagers {
         pager.setAttribute(data("index"), pageStr)
         pager.setAttribute(data("count"), maxStr)
+        let sizeAttr = pager.getAttribute(data("size")) ?? ""
+        let pagerSize: PaginationView.Size
+        if stringEquals(sizeAttr, "large") {
+          pagerSize = .large
+        } else if stringEquals(sizeAttr, "medium") {
+          pagerSize = .medium
+        } else {
+          pagerSize = .normal
+        }
+        if let totalEl = pager.querySelector(".pagination-total") {
+          if pager.querySelector(".pagination-term") != nil {
+            totalEl.textContent = formattedMax
+          } else {
+            totalEl.textContent = stringJoin(["of ", formattedMax], separator: "")
+          }
+        }
+        if let pageInput = pager.querySelector(".page-box") {
+          PaginationView.updateBoxWidth(of: pageInput, digitCount: digits, size: pagerSize)
+        }
       }
       for pageInput in paginationPageInputs {
         pageInput.setAttribute("min", "1")
@@ -3694,10 +3964,12 @@ public struct TableView: HTMLContent {
       pruneTables()
       for table in root.querySelectorAll(".table-view") {
         if stringEquals(table.getAttribute(data("table-hydrated")) ?? "", "true") {
+          var matched = false
           for existing in instances where existing.matches(table) {
-            existing.refreshRows()
+            existing.reconcile()
+            matched = true
           }
-          continue
+          if matched { continue }
         }
         instances.append(TableInstance(table: table))
         table.setAttribute(data("table-hydrated"), "true")

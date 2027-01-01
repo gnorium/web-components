@@ -2,7 +2,22 @@ import EmbeddedSwiftUtilities
 
 enum PassageDiffAlignment {
   static func gutter(codeLeft: Double, boxLeft: Double, borderStart: Double) -> Double {
-    max(0, codeLeft - boxLeft - borderStart)
+    gutter(codeStart: codeLeft, boxStart: boxLeft, borderStart: borderStart, rightToLeft: false)
+  }
+
+  /// Distance between the box's inner start edge and the code text's start edge,
+  /// using physical left edges in LTR and physical right edges in RTL.
+  static func gutter(
+    codeStart: Double, boxStart: Double, borderStart: Double, rightToLeft: Bool
+  ) -> Double {
+    let offset = rightToLeft ? (boxStart - borderStart - codeStart) : (codeStart - boxStart - borderStart)
+    return max(0, offset)
+  }
+
+  /// Signed inline-start delta moving `.diff-content` toward the source code's
+  /// inline-start edge (positive shifts inward from the start edge in both LTR and RTL).
+  static func startDelta(codeStart: Double, textStart: Double, rightToLeft: Bool) -> Double {
+    rightToLeft ? (textStart - codeStart) : (codeStart - textStart)
   }
 
   /// The row's 8px gap can shrink only to zero.
@@ -267,20 +282,31 @@ public enum PassageDiffSyncViewHydration {
       // Side-by-side compare pane (`.artifact-compare`): align the diff's
       // gutter width to the source's padding-inline-start without applying a
       // horizontal `--passage-shift` across separate columns.
+      let linesStyle = window.getComputedStyle(lines)
+      let sourceMode = stringLowercased(stringTrim(style.getPropertyValue("writing-mode")))
+      let linesMode = stringLowercased(stringTrim(linesStyle.getPropertyValue("writing-mode")))
+      let isVertical =
+        stringStartsWith(sourceMode, "vertical-") || stringStartsWith(sourceMode, "sideways-")
+        || stringStartsWith(linesMode, "vertical-") || stringStartsWith(linesMode, "sideways-")
+      let isRTL = stringEquals(style.getPropertyValue("direction"), "rtl")
+        || stringEquals(linesStyle.getPropertyValue("direction"), "rtl")
       if box.closest(".artifact-compare") != nil {
         setGutter(max(0, padStart * scale))
-      } else if box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
+      } else if !isVertical, box.clientWidth > 0, source.scrollLeft == 0, port.scrollLeft == 0, box.scrollLeft == 0,
         let line = first?.getBoundingClientRect()
       {
-        let codeLeft = line.left + padStart * scale
+        let codeStart = isRTL ? (line.right - padStart * scale) : (line.left + padStart * scale)
         // A reader's page diff (user, 2026-11-17): one edge for all of it,
         // its code's: its lines' text there, each sign centered in the
         // gutter before it as the code's numbers are, and its "± Diff" the
         // same—the icon centered in it, its word at the edge.
         if box.closest(".frame-diff-view, .testament-translation-diff") != nil {
           guard let boxRect = box.getBoundingClientRect() else { return }
-          let border = pixels(window.getComputedStyle(box).getPropertyValue("border-inline-start-width"))
-          let gutter = PassageDiffAlignment.gutter(codeLeft: codeLeft, boxLeft: boxRect.left, borderStart: border)
+          let boxStyle = window.getComputedStyle(box)
+          let border = pixels(boxStyle.getPropertyValue(isRTL ? "border-right-width" : "border-left-width"))
+          let boxStart = isRTL ? boxRect.right : boxRect.left
+          let gutter = PassageDiffAlignment.gutter(
+            codeStart: codeStart, boxStart: boxStart, borderStart: border, rightToLeft: isRTL)
           setGutter(gutter)
           if let label = box.parentElement?.querySelector(".diff-label"),
             let icon = label.querySelector("svg")?.getBoundingClientRect()
@@ -293,7 +319,8 @@ public enum PassageDiffSyncViewHydration {
           // A box moved out of the reader. Measure its ordinary gap next frame.
           _ = box.style.removeProperty("--code-start")
         } else if let text = box.querySelector(".diff-content")?.getBoundingClientRect() {
-          let delta = codeLeft - text.left
+          let textStart = isRTL ? text.right : text.left
+          let delta = PassageDiffAlignment.startDelta(codeStart: codeStart, textStart: textStart, rightToLeft: isRTL)
           if abs(delta) >= 0.5 {
             let current = pixels(box.style.getPropertyValue("--passage-shift"))
             let shift = PassageDiffAlignment.shift(current: current, delta: delta)

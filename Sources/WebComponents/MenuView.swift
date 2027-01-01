@@ -335,81 +335,110 @@
     let menu: DOM.Element
     private var menuItems: [DOM.Element] = []
     private var highlightedIndex: Int = -1
+    private var highlightedItemID: Int32?
     private var multiselect: Bool = false
 
     init(menu: DOM.Element) {
       self.menu = menu
+      syncItems()
+      bindEvents()
+    }
 
-      // Get multiselect state
-      if let list = menu.querySelector(".menu-list") {
+    func reconcile() {
+      syncItems()
+      bindListScrollIfNeeded()
+    }
+
+    private func syncItems() {
+      if let list = menu.querySelector(".menu-list"), list.closest(".menu-view")?.id == menu.id {
         if let ariaMulti = list.getAttribute("aria-multiselectable") {
           multiselect = stringEquals(ariaMulti, "true")
+        } else {
+          multiselect = false
         }
       }
 
-      // Get all menu items (MenuItemView instances)
       menuItems = menu.querySelectorAll(".menu-item-view:not(.menu-footer-item)").filter {
         $0.closest(".menu-view")?.id == menu.id
       }
 
-      bindEvents()
+      if let previousID = highlightedItemID {
+        if let remapped = menuItems.firstIndex(where: { $0.id == previousID && !isItemDisabled($0) }) {
+          highlightedIndex = remapped
+        } else {
+          highlightedIndex = -1
+          highlightedItemID = nil
+        }
+      } else if highlightedIndex >= menuItems.count {
+        highlightedIndex = -1
+      }
+    }
+
+    private func ownedItem(for event: Event) -> DOM.Element? {
+      guard let item = event.target?.closest(".menu-item-view:not(.menu-footer-item)"),
+        item.closest(".menu-view")?.id == menu.id
+      else { return nil }
+      return item
+    }
+
+    private func bindListScrollIfNeeded() {
+      guard let list = menu.querySelector(".menu-list"),
+        list.closest(".menu-view")?.id == menu.id,
+        !list.hasAttribute("data-menu-list-bound")
+      else { return }
+      list.setAttribute(data("menu-list-bound"), "true")
+      _ = list.addEventListener(.scroll) { [self] _ in
+        let scrollTop = list.scrollTop
+        let scrollHeight = list.scrollHeight
+        let clientHeight = list.offsetHeight
+
+        // Near bottom (within 50px)
+        if scrollTop + clientHeight >= scrollHeight - 50 {
+          let event = CustomEvent(type: "menu-load-more", detail: "")
+          self.menu.dispatchEvent(event)
+        }
+      }
     }
 
     private func bindEvents() {
-      // Listen for menu-item-change events from MenuItemView
-      for (index, item) in menuItems.enumerated() {
-        _ = item.addEventListener("menu-item-change") { [self] (event: Event) in
-          guard event.target?.id == item.id, !self.isItemDisabled(item) else { return }
-          let value = event.detail
+      // Delegated selection and highlight handlers on the menu root so options
+      // replaced in place remain interactive without per-item rebinding.
+      _ = menu.addEventListener("menu-item-change") { [self] (event: Event) in
+        guard let item = self.ownedItem(for: event), !self.isItemDisabled(item) else { return }
+        self.syncItems()
+        let value = event.detail
 
-          // Get current selection state
-          let isSelected = stringEquals(item.getAttribute("aria-selected") ?? "", "true")
-          let newSelected = !isSelected
+        let isSelected = stringEquals(item.getAttribute("aria-selected") ?? "", "true")
+        let newSelected = !isSelected
 
-          if self.multiselect {
-            // Multiselect: toggle this item
-            item.setAttribute(.ariaSelected, newSelected)
-            item.setAttribute(data("selected"), newSelected)
-          } else {
-            // Single select: deselect all, select this one
-            for otherItem in self.menuItems {
-              otherItem.setAttribute(.ariaSelected, false)
-              otherItem.setAttribute(data("selected"), false)
-            }
-            item.setAttribute(.ariaSelected, true)
-            item.setAttribute(data("selected"), true)
-
-            // Close menu
-            self.menu.setAttribute(data("expanded"), false)
+        if self.multiselect {
+          item.setAttribute(.ariaSelected, newSelected)
+          item.setAttribute(data("selected"), newSelected)
+        } else {
+          for otherItem in self.menuItems {
+            otherItem.setAttribute(.ariaSelected, false)
+            otherItem.setAttribute(data("selected"), false)
           }
-
-          // Dispatch selection event from menu
-          let menuEvent = CustomEvent(type: "menu-item-select", detail: value)
-          self.menu.dispatchEvent(menuEvent)
+          item.setAttribute(.ariaSelected, true)
+          item.setAttribute(data("selected"), true)
+          self.menu.setAttribute(data("expanded"), false)
         }
 
-        // Listen for highlight events
-        _ = item.addEventListener("menu-item-highlight") { [self] (event: Event) in
-          guard event.target?.id == item.id, !self.isItemDisabled(item) else { return }
+        let menuEvent = CustomEvent(type: "menu-item-select", detail: value)
+        self.menu.dispatchEvent(menuEvent)
+      }
+
+      _ = menu.addEventListener("menu-item-highlight") { [self] (event: Event) in
+        guard let item = self.ownedItem(for: event), !self.isItemDisabled(item) else { return }
+        self.syncItems()
+        if let index = self.menuItems.firstIndex(where: { $0.id == item.id }) {
           self.highlightedIndex = index
+          self.highlightedItemID = item.id
           self.updateHighlight()
         }
       }
 
-      // Scroll event for load-more
-      if let list = menu.querySelector(".menu-list") {
-        _ = list.addEventListener(.scroll) { [self] (event: Event) in
-          let scrollTop = list.scrollTop
-          let scrollHeight = list.scrollHeight
-          let clientHeight = list.offsetHeight  // Using offsetHeight as a proxy for clientHeight if not available
-
-          // Near bottom (within 50px)
-          if scrollTop + clientHeight >= scrollHeight - 50 {
-            let event = CustomEvent(type: "menu-load-more", detail: "")
-            self.menu.dispatchEvent(event)
-          }
-        }
-      }
+      bindListScrollIfNeeded()
     }
 
     private func isItemDisabled(_ item: DOM.Element) -> Bool {
@@ -419,6 +448,7 @@
     }
 
     public func handleKeydown(_ key: String) -> Bool {
+      syncItems()
       guard !menuItems.isEmpty else { return false }
 
       if stringEquals(key, "ArrowDown") {
@@ -426,6 +456,7 @@
         while next < menuItems.count && isItemDisabled(menuItems[next]) { next += 1 }
         if next < menuItems.count {
           highlightedIndex = next
+          highlightedItemID = menuItems[next].id
           updateHighlight()
           scrollToHighlighted()
         }
@@ -435,6 +466,7 @@
         while prev >= 0 && isItemDisabled(menuItems[prev]) { prev -= 1 }
         if prev >= 0 {
           highlightedIndex = prev
+          highlightedItemID = menuItems[prev].id
           updateHighlight()
           scrollToHighlighted()
         }
@@ -442,6 +474,7 @@
       } else if stringEquals(key, "Home") {
         for i in 0..<menuItems.count where !isItemDisabled(menuItems[i]) {
           highlightedIndex = i
+          highlightedItemID = menuItems[i].id
           updateHighlight()
           scrollToHighlighted()
           break
@@ -452,6 +485,7 @@
         while i >= 0 {
           if !isItemDisabled(menuItems[i]) {
             highlightedIndex = i
+            highlightedItemID = menuItems[i].id
             updateHighlight()
             scrollToHighlighted()
             break
@@ -499,6 +533,7 @@
     }
 
     public func getHighlightedMenuItem() -> DOM.Element? {
+      syncItems()
       guard highlightedIndex >= 0 && highlightedIndex < menuItems.count else { return nil }
       return menuItems[highlightedIndex]
     }
@@ -527,12 +562,29 @@
       fragments.removeAll { !$0.menu.isConnected }
     }
 
+    private static func findInstance(for menu: DOM.Element) -> MenuInstance? {
+      if let hydrated = instance {
+        for item in hydrated.instances where item.menu.id == menu.id {
+          return item
+        }
+      }
+      for item in fragments where item.menu.id == menu.id {
+        return item
+      }
+      return nil
+    }
+
     /// The menus a fragment brought in after the page was hydrated, each
-    /// bound once.
+    /// bound once; surviving menus reconcile any replaced options.
     public static func hydrate(in root: DOM.Element) {
       pruneDisconnected()
       for menu in root.querySelectorAll(".menu-view") {
-        guard !menu.hasAttribute("data-menu-hydrated") else { continue }
+        if menu.hasAttribute("data-menu-hydrated") {
+          if let existing = findInstance(for: menu) {
+            existing.reconcile()
+            continue
+          }
+        }
         menu.setAttribute(data("menu-hydrated"), "true")
         fragments.append(MenuInstance(menu: menu))
       }
@@ -540,20 +592,20 @@
     private static nonisolated(unsafe) var fragments: [MenuInstance] = []
 
     public static func handleKeydown(in menu: DOM.Element, key: String) -> Bool {
-      if let hydrated = instance {
-        for item in hydrated.instances where item.menu.id == menu.id {
-          return item.handleKeydown(key)
-        }
-      }
-      for item in fragments where item.menu.id == menu.id {
-        return item.handleKeydown(key)
+      if let existing = findInstance(for: menu) {
+        return existing.handleKeydown(key)
       }
       return false
     }
 
     private func hydrateAllMenus() {
       for menu in document.querySelectorAll(".menu-view") {
-        guard !menu.hasAttribute("data-menu-hydrated") else { continue }
+        if menu.hasAttribute("data-menu-hydrated") {
+          if let existing = Self.findInstance(for: menu) {
+            existing.reconcile()
+            continue
+          }
+        }
         menu.setAttribute(data("menu-hydrated"), "true")
         instances.append(MenuInstance(menu: menu))
       }

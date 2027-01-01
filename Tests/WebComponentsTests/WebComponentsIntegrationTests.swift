@@ -126,10 +126,10 @@ final class WebComponentsIntegrationTests: XCTestCase {
 
   func testAnchorIconViewExportsExactGeometryUnderIconSprite() throws {
     var exportedXML = ""
-    let renderedHTML = DOM.IconSprite.renderingStandalone {
+    let renderedHTML = try DOM.IconSprite.renderingStandalone {
       let node = AnchorIconView(size: px(16)).build()
       if let svgEl = node as? SVG.SVGSVGElement {
-        exportedXML = svgEl.asXMLDocument().render()
+        exportedXML = try svgEl.asXMLDocument().render()
       }
       return node.render()
     }

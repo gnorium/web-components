@@ -32,7 +32,7 @@ public struct PaginationFooterView: HTMLContent {
   /// `"Showing results 0–0 of 0"` or `"Showing results 1–100 of 1,250"`).
   public static func showingResultsInfo(start: Int, end: Int, total: Int) -> String {
     let safeTotal = max(0, total)
-    let safeStart = safeTotal == 0 ? 0 : max(0, start)
+    let safeStart = safeTotal == 0 ? 0 : min(max(0, start), safeTotal)
     let safeEnd = safeTotal == 0 ? 0 : max(safeStart, min(end, safeTotal))
     let sRange = formatNumberWithCommas(safeStart)
     let eRange = formatNumberWithCommas(safeEnd)

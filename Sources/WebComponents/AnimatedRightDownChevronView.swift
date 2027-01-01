@@ -45,7 +45,7 @@ public struct AnimatedRightDownChevronView: HTMLContent {
   public func build() -> DOM.Node {
     var svgNode = svg {
       polyline()
-        .points((41.58, 247.39), (512, 717.81), (982.42, 247.39))
+        .points((32.91, 256), (512, 735.09), (991.09, 256))
     }
     .class(stringIsEmpty(`class`) ? "animated-right-down-chevron-view" : "animated-right-down-chevron-view \(`class`)")
     .id("\(id)-chevron")
@@ -54,7 +54,7 @@ public struct AnimatedRightDownChevronView: HTMLContent {
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
-    .strokeWidth(117.61)
+    .strokeWidth(93.09)
     .strokeLinecap(.butt)
     .strokeLinejoin(.miter)
     .ariaHidden(true)
@@ -66,6 +66,7 @@ public struct AnimatedRightDownChevronView: HTMLContent {
       }
       selector("&[data-expanded='true']") { transform(rotate(deg(0))) }
       selector("&[data-expanded='false']") { transform(rotate(deg(-90))) }
+      selector("&[data-expanded='false']:dir(rtl)") { transform(rotate(deg(90))) }
     }
 
     for pair in data {

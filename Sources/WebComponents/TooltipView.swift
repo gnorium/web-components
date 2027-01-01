@@ -504,10 +504,10 @@ public struct TooltipView: HTMLContent {
         transform(translate(perc(-50), perc(0)))
       }
       selector("&[data-placement='bottom-start'] .tooltip-content", "&[data-placement='top-start'] .tooltip-content") {
-        left(0)
+        insetInlineStart(0)
       }
       selector("&[data-placement='bottom-end'] .tooltip-content", "&[data-placement='top-end'] .tooltip-content") {
-        right(0)
+        insetInlineEnd(0)
       }
       selector("&[data-placement='left'] .tooltip-content", "&[data-placement='right'] .tooltip-content") {
         top(perc(50))
@@ -527,10 +527,10 @@ public struct TooltipView: HTMLContent {
       // middle, a wrapped UUID's 128px past the trigger. The portal host,
       // a point, keeps the plain edges the hydration measures from.
       selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='bottom-start'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='top-start'] > .tooltip-content") {
-        CSS.Property("left", Self.inTrigger)
+        CSS.Property("inset-inline-start", Self.inTrigger)
       }
       selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='bottom-end'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='top-end'] > .tooltip-content") {
-        CSS.Property("right", Self.inTrigger)
+        CSS.Property("inset-inline-end", Self.inTrigger)
       }
       selector("&.tooltip-trigger:not([data-appearance='popover'])[data-placement='left-start'] > .tooltip-content", "&.tooltip-trigger:not([data-appearance='popover'])[data-placement='right-start'] > .tooltip-content") {
         CSS.Property("top", Self.inTrigger)
@@ -617,6 +617,12 @@ public struct TooltipView: HTMLContent {
       }
       selector("&[data-placement='bottom-end'] .tooltip-content::after", "&[data-placement='top-end'] .tooltip-content::after") {
         CSS.Property("left", "var(--tooltip-arrow-x, calc(100% - \(Self.arrowInset)))")
+      }
+      selector("&[data-placement='bottom-start']:dir(rtl) .tooltip-content::after", "&[data-placement='top-start']:dir(rtl) .tooltip-content::after") {
+        CSS.Property("left", "var(--tooltip-arrow-x, calc(100% - \(Self.arrowInset)))")
+      }
+      selector("&[data-placement='bottom-end']:dir(rtl) .tooltip-content::after", "&[data-placement='top-end']:dir(rtl) .tooltip-content::after") {
+        CSS.Property("left", "var(--tooltip-arrow-x, \(Self.arrowInset))")
       }
       selector("&[data-placement^='bottom'] .tooltip-content::after", "&[data-placement^='top'] .tooltip-content::after") {
         transform(translateX(perc(-50)))
@@ -1006,8 +1012,8 @@ public struct TooltipView: HTMLContent {
     }
 
     /// Move the bubble into a fixed host in the nearest open modal `<dialog>`
-    /// (so top-layer modal inertness never disables links inside it) or at the
-    /// end of `<body>`.
+    /// or active `.dialog-sheet-content` (so modal inertness and focus traps
+    /// never disable interactive links inside it), else at the end of `<body>`.
     private func portal() {
       guard let content else { return }
       let host = document.createElement(.span)
@@ -1015,19 +1021,27 @@ public struct TooltipView: HTMLContent {
       _ = host.dataset["portal"] = "true"
       _ = host.dataset["placement"] = placement.rawValue
       _ = host.dataset["visible"] = "false"
+      host.setAttribute("inert", "")
       host.appendChild(content)
-      let container = trigger.closest("dialog[open]") ?? document.body
+      let container = DialogSheet.activeModalContainer(for: trigger)
       container.appendChild(host)
       self.host = host
     }
 
     /// Ensures the portal host lives inside the trigger's active modal `<dialog>`
-    /// (if any), re-parenting when a trigger's dialog opened after lazy hydration.
-    private func ensurePortalContainer() {
+    /// or `.dialog-sheet-content` (if any), re-parenting when a trigger's modal
+    /// opened after hydration and releasing any background `inert` state.
+    fileprivate func ensurePortalContainer() {
       guard let host else { return }
-      let target = trigger.closest("dialog[open]") ?? document.body
+      let target = DialogSheet.activeModalContainer(for: trigger)
       if host.parentElement?.id != target.id {
+        DialogSheet.releaseInert(on: host)
         target.appendChild(host)
+      } else if host.hasAttribute(data("dialog-sheet-inert")) {
+        DialogSheet.releaseInert(on: host)
+      }
+      if !isVisible {
+        host.setAttribute("inert", "")
       }
     }
 
@@ -1097,7 +1111,8 @@ public struct TooltipView: HTMLContent {
         Self.position(host, x: x - ox, y: y - oy)
       }
       let (x, y) = Self.anchor(for: placement, trigger: t)
-      _ = host.dataset["placement"] = placement.rawValue
+      let initialHorizontal = placement.side == .top || placement.side == .bottom
+      _ = host.dataset["placement"] = (rightToLeft && initialHorizontal ? placement.mirrored : placement).rawValue
       placeHost(x: x, y: y)
       guard let c = content.getBoundingClientRect() else { return }
 
@@ -1129,7 +1144,7 @@ public struct TooltipView: HTMLContent {
       let arrow = TooltipView.Geometry.arrow(
         start: start, size: size, triggerStart: triggerStart, triggerEnd: triggerEnd, inset: inset)
       let along = TooltipView.Geometry.anchor(chosen.alignment, start: start, size: size)
-      _ = host.dataset["placement"] = chosen.rawValue
+      _ = host.dataset["placement"] = (rightToLeft && horizontal ? chosen.mirrored : chosen).rawValue
 
       if horizontal {
         var y = chosen.side == .top ? t.top : t.bottom
@@ -1327,6 +1342,11 @@ public struct TooltipView: HTMLContent {
           let dx = event.clientX - start.x
           let dy = event.clientY - start.y
           if dx * dx + dy * dy > 100 { return }
+        }
+        // Let enabled descendant controls receive native click activation on tap
+        // instead of canceling touchend (which suppresses synthetic clicks).
+        if Self.enabledDescendantControl(in: self.trigger) != nil {
+          return
         }
         event.preventDefault()
         self.togglePinned()
@@ -1678,6 +1698,15 @@ public struct TooltipView: HTMLContent {
       }
     }
 
+    /// Dismisses every currently visible tooltip whose trigger resides inside
+    /// `root` without moving focus.
+    fileprivate static func dismissAll(in root: DOM.Element) {
+      let open = shown
+      for tooltip in open where tooltip.isInside(root) {
+        tooltip.dismiss()
+      }
+    }
+
     fileprivate static func hasVisibleTooltip(in container: DOM.Element) -> Bool {
       for tooltip in shown.reversed() where tooltip.isVisible && tooltip.trigger.isConnected {
         if container.contains(tooltip.trigger) {
@@ -1736,6 +1765,7 @@ public struct TooltipView: HTMLContent {
       // off its trigger).
       trigger.dispatchEvent(CustomEvent(type: "tooltip-will-show", detail: "", bubbles: true))
       ensurePortalContainer()
+      host?.removeAttribute("inert")
       if let host, !isVisible || !host.hasAttribute("popover") {
         host.setAttribute("popover", "manual")
         host.hidePopover()
@@ -1770,6 +1800,7 @@ public struct TooltipView: HTMLContent {
         host.hidePopover()
         host.removeAttribute("popover")
       }
+      host?.setAttribute("inert", "")
       shownAnchor = nil
       Self.shown.removeAll { $0.number == number }
 
@@ -2014,6 +2045,20 @@ public struct TooltipView: HTMLContent {
     /// popovers so two tooltips never overlap on fast pointer glides).
     public static func dismissAll() {
       TooltipInstance.dismissAll()
+    }
+
+    /// Reparents hydrated tooltip portals whose triggers live inside `root`
+    /// into their active modal container before modal inertness locks siblings.
+    static func syncPortals(in root: DOM.Element) {
+      guard let instance else { return }
+      for tooltip in instance.instances where tooltip.isInside(root) {
+        tooltip.ensurePortalContainer()
+      }
+    }
+
+    /// Dismisses visible tooltips anchored inside `root` without moving focus.
+    static func dismissAll(in root: DOM.Element) {
+      TooltipInstance.dismissAll(in: root)
     }
 
     /// Whether a visible tooltip is currently anchored inside `container`.

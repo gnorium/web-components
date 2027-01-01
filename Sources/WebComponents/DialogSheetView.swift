@@ -257,6 +257,39 @@ enum DialogSheetAnchor {
       observedHost = nil
     }
 
+    /// Releases modal-pane `inert` ownership on an element being reparented
+    /// inside an active sheet (such as an interactive tooltip or popover portal).
+    static func releaseInert(on element: DOM.Element) {
+      Self.inertRefCounts[element.id] = nil
+      for sheet in Self.openStack {
+        sheet.acquiredInert.removeAll { $0.id == element.id }
+      }
+      if element.hasAttribute(data("dialog-sheet-inert")) {
+        element.removeAttribute("inert")
+        element.removeAttribute(data("dialog-sheet-inert"))
+      }
+    }
+
+    /// Resolves the nearest enclosing active modal container—an open native
+    /// `<dialog open>` or an open/opening `DialogSheet`'s `.dialog-sheet-content`—
+    /// falling back to `document.body`.
+    static func activeModalContainer(for element: DOM.Element) -> DOM.Element {
+      var current: DOM.Element? = element
+      while let el = current {
+        if stringEquals(el.tagName, "DIALOG"), el.hasAttribute("open") {
+          return el
+        }
+        if el.classList.contains("dialog-sheet-content"),
+          let sheet = el.closest(".dialog-sheet"),
+          SheetMotion.isOpen(sheet)
+        {
+          return el
+        }
+        current = el.parentElement
+      }
+      return document.body
+    }
+
     private func acquireBackgroundInert() {
       releaseBackgroundInert()
       let isPane = stringEquals(sheet.getAttribute(data("placement")) ?? "", "pane")
@@ -450,6 +483,7 @@ enum DialogSheetAnchor {
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
+      TooltipHydration.syncPortals(in: sheet)
       acquireBackgroundInert()
       Self.pushOpen(self)
       // Without a scroll: the panel slides in from above its host, and the
@@ -502,6 +536,7 @@ enum DialogSheetAnchor {
       self.opener = opener
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
+      TooltipHydration.syncPortals(in: sheet)
       Self.pushOpen(self)
       if !cssAnchored { place() }
       sheet.querySelector(".dialog-sheet-close")?.focus(
@@ -580,6 +615,7 @@ enum DialogSheetAnchor {
       closeGeneration += 1
       let generation = closeGeneration
       opening = false
+      TooltipHydration.dismissAll(in: sheet)
       releaseBackgroundInert()
       Self.removeOpen(self)
       SheetMotion.close(sheet)

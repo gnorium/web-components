@@ -75,10 +75,34 @@ final class DateRangeValueTests: XCTestCase {
   }
 
   func testInvertedRelativeRangesAreRejected() {
-    for invalid in ["-1h..-7h", "-7h..-7h", "-24h..-48h", "-1d..-7d", "-1d..-2d", "-1d..-24h", "-1d..-48h", "-1h..-3d", "-1h..-7d"] {
+    for invalid in [
+      "2026-10-08T00:00Z..2026-10-01T00:00Z",
+      "2026-10-01T00:00Z..2026-10-01T00:00Z",
+      "-1h..-7h",
+      "-7h..-7h",
+      "-24h..-48h",
+      "-1d..-7d",
+      "-1d..-2d",
+    ] {
       XCTAssertNil(DateRangeValue.parse(invalid), invalid)
     }
-    for valid in ["-1d..-1d", "-7d..-1d", "-48h..-24h", "..-2d", "..-1h", "-7d..", "-2d..-12h", "-48h..-1d", "-48h..-3d"] {
+    for valid in [
+      "-1d..-1d",
+      "-7d..-1d",
+      "-48h..-24h",
+      "..-2d",
+      "..-1h",
+      "-7d..",
+      "-2d..-12h",
+      "-1d..-24h",
+      "-2d..-48h",
+      "-24h..-3d",
+      "-1d..-48h",
+      "-1h..-3d",
+      "-1h..-7d",
+      "-48h..-1d",
+      "-48h..-3d",
+    ] {
       XCTAssertNotNil(DateRangeValue.parse(valid), valid)
     }
   }

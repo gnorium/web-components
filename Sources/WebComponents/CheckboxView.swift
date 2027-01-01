@@ -38,6 +38,7 @@ public struct CheckboxView: HTMLContent {
   /// The box's accessible name where it differs from its label's words: a
   /// list's "select all" box, whose label is hidden.
   let ariaLabel: String?
+  let inputAttributes: [(String, String)]
 
   public enum ValidationStatus: String, Sendable {
     case `default`
@@ -61,6 +62,7 @@ public struct CheckboxView: HTMLContent {
     labelFontWeight: CSS.FontWeight = fontWeightNormal,
     labelFontSize: CSS.Length = fontSizeMedium16,
     ariaLabel: String? = nil,
+    inputAttributes: [(String, String)] = [],
     @HTMLBuilder label: () -> [DOM.Node],
     @HTMLBuilder description: () -> [DOM.Node] = { [] },
     @HTMLBuilder afterLabel: () -> [DOM.Node] = { [] }
@@ -81,6 +83,7 @@ public struct CheckboxView: HTMLContent {
     self.labelFontWeight = labelFontWeight
     self.labelFontSize = labelFontSize
     self.ariaLabel = ariaLabel
+    self.inputAttributes = inputAttributes
     self.labelContent = label()
     self.descriptionContent = description()
     self.afterLabelContent = afterLabel()
@@ -151,6 +154,9 @@ public struct CheckboxView: HTMLContent {
     }
     for (name, message) in messages.dataAttributes {
       checkboxInput = checkboxInput.data(name, message)
+    }
+    for (attrName, attrValue) in inputAttributes {
+      checkboxInput = checkboxInput.addingAttribute(attrName, attrValue)
     }
 
     return div {

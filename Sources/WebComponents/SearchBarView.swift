@@ -187,6 +187,7 @@ struct SearchBarState {
             .type(.search)
             .name(searchField)
             .value(value)
+            .dir("auto")
             .class("search-bar-input")
             .placeholder(placeholder)
             .ariaLabel(ariaLabel)

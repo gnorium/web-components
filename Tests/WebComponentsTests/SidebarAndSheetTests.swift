@@ -131,4 +131,21 @@ final class SidebarAndSheetTests: XCTestCase {
     XCTAssertEqual(attribute("aria-hidden", in: menu), "true")
     XCTAssertEqual(attribute("inert", in: menu), "")
   }
+
+  func testOverlaySurfacesAvoid100vwOverflowAndUseLogicalTooltipOffsets() {
+    let sheets = HTMLGlobalStyle.collecting {
+      _ = SheetView(placement: .popover) { "Popover" }.build()
+      _ = DialogView(title: "Confirm", defaultAction: .cancel) { "Body" }.build()
+      _ = DropdownView(
+        id: "dd", name: "dd", label: "Lang",
+        options: [.init(value: "eng", display: "English")]
+      ).build()
+      _ = TooltipView(tooltip: "Info", placement: .topStart) { "Trigger" }.build()
+    }
+    let css = sheets.currentStyleSheets().map(\.css).joined(separator: "\n")
+    XCTAssertFalse(css.contains("100vw"), css)
+    XCTAssertTrue(css.contains("100dvw"), css)
+    XCTAssertTrue(css.contains("block-end center, block-start center, center"), css)
+    XCTAssertTrue(css.contains("inset-inline-start:") && css.contains("inset-inline-end:"), css)
+  }
 }

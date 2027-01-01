@@ -190,7 +190,7 @@ public struct PaginationView: HTMLContent {
 
   public func build() -> DOM.Node {
     let safeTotal = max(1, totalPages)
-    let safePage = min(currentPage, safeTotal)
+    let safePage = max(1, min(currentPage, safeTotal))
     let totalPagesStr = totalDisplay ?? (totalPages > 0 ? formatNumberWithCommas(totalPages) : "—")
     let digitCount: Int
     if let display = totalDisplay {
@@ -588,9 +588,9 @@ public struct PaginationView: HTMLContent {
           if stringEquals(key, "ArrowUp") {
             event.preventDefault()
             guard let input = inputEl as? HTML.HTMLInputElement else { return }
-            let cur = parseInt(input.value) ?? 1
             let maxAttr = input.getAttribute("max") ?? ""
-            let maxVal = stringIsEmpty(maxAttr) ? 999999 : (parseInt(maxAttr) ?? 999999)
+            let maxVal = max(1, stringIsEmpty(maxAttr) ? 999999 : (parseInt(maxAttr) ?? 999999))
+            let cur = PaginationView.resolvePageInput(input.value, currentPage: 1, totalPages: maxVal)
             let next = cur < maxVal ? cur + 1 : maxVal
             input.value = intToString(next)
             view.removeAttribute(data("last-submitted-page"))
@@ -599,9 +599,11 @@ public struct PaginationView: HTMLContent {
           if stringEquals(key, "ArrowDown") {
             event.preventDefault()
             guard let input = inputEl as? HTML.HTMLInputElement else { return }
-            let cur = parseInt(input.value) ?? 1
             let minAttr = input.getAttribute("min") ?? ""
-            let minVal = stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1)
+            let minVal = max(1, stringIsEmpty(minAttr) ? 1 : (parseInt(minAttr) ?? 1))
+            let maxAttr = input.getAttribute("max") ?? ""
+            let maxVal = max(minVal, stringIsEmpty(maxAttr) ? 999999 : (parseInt(maxAttr) ?? 999999))
+            let cur = PaginationView.resolvePageInput(input.value, currentPage: minVal, totalPages: maxVal)
             let next = cur > minVal ? cur - 1 : minVal
             input.value = intToString(next)
             view.removeAttribute(data("last-submitted-page"))

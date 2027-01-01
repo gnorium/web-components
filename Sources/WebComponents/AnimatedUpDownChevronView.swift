@@ -24,13 +24,13 @@ private func pointsToString(_ points: [(Double, Double)]) -> String {
 ///
 public struct AnimatedUpDownChevronView: HTMLContent {
   public static let collapsedPoints: [(Double, Double)] = [
-    (41.58, 41.58), (512, 512), (982.42, 41.58),
+    (32.91, 32.91), (512, 512), (991.09, 32.91),
   ]
   public static let expandedPoints: [(Double, Double)] = [
-    (41.58, 570.8), (512, 100.38), (982.42, 570.8),
+    (32.91, 544.91), (512, 65.82), (991.09, 544.91),
   ]
   public static let midpointPoints: [(Double, Double)] = [
-    (41.58, 306.19), (512, 306.19), (982.42, 306.19),
+    (32.91, 288.91), (512, 288.91), (991.09, 288.91),
   ]
 
   /// Empty for a chevron nothing refers to by id (a table's sort headers
@@ -61,9 +61,10 @@ public struct AnimatedUpDownChevronView: HTMLContent {
   }
 
   public func build() -> DOM.Node {
-    // MARK: - Chevron Geometry (1024 x 612.38 viewBox)
-    // The collapsed centerline is AnimatedRightDownChevronView's down chevron;
-    // the expanded centerline is its exact vertical mirror about y = 306.19.
+    // MARK: - Chevron Geometry (1024 x 577.82 viewBox)
+    // The collapsed centerline is AnimatedRightDownChevronView's down chevron
+    // at the standard tight-1024-grid stroke width (93.09); the expanded
+    // centerline is its exact vertical mirror about y = 288.91.
     // The box is tight to the union of all three shapes' ink (butt ends
     // and miter tips included), so they share one box and one center.
 
@@ -78,11 +79,11 @@ public struct AnimatedUpDownChevronView: HTMLContent {
       stringIsEmpty(`class`) ? "animated-up-down-chevron-view" : "animated-up-down-chevron-view \(`class`)"
     )
     .style { width(size) }
-    .viewBox(0, 0, 1024, 612.38)
+    .viewBox(0, 0, 1024, 577.82)
     .xmlns("http://www.w3.org/2000/svg")
     .fill(.none)
     .stroke(.currentColor)
-    .strokeWidth(117.61)
+    .strokeWidth(93.09)
     .strokeLinecap(.butt)
     .strokeLinejoin(.miter)
     .ariaHidden(true)

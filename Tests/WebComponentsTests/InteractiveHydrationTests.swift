@@ -257,7 +257,7 @@ final class InteractiveHydrationTests: XCTestCase {
     let table = try source("TableView")
     XCTAssertTrue(table.contains(#"tbodyEl.querySelectorAll(":scope > tr")"#))
     XCTAssertFalse(table.contains(#"tbodyEl.querySelectorAll("tr")"#))
-    XCTAssertTrue(table.contains(#"owned("input[name='row-selection']")"#))
+    XCTAssertTrue(table.contains(#"owned("input[data-table-row-selection='true'], input[name='row-selection']")"#))
     XCTAssertTrue(table.contains(#"owned(".table-sort-button")"#))
     XCTAssertTrue(table.contains(#"$0.closest(".table-view")?.id == table.id"#))
     let dispose = try section(table, from: "fileprivate func dispose()", to: "private func stopResize()")

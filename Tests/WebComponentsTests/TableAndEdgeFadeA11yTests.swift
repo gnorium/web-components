@@ -286,5 +286,87 @@ final class TableAndEdgeFadeA11yTests: XCTestCase {
     XCTAssertTrue(css.contains("var(--border-color-blue-focus)"), css)
     // Link-bearing focus-within expansion rule remains intact.
     XCTAssertTrue(css.contains("[data-edge-fade-view='expand']:has(:focus-visible)"), css)
+    // Vertical writing mode edge fade rules use vertical linear gradients.
+    XCTAssertTrue(css.contains("[data-edge-fade-axis='vertical']"), css)
+    XCTAssertTrue(css.contains("to bottom"), css)
+    XCTAssertTrue(css.contains("to top"), css)
+  }
+
+  func testControlEdgeFadeKeysRTLOnInputDirectionAndTextControlsEmitDirAuto() throws {
+    let (inputRoot, inputCSS) = try capture {
+      TextInputView(id: "auto-input", name: "auto-input").build()
+    }
+    let inputEl = try XCTUnwrap(descendants(of: inputRoot).first { $0.tag == "input" })
+    XCTAssertEqual(attribute("dir", in: inputEl), "auto")
+    XCTAssertTrue(inputCSS.contains(":has(> .text-input-input:dir(rtl))"), inputCSS)
+
+    let (emailRoot, _) = try capture {
+      TextInputView(id: "email-input", name: "email", type: .email).build()
+    }
+    let emailEl = try XCTUnwrap(descendants(of: emailRoot).first { $0.tag == "input" })
+    XCTAssertNil(attribute("dir", in: emailEl))
+
+    let (explicitRoot, _) = try capture {
+      TextInputView(id: "explicit-dir", name: "explicit", inputAttributes: [("dir", "ltr")]).build()
+    }
+    let explicitEl = try XCTUnwrap(descendants(of: explicitRoot).first { $0.tag == "input" })
+    XCTAssertEqual(attribute("dir", in: explicitEl), "ltr")
+
+    let (areaRoot, _) = try capture {
+      TextAreaView(id: "auto-area", name: "auto-area").build()
+    }
+    let areaEl = try XCTUnwrap(descendants(of: areaRoot).first { $0.tag == "textarea" })
+    XCTAssertEqual(attribute("dir", in: areaEl), "auto")
+
+    let (searchRoot, _) = try capture {
+      SearchBarView(searchField: "q").build()
+    }
+    let searchEl = try XCTUnwrap(descendants(of: searchRoot).first { $0.tag == "input" })
+    XCTAssertEqual(attribute("dir", in: searchEl), "auto")
+  }
+
+  func testTableCellAndTableHeaderUseLogicalAlignmentAndMargin() throws {
+    let (_, cellCSS) = try capture {
+      TableCellView(.text("Value"), align: .end).build()
+    }
+    XCTAssertTrue(cellCSS.contains("text-align: start") || cellCSS.contains("text-align:start"), cellCSS)
+    XCTAssertTrue(cellCSS.contains("text-align: end") || cellCSS.contains("text-align:end"), cellCSS)
+
+    let (_, tableCSS) = try capture {
+      TableView(
+        columns: [TableView.Column(id: "c", label: "Col")],
+        rows: [TableView.Row(id: "r", cells: ["c": "Val"])]
+      ).build()
+    }
+    XCTAssertTrue(
+      tableCSS.contains("margin-inline-start: 0") || tableCSS.contains("margin-inline-start:0"),
+      tableCSS)
+  }
+
+  func testScrollPortAndPassageDiffAlignmentRespectRTLAndVerticalRLStartEdge() {
+    // Wide element in LTR aligns its left edge; in RTL / vertical-rl aligns its right edge.
+    XCTAssertEqual(
+      ScrollPort.horizontalRevealDelta(left: -20, elementWidth: 500, viewportWidth: 300, startOnRight: false),
+      -20, accuracy: 1e-9)
+    XCTAssertEqual(
+      ScrollPort.horizontalRevealDelta(left: -20, elementWidth: 500, viewportWidth: 300, startOnRight: true),
+      180, accuracy: 1e-9)
+    // Narrow element already inside viewport requires zero shift.
+    XCTAssertEqual(
+      ScrollPort.horizontalRevealDelta(left: 40, elementWidth: 100, viewportWidth: 300, startOnRight: true),
+      0, accuracy: 1e-9)
+
+    XCTAssertEqual(
+      PassageDiffAlignment.gutter(codeStart: 120, boxStart: 100, borderStart: 2, rightToLeft: false),
+      18, accuracy: 1e-9)
+    XCTAssertEqual(
+      PassageDiffAlignment.gutter(codeStart: 480, boxStart: 500, borderStart: 2, rightToLeft: true),
+      18, accuracy: 1e-9)
+    XCTAssertEqual(
+      PassageDiffAlignment.startDelta(codeStart: 120, textStart: 112, rightToLeft: false),
+      8, accuracy: 1e-9)
+    XCTAssertEqual(
+      PassageDiffAlignment.startDelta(codeStart: 480, textStart: 488, rightToLeft: true),
+      8, accuracy: 1e-9)
   }
 }

@@ -108,7 +108,6 @@ public struct SearchInputView: HTMLContent {
 
     var searchInputEl = input()
       .type(.search)
-      .name("search")
       .class("search-input")
       .value(modelValue)
       .placeholder(placeholder)
@@ -117,6 +116,9 @@ public struct SearchInputView: HTMLContent {
       .ariaInvalid(isError)
       // A long query fades at rest (`edgeFadeView(control:input:)`).
       .data("edge-fade-view", true)
+    if standalone {
+      searchInputEl = searchInputEl.name("search")
+    }
     for (attrName, attrValue) in inputAttributes {
       searchInputEl = searchInputEl.addingAttribute(attrName, attrValue)
     }
