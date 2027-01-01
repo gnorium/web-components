@@ -954,7 +954,10 @@ public enum TEISentenceSelection {
           return span {
             span { span { run.text }.class("tei-drop-letter") }.class("tei-drop-shift")
           }.class("tei-run tei-drop-initial").data("rend", run.rend).data("drop", run.drop)
-            .addingAttribute("style", TEIRendition.css(from: run.rend) + "--tei-drop-lines:\(run.drop)").build()
+            .addingAttribute(
+              "style",
+              TEIRendition.css(from: run.rend, excluding: Self.paletteProperties) + "--tei-drop-lines:\(run.drop)"
+            ).build()
         }
         // A decorated initial with its box: the decoration cut from the
         // facsimile as a figure's is, with its letter drawn over it
@@ -966,13 +969,15 @@ public enum TEISentenceSelection {
           return span {
             img().src(region).alt("").loading(.lazy).class("tei-figure-image tei-initial-image")
             span { run.text }.class("tei-initial-letter")
-          }.class("tei-run tei-initial").data("rend", run.rend).addingAttribute("style", TEIRendition.css(from: run.rend)).build()
+          }.class("tei-run tei-initial").data("rend", run.rend)
+            .addingAttribute("style", TEIRendition.css(from: run.rend, excluding: Self.paletteProperties)).build()
         }
         // A marked ligature Unicode encodes is drawn, and so copied, as its
         // presentation form (user, 2026-10-31: ﬁ, ﬅ); the TEI keeps its
         // letters, and one Unicode lacks (ct, ſi) stays its letters.
         let text = Self.drawnText(of: run)
-        let drawn = span { text }.class("tei-run").data("rend", run.rend).addingAttribute("style", TEIRendition.css(from: run.rend))
+        let drawn = span { text }.class("tei-run").data("rend", run.rend)
+          .addingAttribute("style", TEIRendition.css(from: run.rend, excluding: Self.paletteProperties))
         return (run.preserved ? drawn.data("space", "preserve") : drawn).build()
       case .math(let formula):
         let mathBaseLanguage = run.language.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1259,8 +1264,14 @@ public enum TEISentenceSelection {
       }
     }
 
-    /// What a box draws of its rend: its own setting (`TEIRendition.box(of:)`).
-    static let ownBoxProperties = TEIRendition.boxProperties.union([
+    /// Properties kept in `data-rend` and painted through the theme-aware OKLCH
+    /// palette rules instead of emitted verbatim as raw browser CSS keywords.
+    private static let paletteProperties: Set<String> = ["border-color"]
+
+    /// What a box draws of its rend as inline CSS: its own setting
+    /// (`TEIRendition.box(of:)`), excluding `border-color` which stays in
+    /// `data-rend` and is styled via the theme-aware ink palette rules.
+    static let ownBoxProperties = TEIRendition.boxProperties.subtracting(paletteProperties).union([
       "margin-left", "margin-right", "margin-inline-start", "margin-inline-end", "margin-top", "margin-bottom",
       "margin-block-start", "margin-block-end",
     ])
@@ -1269,7 +1280,8 @@ public enum TEISentenceSelection {
     /// what Reflow sets it by in its place (`reflowStyle`), the leading it
     /// keeps where the box next to it needs it (`keptLeading`).
     private func setting(_ rend: String, kept: KeptLeading = .init(), forme: Bool = false) -> String {
-      TEIRendition.css(from: rend) + Self.reflowStyle(of: rend, measure: typeAreaMeasure, kept: kept, forme: forme)
+      TEIRendition.css(from: rend, excluding: Self.paletteProperties)
+        + Self.reflowStyle(of: rend, measure: typeAreaMeasure, kept: kept, forme: forme)
     }
 
     /// Of the leading a box set solid gives back reflowed (`reflowStyle`),
@@ -1637,7 +1649,7 @@ public enum TEISentenceSelection {
         // A printed rule: a line in the text's ink, as long and placed as
         // its rend says, the measure where it says none.
         return hr().class("tei-rule").data("rend", line.rend)
-          .addingAttribute("style", TEIRendition.css(from: line.rend)).build()
+          .addingAttribute("style", TEIRendition.css(from: line.rend, excluding: Self.paletteProperties)).build()
       case .space(let quantity, let unit):
         // Blank height the source leaves, as much as it says (user,
         // 2026-10-11): never a line of text.
@@ -1807,7 +1819,7 @@ public enum TEISentenceSelection {
         span { markedContent(leader.dots, facsimileURL: facsimileURL, tabStop: tabStop) }.class("tei-leader")
       }
       .class("tei-line tei-line-leadered").data("rend", line.rend)
-      .addingAttribute("style", TEIRendition.css(from: line.rend))
+      .addingAttribute("style", TEIRendition.css(from: line.rend, excluding: Self.paletteProperties))
       .data("joins-previous", line.joinsPrevious).build()
     }
 
@@ -3031,6 +3043,21 @@ public enum TEISentenceSelection {
           marginInlineStart(.auto)
           marginInlineEnd(0)
         }
+        // CSS `1px double` collapses to a single line; give any `double`
+        // border side 3x `--border-width-base` (1px line + 1px gap + 1px line).
+        for (styleProperty, widthProperty) in [
+          ("border-style", "border-width"),
+          ("border-inline-style", "border-inline-width"),
+          ("border-block-style", "border-block-width"),
+          ("border-inline-start-style", "border-inline-start-width"),
+          ("border-inline-end-style", "border-inline-end-width"),
+          ("border-block-start-style", "border-block-start-width"),
+          ("border-block-end-style", "border-block-end-width"),
+        ] {
+          selector("& .tei-box[data-rend~='css:\(styleProperty)=double']") {
+            CSS.Property(widthProperty, "calc(3 * \(borderWidthBase.value))")
+          }
+        }
         // Ink (user, 2026-10-11): a rend's color(NAME), one of the 13
         // ISCC–NBS basic color names (`TEIRenderer.inks`), on a run, a block
         // or a box, and a figure's layer by its class (`ink-NAME`). The
@@ -3067,6 +3094,13 @@ public enum TEISentenceSelection {
         for (name, ink) in Self.inks {
           selector(Self.inkSelectors(name).joined(separator: ", ")) {
             color(ink)
+          }
+        }
+        // Named `border-color` on a box paints its border in the theme-aware
+        // palette ink while leaving inner `.tei-line` text color untouched.
+        for (name, ink) in Self.inks {
+          selector("& .tei-box[data-rend~='css:border-color=\(name)']") {
+            borderColor(ink)
           }
         }
         // Type a step larger or smaller than the text's, on a run, a block,

@@ -1,4 +1,6 @@
 import DOMBuilder
+import DesignTokens
+import HTMLBuilder
 import WebTypes
 import XCTest
 import XMLUtilities
@@ -29,6 +31,23 @@ final class TEIPrintedLayoutTests: XCTestCase {
     elements(
       in: TEIView(teiXml: #"<TEI><text><body><pb n="1" facs="https://web-tests.invalid/iiif/1"/>\#(body)</body></text></TEI>"#)
         .build())
+  }
+
+  private func capture(_ build: () -> DOM.Node) throws -> (DOM.Element, String) {
+    var node: DOM.Node?
+    let sheets = HTMLGlobalStyle.collecting { node = build() }.currentStyleSheets()
+    return (try XCTUnwrap(node as? DOM.Element), sheets.map(\.css).joined(separator: "\n"))
+  }
+
+  private func compactCSS(_ css: String) -> String {
+    css
+      .replacingOccurrences(of: "\n", with: " ")
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: ": ", with: ":")
+      .replacingOccurrences(of: "; ", with: ";")
+      .replacingOccurrences(of: " {", with: "{")
+      .replacingOccurrences(of: "{ ", with: "{")
+      .replacingOccurrences(of: " }", with: "}")
   }
 
   /// A figure the page sets by its zone (user, 2026-10-30: a board's crest, on a page with no body type) is
@@ -352,5 +371,101 @@ final class TEIPrintedLayoutTests: XCTestCase {
     let sectionNodes = elements(in: sections[0])
     XCTAssertEqual(classed("tei-figure", in: sectionNodes).count, 3)
     XCTAssertEqual(classed("tei-line", in: sectionNodes).map { text(of: $0) }, ["HAMLET", "SHAKESPEARE", "LONDON 1603"])
+  }
+
+  /// A framed `<ab>` with logical per-side `double` borders and named `border-color`
+  /// keeps `css:border-color=<name>` in `data-rend` (never raw inline CSS), paints
+  /// double borders at `3 * --border-width-base` and border color via palette tokens,
+  /// leaves inner black text uncolored, and preserves inline colored `<w>`/`<pc>` zone links.
+  func testFramedBlockPerSideDoubleBordersAndNamedBorderColor() throws {
+    let xml = ##"""
+      <TEI xmlns="http://www.tei-c.org/ns/1.0">
+        <teiHeader><encodingDesc><tagsDecl>
+          <rendition xml:id="frame-red" scheme="css">border-inline-start-style:double;border-inline-end-style:double;border-color:red;padding-inline:0.4em</rendition>
+        </tagsDecl></encodingDesc></teiHeader>
+        <facsimile>
+          <surface n="1" ulx="0" uly="0" lrx="1000" lry="1000">
+            <graphic url="https://web-tests.invalid/iiif/1/full/max/0/default.jpg"/>
+            <zone xml:id="z1" ulx="200" uly="100" lrx="230" lry="130"/>
+            <zone xml:id="z2" ulx="240" uly="100" lrx="270" lry="130"/>
+          </surface>
+        </facsimile>
+        <text><body>
+          <pb n="1" facs="https://web-tests.invalid/iiif/1/full/max/0/default.jpg"/>
+          <ab rendition="#frame-red"><lb/>Black text <hi rend="color(red)"><w facs="#z1">॥</w></hi> <hi rend="color(red)"><pc facs="#z2">॥</pc></hi></ab>
+          <ab style="border-color:red"><lb/>Unboxed</ab>
+        </body></text>
+      </TEI>
+      """##
+    let (root, rawCSS) = try capture { TEIView(teiXml: xml, marksWords: true).build() }
+    let nodes = elements(in: root)
+    let box = try XCTUnwrap(classed("tei-box", in: nodes).first)
+    let boxRendTokens = (attribute("data-rend", of: box) ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
+    XCTAssertTrue(boxRendTokens.contains("css:border-color=red"), boxRendTokens.joined(separator: " "))
+    XCTAssertTrue(boxRendTokens.contains("css:border-inline-start-style=double"), boxRendTokens.joined(separator: " "))
+    XCTAssertTrue(boxRendTokens.contains("css:border-inline-end-style=double"), boxRendTokens.joined(separator: " "))
+    XCTAssertFalse(boxRendTokens.contains("color(red)"), boxRendTokens.joined(separator: " "))
+
+    let boxStyle = attribute("style", of: box) ?? ""
+    XCTAssertEqual(boxStyle, "border-inline-start-style:double;border-inline-end-style:double;padding-inline:0.4em;")
+    XCTAssertFalse(boxStyle.contains("border-color"), boxStyle)
+
+    // No element anywhere in the rendered page leaks raw `border-color:` inline.
+    XCTAssertFalse(nodes.contains { (attribute("style", of: $0) ?? "").contains("border-color") })
+
+    // Inner black text stays uncolored while red `॥` runs keep `data-rend="color(red)"` and zone links.
+    let boxNodes = elements(in: box)
+    let line = try XCTUnwrap(classed("tei-line", in: boxNodes).first)
+    XCTAssertEqual(attribute("data-rend", of: line), "")
+    XCTAssertEqual(attribute("style", of: line), "")
+    let runs = classed("tei-run", in: boxNodes)
+    let blackRuns = runs.filter { text(of: $0) == "Black" || text(of: $0) == "text" }
+    XCTAssertEqual(blackRuns.count, 2)
+    XCTAssertTrue(blackRuns.allSatisfy { (attribute("data-rend", of: $0) ?? "").isEmpty })
+
+    let wordSpans = classed("tei-word", in: boxNodes).filter { text(of: $0) == "॥" }
+    XCTAssertEqual(wordSpans.count, 2)
+    XCTAssertEqual(wordSpans.compactMap { attribute("data-word-id", of: $0) }, ["z1", "z2"])
+    for wordSpan in wordSpans {
+      let dandaRun = try XCTUnwrap(classed("tei-run", in: elements(in: wordSpan)).first)
+      XCTAssertEqual(attribute("data-rend", of: dandaRun), "color(red)")
+    }
+    let page = try XCTUnwrap(classed("tei-page", in: nodes).first)
+    let wordZones = attribute("data-word-zones", of: page) ?? ""
+    for (wordSpan, zoneID) in zip(wordSpans, ["z1", "z2"]) {
+      let place = "\(try XCTUnwrap(attribute("data-line", of: wordSpan))):\(try XCTUnwrap(attribute("data-word", of: wordSpan)))"
+      XCTAssertTrue(wordZones.contains("\(place) \(zoneID)"), wordZones)
+    }
+
+    // Stylesheet emits 3x `--border-width-base` for every double border side and palette tokens after ink rules.
+    let css = compactCSS(rawCSS)
+    let rules = css.components(separatedBy: "}")
+    let baseBoxRule = try XCTUnwrap(rules.first { $0.contains(".tei-view .tei-box{") })
+    XCTAssertTrue(baseBoxRule.contains("border-width:\(borderWidthBase.value)"), baseBoxRule)
+    XCTAssertTrue(baseBoxRule.contains("border-color:currentcolor"), baseBoxRule)
+    XCTAssertTrue(baseBoxRule.contains("color:\(colorBase.value)"), baseBoxRule)
+    XCTAssertFalse(baseBoxRule.contains("border-style"), baseBoxRule)
+
+    for (styleProp, widthProp) in [
+      ("border-style", "border-width"),
+      ("border-inline-style", "border-inline-width"),
+      ("border-block-style", "border-block-width"),
+      ("border-inline-start-style", "border-inline-start-width"),
+      ("border-inline-end-style", "border-inline-end-width"),
+      ("border-block-start-style", "border-block-start-width"),
+      ("border-block-end-style", "border-block-end-width"),
+    ] {
+      let expectedSelector = ".tei-box[data-rend~='css:\(styleProp)=double']"
+      let matched = try XCTUnwrap(rules.first { $0.contains(expectedSelector) }, "Missing \(expectedSelector)")
+      XCTAssertTrue(matched.contains("\(widthProp):calc(3 * \(borderWidthBase.value))"), matched)
+    }
+
+    let lastInkRuleIndex = try XCTUnwrap(rules.lastIndex { $0.contains(".tei-box[data-rend~='color(black)']") })
+    for (name, ink) in TEIView.inks {
+      let expectedSelector = ".tei-box[data-rend~='css:border-color=\(name)']"
+      let idx = try XCTUnwrap(rules.firstIndex { $0.contains(expectedSelector) }, "Missing \(expectedSelector)")
+      XCTAssertGreaterThan(idx, lastInkRuleIndex, "\(expectedSelector) must appear after ink color rules")
+      XCTAssertTrue(rules[idx].contains("border-color:\(ink.value)"), rules[idx])
+    }
   }
 }
