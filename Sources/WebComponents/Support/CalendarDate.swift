@@ -41,10 +41,27 @@ public struct CalendarDate: Sendable {
 
   // MARK: - Reading and writing
 
-  /// Reads `yyyy-mm-dd`; nil for anything else, or for a day the month lacks.
+  /// Reads `yyyy-mm-dd` (and signed or expanded years `-yyyy-mm-dd` /
+  /// `yyyyy-mm-dd` within `-999999...999999`); nil for anything else, or for
+  /// a day the month lacks.
   public static func parse(_ string: String) -> CalendarDate? {
     let bytes = Array(string.utf8)
-    guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45 else { return nil }
+    guard bytes.count >= 10 else { return nil }
+    let monthDash = bytes.count - 6
+    let dayDash = bytes.count - 3
+    guard bytes[monthDash] == 45, bytes[dayDash] == 45 else { return nil }
+
+    var pos = 0
+    var isNegative = false
+    if bytes[0] == 45 {  // '-'
+      isNegative = true
+      pos = 1
+    }
+
+    let yearDigitCount = monthDash - pos
+    guard yearDigitCount >= 4 && yearDigitCount <= 6 else { return nil }
+    if yearDigitCount > 4 && bytes[pos] == 48 { return nil }
+
     func number(_ from: Int, _ to: Int) -> Int? {
       var value = 0
       for index in from..<to {
@@ -54,15 +71,24 @@ public struct CalendarDate: Sendable {
       }
       return value
     }
-    guard let year = number(0, 4), let month = number(5, 7), let day = number(8, 10),
-      month >= 1, month <= 12, day >= 1, day <= daysInMonth(year: year, month: month)
+
+    guard let yearMag = number(pos, monthDash),
+      !(isNegative && yearMag == 0),
+      let month = number(monthDash + 1, dayDash),
+      let day = number(dayDash + 1, bytes.count)
     else { return nil }
+    let year = isNegative ? -yearMag : yearMag
+    guard month >= 1, month <= 12, day >= 1, day <= daysInMonth(year: year, month: month) else {
+      return nil
+    }
     return CalendarDate(year: year, month: month, day: day)
   }
 
-  /// `yyyy-mm-dd`, what a form submits.
+  /// `yyyy-mm-dd` (preserving `-` for negative years and expanded digits for
+  /// years `>= 10000`), what a form submits.
   public var iso: String {
-    "\(Self.padded(year, 4))-\(Self.padded(month, 2))-\(Self.padded(day, 2))"
+    let yearPart = year < 0 ? "-\(Self.padded(year, 4))" : Self.padded(year, 4)
+    return "\(yearPart)-\(Self.padded(month, 2))-\(Self.padded(day, 2))"
   }
 
   /// "Sep 25, 2026".
@@ -101,7 +127,7 @@ public struct CalendarDate: Sendable {
 
   private static func padded(_ value: Int, _ width: Int) -> String {
     var digits: [UInt8] = []
-    var rest = value < 0 ? -value : value
+    var rest = value.magnitude
     repeat {
       digits.append(UInt8(48 + rest % 10))
       rest /= 10

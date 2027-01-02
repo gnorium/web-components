@@ -159,6 +159,7 @@ public struct ComboboxView: HTMLContent {
       .value(selectedValue)
       .disabled(disabled)
       .data("combobox-value", true)
+      .data("initial-value", selectedValue)
     return div {
       if hasLabel {
         label {
@@ -429,23 +430,91 @@ public struct ComboboxView: HTMLContent {
     }
   }
 
+  /// Returns the UTF-8 byte length (1, 2, or 3) of a Unicode `White_Space`
+  /// scalar starting at `bytes[index]`, or `0` when not whitespace.
+  private static func leadingWhitespaceLength(in bytes: [UInt8], at index: Int) -> Int {
+    let b0 = bytes[index]
+    if b0 == 0x20 || (b0 >= 0x09 && b0 <= 0x0D) { return 1 }
+    if b0 == 0xC2, index + 1 < bytes.count {
+      let b1 = bytes[index + 1]
+      if b1 == 0xA0 || b1 == 0x85 { return 2 }
+      return 0
+    }
+    if index + 2 < bytes.count {
+      let b1 = bytes[index + 1]
+      let b2 = bytes[index + 2]
+      if b0 == 0xE1 && b1 == 0x9A && b2 == 0x80 { return 3 }
+      if b0 == 0xE2 {
+        if b1 == 0x80 && ((b2 >= 0x80 && b2 <= 0x8A) || b2 == 0xA8 || b2 == 0xA9 || b2 == 0xAF) {
+          return 3
+        }
+        if b1 == 0x81 && b2 == 0x9F { return 3 }
+      }
+      if b0 == 0xE3 && b1 == 0x80 && b2 == 0x80 { return 3 }
+    }
+    return 0
+  }
+
+  /// Returns the UTF-8 byte length (1, 2, or 3) of a Unicode `White_Space`
+  /// scalar ending at `bytes[end - 1]`, or `0` when not whitespace.
+  private static func trailingWhitespaceLength(in bytes: [UInt8], start: Int, end: Int) -> Int {
+    let last = bytes[end - 1]
+    if last == 0x20 || (last >= 0x09 && last <= 0x0D) { return 1 }
+    if end - start >= 2, bytes[end - 2] == 0xC2, (last == 0xA0 || last == 0x85) { return 2 }
+    if end - start >= 3 {
+      let b0 = bytes[end - 3]
+      let b1 = bytes[end - 2]
+      if b0 == 0xE1 && b1 == 0x9A && last == 0x80 { return 3 }
+      if b0 == 0xE2 {
+        if b1 == 0x80 && ((last >= 0x80 && last <= 0x8A) || last == 0xA8 || last == 0xA9 || last == 0xAF) {
+          return 3
+        }
+        if b1 == 0x81 && last == 0x9F { return 3 }
+      }
+      if b0 == 0xE3 && b1 == 0x80 && last == 0x80 { return 3 }
+    }
+    return 0
+  }
+
+  /// Trims leading and trailing Unicode `White_Space` identically on server
+  /// and embedded WASM client (including U+00A0 NBSP, U+202F narrow NBSP,
+  /// U+3000 ideographic space, and line/paragraph separators).
+  public static func trimWhitespace(_ text: String) -> String {
+    let bytes = Array(text.utf8)
+    var start = 0
+    while start < bytes.count {
+      let step = leadingWhitespaceLength(in: bytes, at: start)
+      if step == 0 { break }
+      start += step
+    }
+    if start >= bytes.count { return "" }
+    var end = bytes.count
+    while end > start {
+      let step = trailingWhitespaceLength(in: bytes, start: start, end: end)
+      if step == 0 { break }
+      end -= step
+    }
+    if start == 0 && end == bytes.count { return text }
+    return String(decoding: bytes[start..<end], as: UTF8.self)
+  }
+
   /// Unicode-normalized, case-folded search key for human-language combobox
-  /// matching. Server builds fold via NFC + Unicode lowercasing + NFC;
-  /// embedded WASM builds delegate to the browser's `string_caseFold` bridge
-  /// (`WebAPIs.stringCaseFold`) so `_swift_stdlib_getNormData` is never referenced.
+  /// matching. Server and embedded WASM builds apply the same Unicode
+  /// whitespace trim before NFC + Unicode lowercase folding; client delegates
+  /// case folding to `WebAPIs.stringCaseFold` so `_swift_stdlib_getNormData`
+  /// is never referenced.
   public static func searchKey(_ text: String) -> String {
+    let trimmed = trimWhitespace(text)
+    if stringIsEmpty(trimmed) { return "" }
     #if SERVER
-      return text
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed
         .precomposedStringWithCanonicalMapping
         .lowercased()
         .precomposedStringWithCanonicalMapping
     #elseif CLIENT
-      let trimmed = stringTrim(text)
-      if stringIsEmpty(trimmed) { return "" }
       return WebAPIs.stringCaseFold(trimmed)
     #else
-      return stringLowercased(stringTrim(text))
+      return stringLowercased(trimmed)
     #endif
   }
 
@@ -476,12 +545,14 @@ public struct ComboboxView: HTMLContent {
     return false
   }
 
-  /// Resolves a typed string against local `options`: when the trimmed typed
-  /// text equals an option's display text under Unicode NFC case-folding, returns
-  /// that option's underlying `value` (keeping original display text and
-  /// underlying identifiers separate); otherwise returns the trimmed typed text.
+  /// Resolves a typed string against local `options`: when the Unicode-trimmed
+  /// typed text equals an option's display text under Unicode NFC case-folding,
+  /// returns that option's underlying `value` (keeping original display text
+  /// and underlying identifiers separate); otherwise returns the trimmed typed
+  /// text.
   public static func resolveValue(typed text: String, options: [Option]) -> String {
-    let trimmed = stringTrim(text)
+    let trimmed = trimWhitespace(text)
+    if stringIsEmpty(trimmed) { return "" }
     let foldedTyped = searchKey(trimmed)
     for option in options {
       if stringEquals(searchKey(option.display), foldedTyped) {
@@ -638,6 +709,11 @@ public struct ComboboxView: HTMLContent {
     private var pressed: Int32?
     /// The suggestion the arrow keys are on, in `shown`; -1 for none.
     private var active = -1
+    /// Initial selected ID and display text preserved separately from
+    /// `<input type="hidden">`'s mutable `value` attribute so native form
+    /// resets restore both inputs and chosen markers together.
+    private let initialValue: String
+    private let initialText: String
 
     init?(root: DOM.Element) {
       guard let field = root.querySelector("[data-combobox-input='true']"),
@@ -660,6 +736,18 @@ public struct ComboboxView: HTMLContent {
       status = menu.querySelector(":scope > .options-status-view")
       shown = own
       searchURL = root.getAttribute(data("search-url")) ?? ""
+      if let recorded = hidden.getAttribute(data("initial-value")) {
+        initialValue = recorded
+      } else {
+        let currentHidden = (hidden as? HTML.HTMLInputElement)?.value ?? ""
+        initialValue = currentHidden
+        hidden.setAttribute(data("initial-value"), currentHidden)
+      }
+      if let attr = field.getAttribute("value") {
+        initialText = attr
+      } else {
+        initialText = Self.display(of: initialValue, among: own)
+      }
       showValue()
       bind()
     }
@@ -685,9 +773,10 @@ public struct ComboboxView: HTMLContent {
       let current = value
       let typed = text
       let defaultText = field.getAttribute("value") ?? ""
-      // Preserve edits typed into the visible input before secondary hydration
-      // ran instead of overwriting them with the stale hidden input value.
-      if !stringIsEmpty(typed), !stringEquals(typed, defaultText) {
+      // Preserve edits made to the visible input before secondary hydration
+      // ran (including intentionally clearing a preselected value to empty)
+      // instead of overwriting them with the stale hidden input value.
+      if !stringEquals(typed, defaultText) {
         let resolved = Self.valueOf(typed, among: own)
         if !stringEquals(resolved, current) {
           (hidden as? HTML.HTMLInputElement)?.value = resolved
@@ -747,6 +836,26 @@ public struct ComboboxView: HTMLContent {
       return Self.made
     }()
 
+    fileprivate func isOwned(by form: DOM.Element) -> Bool {
+      FieldValidationHydration.owner(of: hidden)?.id == form.id
+    }
+
+    /// Reconciles hidden value, visible text, and chosen markers on an
+    /// uncancelled native reset of the owning form while cancelling any
+    /// pending search and closing the menu.
+    fileprivate func handleFormReset() {
+      guard !lifecycle.disposed else { return }
+      cancelSearch()
+      close()
+      (hidden as? HTML.HTMLInputElement)?.value = initialValue
+      (field as? HTML.HTMLInputElement)?.value = initialText
+      for option in own {
+        let chosen = !stringIsEmpty(initialValue) && stringEquals(option.getAttribute(data("value")) ?? "", initialValue)
+        option.setAttribute(data("chosen"), chosen)
+      }
+      filter("")
+    }
+
     private static func listen() {
       guard !listening else { return }
       listening = true
@@ -756,6 +865,16 @@ public struct ComboboxView: HTMLContent {
           box.close()
         }
       }
+      _ = window.addEventListener(
+        "reset",
+        { event in
+          guard !event.defaultPrevented,
+            let form = event.target,
+            stringEquals(form.tagName, "FORM")
+          else { return }
+          ComboboxHydration.handleFormReset(form)
+        },
+        capture: false)
     }
 
     private func bind() {
@@ -851,7 +970,7 @@ public struct ComboboxView: HTMLContent {
         setActive(-1)
         if visibleCount() > 0 { open(all: false) } else { close() }
       } else {
-        search(stringTrim(text))
+        search(ComboboxView.trimWhitespace(text))
       }
     }
 
@@ -867,9 +986,9 @@ public struct ComboboxView: HTMLContent {
         return folded
       }
       if let raw = option.getAttribute(data(rawKey)) {
-        let trimmed = stringTrim(raw)
-        if !stringIsEmpty(trimmed) {
-          return ComboboxView.searchKey(trimmed)
+        let folded = ComboboxView.searchKey(raw)
+        if !stringIsEmpty(folded) {
+          return folded
         }
       }
       return ""
@@ -877,9 +996,10 @@ public struct ComboboxView: HTMLContent {
 
     /// A typed text is the suggestion it names, letter case and canonical
     /// normalization aside (Unicode NFC case-folding); any other is itself,
-    /// trimmed.
+    /// Unicode-trimmed.
     private static func valueOf(_ text: String, among options: [DOM.Element]) -> String {
-      let typed = stringTrim(text)
+      let typed = ComboboxView.trimWhitespace(text)
+      if stringIsEmpty(typed) { return "" }
       let foldedTyped = ComboboxView.searchKey(typed)
       for option in options {
         let optionFold = foldedAttribute("display-fold", fallback: "display", on: option)
@@ -978,7 +1098,7 @@ public struct ComboboxView: HTMLContent {
     /// Whether the text in the field is the reader's own typing rather than
     /// a suggestion's name: a list opened then shows what matches it.
     private var isNarrowing: Bool {
-      guard !stringIsEmpty(stringTrim(text)) else { return false }
+      guard !stringIsEmpty(ComboboxView.trimWhitespace(text)) else { return false }
       for option in own + results where stringEquals(option.getAttribute(data("value")) ?? "", value) {
         return false
       }
@@ -987,7 +1107,7 @@ public struct ComboboxView: HTMLContent {
 
     /// Opens the list: every suggestion (`all`), or those matching the text.
     private func open(all: Bool) {
-      let currentQuery = stringTrim(text)
+      let currentQuery = ComboboxView.trimWhitespace(text)
       if searchState.hasResponse && !searchState.matches(currentQuery) { cancelSearch() }
       if !stringIsEmpty(searchURL) && isNarrowing && !searchState.matches(currentQuery) {
         // Asked again after a failure too: its next open asks again.
@@ -1157,7 +1277,7 @@ public struct ComboboxView: HTMLContent {
             return
           }
           self.searchBusy = false
-          let current = stringTrim(self.text)
+          let current = ComboboxView.trimWhitespace(self.text)
           if ok, self.searchState.receive(query: query, sequence: asked, currentQuery: current) {
             self.showStatus()
             self.show(answer)
@@ -1347,6 +1467,13 @@ public struct ComboboxView: HTMLContent {
         }
       }
       ComboboxInstance.opened = keptOpened
+    }
+
+    fileprivate static func handleFormReset(_ form: DOM.Element) {
+      prune()
+      for instance in instances where instance.isConnected && instance.isOwned(by: form) {
+        instance.handleFormReset()
+      }
     }
 
     /// Every combobox inside `root` not bound yet (disabled and template rows skipped).

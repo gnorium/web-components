@@ -351,6 +351,39 @@ public struct DropdownView: HTMLContent {
     stringIsEmpty(context) ? display : stringJoin([context, " › ", display], separator: "")
   }
 
+  /// Unicode-normalized, case-folded search key matching `ComboboxView.searchKey`.
+  public static func searchKey(_ text: String) -> String {
+    ComboboxView.searchKey(text)
+  }
+
+  /// Whether a local dropdown option matches `query` under Unicode NFC
+  /// case-folded substring matching across display, alt-display, context,
+  /// and number fields. An empty or whitespace-only query matches all options.
+  public static func matches(
+    query: String,
+    display: String,
+    altDisplay: String? = nil,
+    context: String? = nil,
+    number: String? = nil
+  ) -> Bool {
+    let foldedNeedle = searchKey(query)
+    if stringIsEmpty(foldedNeedle) { return true }
+    if stringContains(searchKey(display), foldedNeedle) { return true }
+    if let altDisplay {
+      let foldedAlt = searchKey(altDisplay)
+      if !stringIsEmpty(foldedAlt) && stringContains(foldedAlt, foldedNeedle) { return true }
+    }
+    if let context {
+      let foldedContext = searchKey(context)
+      if !stringIsEmpty(foldedContext) && stringContains(foldedContext, foldedNeedle) { return true }
+    }
+    if let number {
+      let foldedNumber = searchKey(number)
+      if !stringIsEmpty(foldedNumber) && stringContains(foldedNumber, foldedNeedle) { return true }
+    }
+    return false
+  }
+
   public func build() -> DOM.Node {
     let hasVisibleLabel = !stringIsEmpty(labelText)
     let resolvedHiddenLabel: String?
@@ -586,14 +619,34 @@ public struct DropdownView: HTMLContent {
               .data("dropdown-option", true)
               .data("value", option.value)
               .data("display", option.display)
-              .data("context", option.context ?? "")
-              .data("number", option.number ?? "")
-              .data("display-lower", option.displayLower ?? option.display)
-              .data("alt-display", option.altDisplay ?? "")
-              .data("selected", isSelected)
-              .data("stacked", optionLayout == .stacked)
-              .data("hidden", false)
-              .data("depth", option.depth.map { "\($0)" } ?? "")
+              .data("display-fold", Self.searchKey(option.display))
+              item = item
+                .data("context", option.context ?? "")
+                .data("number", option.number ?? "")
+                .data("display-lower", option.displayLower ?? option.display)
+                .data("alt-display", option.altDisplay ?? "")
+                .data("selected", isSelected)
+                .data("stacked", optionLayout == .stacked)
+                .data("hidden", false)
+                .data("depth", option.depth.map { "\($0)" } ?? "")
+              if let alt = option.altDisplay {
+                let foldedAlt = Self.searchKey(alt)
+                if !stringIsEmpty(foldedAlt) {
+                  item = item.data("alt-display-fold", foldedAlt)
+                }
+              }
+              if let ctx = option.context {
+                let foldedContext = Self.searchKey(ctx)
+                if !stringIsEmpty(foldedContext) {
+                  item = item.data("context-fold", foldedContext)
+                }
+              }
+              if let num = option.number {
+                let foldedNumber = Self.searchKey(num)
+                if !stringIsEmpty(foldedNumber) {
+                  item = item.data("number-fold", foldedNumber)
+                }
+              }
               for (attr, attrVal) in option.data {
                 item = item.data(attr, attrVal)
               }
@@ -1190,9 +1243,6 @@ public struct DropdownView: HTMLContent {
       multiple = stringEquals(root?.getAttribute(data("multiple")) ?? "", "true")
       navigation = stringEquals(root?.getAttribute(data("navigation")) ?? "", "true")
       clearable = !stringEquals(root?.getAttribute(data("clearable")) ?? "", "false")
-      // One that loads or searches its list from the server can be asked for
-      // an option it does not list yet (`DropdownHydration.option`).
-      if !stringIsEmpty(searchURL) || !stringIsEmpty(listURL) { DropdownHydration.searching.append(self) }
 
       showValue()
       bindEvents()
@@ -1417,6 +1467,7 @@ public struct DropdownView: HTMLContent {
         option.setAttribute(data("dropdown-option"), true)
         option.setAttribute(data("value"), entry.value)
         option.setAttribute(data("display"), entry.display)
+        option.setAttribute(data("display-fold"), DropdownView.searchKey(entry.display))
         option.setAttribute(data("context"), "")
         option.setAttribute(data("number"), "")
         option.setAttribute(data("display-lower"), entry.display)
@@ -1466,12 +1517,12 @@ public struct DropdownView: HTMLContent {
       show(chosenOptions)
       markChosen()
       if !showingResults && !hasQuery {
+        clearHighlight()
         allOptions = newOptions
         applyExclusions()
         if stringIsEmpty(searchURL) { filterOptions() }
       }
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       if selectionChanged, let hiddenInput {
         hiddenInput.dispatchEvent(.change)
       }
@@ -1495,8 +1546,7 @@ public struct DropdownView: HTMLContent {
         selectedText.scrollLeft = 0
       }
       markChosen()
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       if hadValue, let hiddenInput {
         hiddenInput.dispatchEvent(.change)
       }
@@ -1659,8 +1709,7 @@ public struct DropdownView: HTMLContent {
       trigger?.querySelector("button")?.setAttribute(.ariaExpanded, "false")
       searchInput?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       if triggerClickListener >= 0, let trigger {
         trigger.removeEventListener(.click, triggerClickListener)
         triggerClickListener = -1
@@ -1797,8 +1846,10 @@ public struct DropdownView: HTMLContent {
       }
       ownOptions = freshOptions
       if !showingResults && !hasQuery {
+        clearHighlight()
         allOptions = ownOptions
       } else if detachedResults {
+        clearHighlight()
         allOptions = ownOptions
       }
       let currentValues = chosenValues()
@@ -1839,7 +1890,7 @@ public struct DropdownView: HTMLContent {
         chevronInstance?.setState(expanded: true, animated: false)
       }
       if !stringIsEmpty(searchURL) && (detachedResults || (hasQuery && !showingResults && !searchBusy)) {
-        let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        let liveQuery = ComboboxView.trimWhitespace((searchInput as? HTML.HTMLInputElement)?.value ?? "")
         if isOpen && !stringIsEmpty(liveQuery) {
           searchRemotely(liveQuery)
           return
@@ -1853,8 +1904,7 @@ public struct DropdownView: HTMLContent {
         applyExclusions()
         if stringIsEmpty(searchURL) { filterOptions() }
       }
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
     }
 
     /// Synchronizes visual error styling (`data-invalid`) and assistive-tech
@@ -2115,11 +2165,7 @@ public struct DropdownView: HTMLContent {
       }
       let mouseleave = list.addEventListener(.mouseleave) { [self] _ in
         guard !self.lifecycle.disposed else { return }
-        if self.highlightIndex >= 0, self.highlightIndex < self.allOptions.count {
-          self.allOptions[self.highlightIndex].setAttribute(data("highlighted"), false)
-        }
-        self.highlightIndex = -1
-        self.syncActiveDescendant()
+        self.clearHighlight()
       }
       listListeners.append(
         ListListeners(list: list, mousedown: mousedown, click: click, mousemove: mousemove, mouseleave: mouseleave))
@@ -2148,8 +2194,7 @@ public struct DropdownView: HTMLContent {
       searchInput?.setAttribute(.ariaExpanded, "true")
       _ = container?.classList.add("is-open")
       morphChevron()
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       // Typing goes to the menu's search at once, not to the field that had
       // the focus before the trigger was clicked; reveal the open menu and
       // search input onscreen while keeping below-field placement.
@@ -2187,8 +2232,7 @@ public struct DropdownView: HTMLContent {
       searchInput?.setAttribute(.ariaExpanded, "false")
       _ = container?.classList.remove("is-open")
       morphChevron()
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       (searchInput as? HTML.HTMLInputElement)?.value = ""
       filterOptions()  // Reset filter
       if restoreFocus && (wasOpen || focusInMenu) {
@@ -2200,34 +2244,68 @@ public struct DropdownView: HTMLContent {
       chevronInstance?.setState(expanded: isOpen, animated: true)
     }
 
-    private func filterOptions() {
-      if highlightIndex >= 0, highlightIndex < allOptions.count {
-        allOptions[highlightIndex].setAttribute(data("highlighted"), false)
+    /// Reads a pre-folded `data-*-fold` attribute when present and non-empty,
+    /// lazily folding the raw attribute via `DropdownView.searchKey` (caching
+    /// it on the element) for dynamically injected options lacking pre-folded keys.
+    private static func foldedAttribute(
+      _ foldedKey: String,
+      fallback rawKey: String,
+      on option: DOM.Element
+    ) -> String {
+      if let folded = option.getAttribute(data(foldedKey)), !stringIsEmpty(folded) {
+        return folded
       }
-      highlightIndex = -1
-      syncActiveDescendant()
+      if let raw = option.getAttribute(data(rawKey)) {
+        let folded = DropdownView.searchKey(raw)
+        if !stringIsEmpty(folded) {
+          option.setAttribute(data(foldedKey), folded)
+          return folded
+        }
+      }
+      return ""
+    }
+
+    private func filterOptions() {
+      clearHighlight()
       guard let searchInput else { return }
 
       let searchValue = (searchInput as? HTML.HTMLInputElement)?.value ?? ""
       if !stringIsEmpty(searchURL) {
-        searchRemotely(stringTrim(searchValue))
+        searchRemotely(ComboboxView.trimWhitespace(searchValue))
         return
       }
 
+      let foldedNeedle = DropdownView.searchKey(searchValue)
+      let matchAll = stringIsEmpty(foldedNeedle)
       var visibleCount = 0
       for option in allOptions {
-        guard let displayValue = option.getAttribute(data("display")) else {
+        guard option.hasAttribute(data("display")) else {
           option.setAttribute(data("hidden"), true)
           continue
         }
 
-        // Use utility function for case-insensitive substring match
-        let matches =
-          stringContainsCaseInsensitive(displayValue, searchValue)
-          || stringContainsCaseInsensitive(
-            option.getAttribute(data("alt-display")) ?? "", searchValue)
-          || stringContainsCaseInsensitive(option.getAttribute(data("context")) ?? "", searchValue)
-          || stringContainsCaseInsensitive(option.getAttribute(data("number")) ?? "", searchValue)
+        let matches: Bool
+        if matchAll {
+          matches = true
+        } else {
+          let displayFold = Self.foldedAttribute("display-fold", fallback: "display", on: option)
+          if stringContains(displayFold, foldedNeedle) {
+            matches = true
+          } else {
+            let altFold = Self.foldedAttribute("alt-display-fold", fallback: "alt-display", on: option)
+            if !stringIsEmpty(altFold) && stringContains(altFold, foldedNeedle) {
+              matches = true
+            } else {
+              let contextFold = Self.foldedAttribute("context-fold", fallback: "context", on: option)
+              if !stringIsEmpty(contextFold) && stringContains(contextFold, foldedNeedle) {
+                matches = true
+              } else {
+                let numberFold = Self.foldedAttribute("number-fold", fallback: "number", on: option)
+                matches = !stringIsEmpty(numberFold) && stringContains(numberFold, foldedNeedle)
+              }
+            }
+          }
+        }
         if matches {
           option.setAttribute(data("hidden"), "false")
           visibleCount += 1
@@ -2249,8 +2327,7 @@ public struct DropdownView: HTMLContent {
         searchTimer = 0
       }
       let asked = remoteSearch.begin(query: query)
-      highlightIndex = -1
-      syncActiveDescendant()
+      clearHighlight()
       searchFailed = false
       hasQuery = !stringIsEmpty(query)
       searchBusy = hasQuery
@@ -2270,14 +2347,14 @@ public struct DropdownView: HTMLContent {
         guard !self.lifecycle.disposed, self.isConnected, self.isOpen, asked == self.remoteSearch.sequence else {
           return
         }
-        let currentQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        let currentQuery = ComboboxView.trimWhitespace((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
         guard stringEquals(currentQuery, query) else { return }
         // The answer is a dropdown: loaded aside, its options taken.
         let answer = document.createElement(.div)
         answer.loadFragment(url) { [self] ok in
           defer { answer.forgetIfDetached() }
           guard !self.lifecycle.disposed, self.isConnected, asked == self.remoteSearch.sequence else { return }
-          let liveQuery = stringTrim((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
+          let liveQuery = ComboboxView.trimWhitespace((self.searchInput as? HTML.HTMLInputElement)?.value ?? "")
           if ok {
             guard self.isOpen, self.remoteSearch.accept(query: query, sequence: asked, liveQuery: liveQuery) else {
               return
@@ -2290,10 +2367,9 @@ public struct DropdownView: HTMLContent {
           }
           guard self.remoteSearch.fail(sequence: asked) else { return }
           self.searchBusy = false
+          self.clearHighlight()
           self.clearRemoteResults()
           self.allOptions = []
-          self.highlightIndex = -1
-          self.syncActiveDescendant()
           // Why it failed is the bridge's to log.
           self.searchFailed = stringEquals(liveQuery, query)
           self.showStatus()
@@ -2399,23 +2475,21 @@ public struct DropdownView: HTMLContent {
       }
       optionsList?.setAttribute(.hidden, "")
       results.removeAttribute(.hidden)
+      clearHighlight()
       allOptions = options
       showingResults = true
       setActiveListboxID(resultsID)
       applyExclusions()
-      highlightIndex = -1
-      syncActiveDescendant()
     }
 
     private func showOwnOptions() {
+      clearHighlight()
       clearRemoteResults()
       optionsList?.removeAttribute(.hidden)
       allOptions = ownOptions
       showingResults = false
       setActiveListboxID(stringJoin([dropdownID, "-options"], separator: ""))
       applyExclusions()
-      highlightIndex = -1
-      syncActiveDescendant()
     }
 
     /// The chosen options a search found that its own list lacks, moved
@@ -2452,7 +2526,10 @@ public struct DropdownView: HTMLContent {
         }
       }
       ownOptions = options + ownOptions
-      if !showingResults && !hasQuery { allOptions = ownOptions }
+      if !showingResults && !hasQuery {
+        clearHighlight()
+        allOptions = ownOptions
+      }
     }
 
     /// Its own list asked for (`listURL`), on its first open: once a page
@@ -2502,6 +2579,7 @@ public struct DropdownView: HTMLContent {
       ownOptions = ownOptions + added
       markChosen()
       if !showingResults && !hasQuery {
+        clearHighlight()
         allOptions = ownOptions
         applyExclusions()
         if stringIsEmpty(searchURL) { filterOptions() }
@@ -2572,7 +2650,7 @@ public struct DropdownView: HTMLContent {
         return false
       }
       guard !stringIsEmpty(searchURL) else { return true }
-      let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+      let liveQuery = ComboboxView.trimWhitespace((searchInput as? HTML.HTMLInputElement)?.value ?? "")
       if stringIsEmpty(liveQuery) {
         guard !showingResults, remoteSearch.canSelectOwnOption(liveQuery: liveQuery) else { return false }
         return ownOptions.contains { $0.id == option.id }
@@ -2632,16 +2710,22 @@ public struct DropdownView: HTMLContent {
       }
 
       closeDropdown(restoreFocus: true)
+      submitOwningFormIfConfigured()
+    }
 
-      // Submit the closest form if the dropdown was configured to do so. The
-      // flag is on the view's root, above the container this instance holds.
-      if let container,
+    private func submitOwningFormIfConfigured() {
+      guard !lifecycle.disposed,
+        let container,
+        container.isConnected,
+        let hiddenInput,
+        hiddenInput.isConnected,
         stringEquals(
           container.closest(".dropdown-view")?.getAttribute(data("submit-form-on-change")) ?? "", "true")
+      else { return }
+      if let form = FieldValidationHydration.owner(of: hiddenInput) as? HTML.HTMLFormElement,
+        form.isConnected
       {
-        if let form = container.closest("form") as? HTML.HTMLFormElement {
-          form.requestSubmit()
-        }
+        form.requestSubmit()
       }
     }
 
@@ -2655,7 +2739,7 @@ public struct DropdownView: HTMLContent {
 
     private func moveHighlight(_ delta: Int) {
       if !stringIsEmpty(searchURL) {
-        let liveQuery = stringTrim((searchInput as? HTML.HTMLInputElement)?.value ?? "")
+        let liveQuery = ComboboxView.trimWhitespace((searchInput as? HTML.HTMLInputElement)?.value ?? "")
         if stringIsEmpty(liveQuery) {
           guard !showingResults, remoteSearch.canSelectOwnOption(liveQuery: liveQuery) else {
             clearHighlight()
@@ -2672,10 +2756,11 @@ public struct DropdownView: HTMLContent {
         clearHighlight()
         return
       }
-      if highlightIndex >= 0, highlightIndex < allOptions.count {
-        allOptions[highlightIndex].setAttribute(data("highlighted"), false)
+      let previous = highlightIndex
+      if previous >= 0, previous < allOptions.count {
+        allOptions[previous].setAttribute(data("highlighted"), false)
       }
-      var candidate = highlightIndex < 0 ? (delta > 0 ? -1 : allOptions.count) : highlightIndex
+      var candidate = previous < 0 ? (delta > 0 ? -1 : allOptions.count) : previous
       var steps = 0
       var found = false
       while steps < allOptions.count {
@@ -2689,14 +2774,16 @@ public struct DropdownView: HTMLContent {
         }
       }
       guard found else {
-        highlightIndex = -1
-        syncActiveDescendant()
+        clearHighlight()
         return
       }
       highlightOption(at: candidate)
     }
 
     private func highlightOption(at index: Int) {
+      if highlightIndex >= 0, highlightIndex < allOptions.count, highlightIndex != index {
+        allOptions[highlightIndex].setAttribute(data("highlighted"), false)
+      }
       highlightIndex = index
       let option = allOptions[index]
       option.setAttribute(data("highlighted"), true)
@@ -2724,16 +2811,7 @@ public struct DropdownView: HTMLContent {
       }
 
       closeDropdown(restoreFocus: true)
-
-      // The flag is on the view's root, above the container this instance holds.
-      if let container,
-        stringEquals(
-          container.closest(".dropdown-view")?.getAttribute(data("submit-form-on-change")) ?? "", "true")
-      {
-        if let form = container.closest("form") as? HTML.HTMLFormElement {
-          form.requestSubmit()
-        }
-      }
+      submitOwningFormIfConfigured()
     }
   }
 
@@ -2778,10 +2856,10 @@ public struct DropdownView: HTMLContent {
 
   public class DropdownHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: DropdownHydration?
-    private var instances: [DropdownInstance] = []
-    /// Every dropdown that searches the server, which `option(_:in:then:)`
-    /// can ask for an option it does not list.
-    fileprivate static nonisolated(unsafe) var searching: [DropdownInstance] = []
+    /// Authoritative registry of every live hydrated dropdown keyed by root
+    /// DOM element ID, shared across all `DropdownHydration` instances,
+    /// fragment hydrations, and `DropdownFactory.createElement` calls.
+    private static nonisolated(unsafe) var registry: [Int32: DropdownInstance] = [:]
 
     /// The option of `value` in the dropdown `view` (its `.dropdown-view`),
     /// as soon as it has one: at once where it lists it; else, where it
@@ -2795,10 +2873,7 @@ public struct DropdownView: HTMLContent {
         then(option)
         return
       }
-      for dropdown in searching where dropdown.rootID == view.id {
-        dropdown.option(value, then: then)
-        return
-      }
+      lookupInstance(for: view)?.option(value, then: then)
     }
 
     public init() {
@@ -2812,9 +2887,7 @@ public struct DropdownView: HTMLContent {
 
     private static func lookupInstance(for view: DOM.Element) -> DropdownInstance? {
       prune()
-      if let match = fragments.first(where: { $0.rootID == view.id }) { return match }
-      if let match = instance?.instances.first(where: { $0.rootID == view.id }) { return match }
-      return searching.first(where: { $0.rootID == view.id })
+      return registry[view.id]
     }
 
     /// Monotonic per-dropdown user-interaction generation incremented on every manual user selection/clear.
@@ -2858,9 +2931,9 @@ public struct DropdownView: HTMLContent {
     }
 
     public static func hydrateIfPresent() {
+      Self.prune()
       guard document.querySelector(".dropdown-view") != nil else { return }
       if let instance {
-        Self.prune()
         instance.hydrateAllDropdowns()
       } else {
         instance = DropdownHydration()
@@ -2881,8 +2954,7 @@ public struct DropdownView: HTMLContent {
         { event in
           guard let form = event.target, stringEquals(form.tagName, "FORM") else { return }
           Self.prune()
-          let live = (instance?.instances ?? []) + fragments
-          guard !live.isEmpty else { return }
+          guard !registry.isEmpty else { return }
 
           let orderedViews: [DOM.Element]
           if let formID = form.getAttribute("id"),
@@ -2896,7 +2968,7 @@ public struct DropdownView: HTMLContent {
 
           var orderedInstances: [DropdownInstance] = []
           for view in orderedViews {
-            if let dropdown = live.first(where: { $0.rootID == view.id }) {
+            if let dropdown = registry[view.id] {
               orderedInstances.append(dropdown)
             }
           }
@@ -2954,23 +3026,48 @@ public struct DropdownView: HTMLContent {
     }
 
     private static func prune() {
-      if let hydration = instance {
-        hydration.instances = pruneList(hydration.instances)
+      var staleIDs: [Int32] = []
+      for (id, dropdown) in registry where dropdown.shouldPrune() {
+        staleIDs.append(id)
       }
-      fragments = pruneList(fragments)
-      searching = pruneList(searching)
+      for id in staleIDs {
+        if let dropdown = registry.removeValue(forKey: id) {
+          dropdown.dispose()
+        }
+      }
       DropdownInstance.opened = pruneList(DropdownInstance.opened)
     }
 
     /// Disposes any dropdown instances at or inside `root` (and prunes already
     /// disconnected instances) before `root` is removed from the DOM.
     public static func dispose(in root: DOM.Element) {
-      if let hydration = instance {
-        hydration.instances = disposeMatching(in: hydration.instances, root: root)
+      var disposeIDs: [Int32] = []
+      for (id, dropdown) in registry where dropdown.shouldDispose(in: root) {
+        disposeIDs.append(id)
       }
-      fragments = disposeMatching(in: fragments, root: root)
-      searching = disposeMatching(in: searching, root: root)
+      for id in disposeIDs {
+        if let dropdown = registry.removeValue(forKey: id) {
+          dropdown.dispose()
+        }
+      }
       DropdownInstance.opened = disposeMatching(in: DropdownInstance.opened, root: root)
+    }
+
+    private static func register(container: DOM.Element, dropdownID: String) {
+      let rootID = (container.closest(".dropdown-view") ?? container).id
+      guard rootID >= 0 else { return }
+      if let existing = registry[rootID] {
+        if existing.shouldPrune() {
+          registry[rootID] = nil
+          existing.dispose()
+        } else {
+          container.setAttribute(data("dropdown-hydrated"), true)
+          return
+        }
+      }
+      let created = DropdownInstance(container: container, dropdownID: dropdownID)
+      registry[created.rootID] = created
+      container.setAttribute(data("dropdown-hydrated"), true)
     }
 
     /// Reconciles every `.dropdown-view` at or inside `root` after in-place DOM
@@ -3014,35 +3111,35 @@ public struct DropdownView: HTMLContent {
         containers.append(container)
       }
       for container in containers {
-        if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }
-        if let view = container.closest(".dropdown-view"), lookupInstance(for: view) != nil {
+        let rootID = (container.closest(".dropdown-view") ?? container).id
+        if registry[rootID] != nil {
           container.setAttribute(data("dropdown-hydrated"), true)
           continue
         }
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")
         else { continue }
-        fragments.append(DropdownInstance(container: container, dropdownID: dropdownID))
-        container.setAttribute(data("dropdown-hydrated"), true)
+        register(container: container, dropdownID: dropdownID)
       }
     }
-    private static nonisolated(unsafe) var fragments: [DropdownInstance] = []
 
     private func hydrateAllDropdowns() {
       Self.prune()
       let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])")
       for container in allContainers {
-        if container.hasAttribute("data-dropdown-hydrated") { continue }
         if container.closest("[data-item-template]") != nil { continue }
+        let rootID = (container.closest(".dropdown-view") ?? container).id
+        if Self.registry[rootID] != nil {
+          container.setAttribute(data("dropdown-hydrated"), true)
+          continue
+        }
 
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let dropdownID = trigger.getAttribute("data-dropdown-id")
         else { continue }
 
-        let instance = DropdownInstance(container: container, dropdownID: dropdownID)
-        instances.append(instance)
-        container.setAttribute(data("dropdown-hydrated"), true)
+        Self.register(container: container, dropdownID: dropdownID)
       }
     }
 
@@ -3051,33 +3148,32 @@ public struct DropdownView: HTMLContent {
         element.hasAttribute("data-dropdown-container")
         ? element
         : (element.querySelector("[data-dropdown-container=\"true\"]") ?? element)
-      if container.hasAttribute("data-dropdown-hydrated") { return }
+      guard !stringEquals(container.getAttribute(data("dropdown-disabled")) ?? "", "true") else { return }
       Self.prune()
+      let rootID = (container.closest(".dropdown-view") ?? container).id
+      if Self.registry[rootID] != nil {
+        container.setAttribute(data("dropdown-hydrated"), true)
+        return
+      }
 
       guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
         let dropdownID = trigger.getAttribute("data-dropdown-id")
       else { return }
 
-      let instance = DropdownInstance(container: container, dropdownID: dropdownID)
-      instances.append(instance)
-      container.setAttribute(data("dropdown-hydrated"), true)
+      Self.register(container: container, dropdownID: dropdownID)
     }
 
     public func hydrateDropdown(dropdownID: String) {
       Self.prune()
-      let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]")
+      let allContainers = document.querySelectorAll("[data-dropdown-container=\"true\"]:not([data-dropdown-disabled=\"true\"])")
 
       for container in allContainers {
-        if container.hasAttribute("data-dropdown-hydrated") { continue }
-
         guard let trigger = container.querySelector("[data-dropdown-trigger=\"true\"]"),
           let id = trigger.getAttribute("data-dropdown-id"),
           stringEquals(id, dropdownID)
         else { continue }
 
-        let instance = DropdownInstance(container: container, dropdownID: dropdownID)
-        instances.append(instance)
-        container.setAttribute(data("dropdown-hydrated"), true)
+        Self.register(container: container, dropdownID: dropdownID)
         break
       }
     }

@@ -26,6 +26,31 @@ final class NumberRangeValueTests: XCTestCase {
     }
   }
 
+  func testExactDecimalComparisonRejectsInvertedRangesAboveDoublePrecision() {
+    XCTAssertNil(NumberRangeValue.parse("9007199254740993..9007199254740992"))
+    XCTAssertEqual(
+      NumberRangeValue.validate(start: "9007199254740993", end: "9007199254740992"),
+      .inverted
+    )
+    XCTAssertEqual(
+      NumberRangeValue.parse("9007199254740992..9007199254740993")?.param,
+      "9007199254740992..9007199254740993"
+    )
+    XCTAssertEqual(
+      NumberRangeValue.parse("9007199254740993..9007199254740993")?.param,
+      "9007199254740993..9007199254740993"
+    )
+    XCTAssertNil(NumberRangeValue.parse("-9007199254740992..-9007199254740993"))
+    XCTAssertEqual(
+      NumberRangeValue.parse("-9007199254740993..-9007199254740992")?.param,
+      "-9007199254740993..-9007199254740992"
+    )
+    XCTAssertNil(NumberRangeValue.parse("0.000000000000000002..0.000000000000000001"))
+    XCTAssertEqual(NumberRangeValue.parse("-0..0")?.param, "-0..0")
+    XCTAssertEqual(NumberRangeValue.parse("0..-0")?.param, "0..-0")
+    XCTAssertNil(NumberRangeValue.from(start: "1.", end: ".5"))
+  }
+
   func testDecimals() {
     XCTAssertEqual(NumberRangeValue.number("0.0123"), 0.0123)
     XCTAssertEqual(NumberRangeValue.number(".5"), 0.5)

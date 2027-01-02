@@ -197,10 +197,11 @@ enum DialogSheetAnchor {
     private nonisolated(unsafe) static var inertRefCounts: [Int32: Int] = [:]
     /// The exact sibling elements this instance acquired `inert` on.
     private var acquiredInert: [DOM.Element] = []
-    /// Observes `host` child removals while a pane-modal sheet is open so
-    /// unexpected detachment restores background inert states immediately.
+    /// Observes a stable connected ancestor for subtree removals while a sheet
+    /// is open so removing its host itself immediately releases background
+    /// `inert` and clears surviving host/opener/stack state.
     private var hostDetachObserver: Int32 = -1
-    private var observedHost: DOM.Element?
+    private var observedAncestor: DOM.Element?
     /// Whether the click that opened the popover is still on its way up:
     /// that click is never one outside it.
     private var opening = false
@@ -231,15 +232,19 @@ enum DialogSheetAnchor {
 
     private static func pruneDisconnectedOpenSheets() {
       var remaining: [DialogSheet] = []
+      var detached: [DialogSheet] = []
       for inst in openStack {
-        if inst.sheet.isConnected && inst.moving.isConnected {
+        let hostDetached = inst.host != nil && (!inst.host!.isConnected || !inst.host!.contains(inst.moving))
+        if inst.sheet.isConnected && inst.moving.isConnected && !hostDetached {
           remaining.append(inst)
         } else {
-          inst.releaseBackgroundInert()
-          inst.clearCSSAnchor()
+          detached.append(inst)
         }
       }
       openStack = remaining
+      for inst in detached {
+        inst.cleanupDetachedOpenState()
+      }
     }
 
     private static func shouldSkipInert(_ el: DOM.Element) -> Bool {
@@ -250,11 +255,67 @@ enum DialogSheetAnchor {
     }
 
     private func stopObservingHost() {
-      if hostDetachObserver >= 0, let observed = observedHost {
+      if hostDetachObserver >= 0, let observed = observedAncestor {
         observed.unobserveMutations(hostDetachObserver)
       }
       hostDetachObserver = -1
-      observedHost = nil
+      observedAncestor = nil
+    }
+
+    private func observeUnexpectedDetachment() {
+      stopObservingHost()
+      guard moving.isConnected else { return }
+      let ancestor: DOM.Element =
+        document.body.contains(moving) ? document.body : document.documentElement
+      observedAncestor = ancestor
+      hostDetachObserver = ancestor.observeMutations(childList: true, subtree: true) { [self] in
+        self.handleUnexpectedDetachmentIfNeeded()
+      }
+    }
+
+    private func handleUnexpectedDetachmentIfNeeded() {
+      let detached =
+        !moving.isConnected
+        || !sheet.isConnected
+        || (host != nil && (!host!.isConnected || !host!.contains(moving)))
+      guard detached else { return }
+      cleanupDetachedOpenState()
+    }
+
+    /// Unified teardown when an open sheet or its host is unexpectedly detached
+    /// from the document: releases background `inert`, disconnects observers,
+    /// removes the stack entry, and clears surviving host and opener state.
+    private func cleanupDetachedOpenState() {
+      let wasActive =
+        !acquiredInert.isEmpty
+        || host != nil
+        || opener != nil
+        || anchor != nil
+        || isOpen
+        || Self.openStack.contains(where: { $0.sheet.id == sheet.id })
+      popGeneration += 1
+      closeGeneration += 1
+      opening = false
+      releaseBackgroundInert()
+      clearCSSAnchor()
+      Self.openStack.removeAll { $0.sheet.id == sheet.id }
+      if let previousHost = host {
+        previousHost.removeAttribute(data("sheet-covered"))
+        host = nil
+      }
+      if let previousOpener = opener {
+        previousOpener.setAttribute("aria-expanded", "false")
+        opener = nil
+      }
+      anchor = nil
+      followsOpener = false
+      if sheet.isConnected || isOpen {
+        SheetMotion.closeImmediately(sheet)
+      }
+      clearClosingGeometry()
+      if wasActive {
+        onClose?()
+      }
     }
 
     /// Releases modal-pane `inert` ownership on an element being reparented
@@ -325,18 +386,7 @@ enum DialogSheetAnchor {
         current = parent
       }
 
-      if let host {
-        observedHost = host
-        hostDetachObserver = host.observeMutations(childList: true) { [self] in
-          guard !self.acquiredInert.isEmpty else { return }
-          if !self.moving.isConnected || !self.sheet.isConnected
-            || (self.host != nil && !self.host!.contains(self.moving))
-          {
-            self.releaseBackgroundInert()
-            Self.removeOpen(self)
-          }
-        }
-      }
+      observeUnexpectedDetachment()
     }
 
     private func releaseBackgroundInert() {
@@ -462,6 +512,7 @@ enum DialogSheetAnchor {
     public func open(over host: DOM.Element?, opener: DOM.Element?, fromKeyboard: Bool = false) {
       closeGeneration += 1
       releaseBackgroundInert()
+      clearClosingGeometry()
       if let previous = self.host {
         var same = false
         if let host { same = previous.id == host.id }
@@ -492,6 +543,7 @@ enum DialogSheetAnchor {
       if !isOpen { SheetMotion.open(sheet) }
       TooltipHydration.syncPortals(in: sheet)
       acquireBackgroundInert()
+      if hostDetachObserver < 0 { observeUnexpectedDetachment() }
       Self.pushOpen(self)
       // Without a scroll: the panel slides in from above its host, and the
       // page would jump up to where it starts.
@@ -509,6 +561,7 @@ enum DialogSheetAnchor {
     public func pop(at box: DOM.Rect, opener: DOM.Element?, follows: Bool, fromKeyboard: Bool = false) {
       closeGeneration += 1
       releaseBackgroundInert()
+      clearClosingGeometry()
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
       let container = opener?.closest("dialog[open]") ?? Self.fullscreenOrBodyContainer
@@ -544,6 +597,7 @@ enum DialogSheetAnchor {
       opener?.setAttribute("aria-expanded", "true")
       if !isOpen { SheetMotion.open(sheet) }
       TooltipHydration.syncPortals(in: sheet)
+      observeUnexpectedDetachment()
       Self.pushOpen(self)
       if !cssAnchored { place() }
       sheet.querySelector(".dialog-sheet-close")?.focus(
@@ -615,6 +669,28 @@ enum DialogSheetAnchor {
       sheet.style.setProperty("top", "\(Int(top))px")
     }
 
+    private func pinClosingGeometry(_ rect: DOM.Rect) {
+      sheet.style.setProperty("position", "fixed")
+      sheet.style.setProperty("inset-inline-start", "auto")
+      sheet.style.setProperty("left", stringJoin([doubleToString(rect.left), "px"], separator: ""))
+      sheet.style.setProperty("right", "auto")
+      sheet.style.setProperty("top", stringJoin([doubleToString(rect.top), "px"], separator: ""))
+      sheet.style.setProperty("width", stringJoin([doubleToString(rect.width), "px"], separator: ""))
+      sheet.style.setProperty("height", stringJoin([doubleToString(rect.height), "px"], separator: ""))
+    }
+
+    private func clearClosingGeometry() {
+      _ = sheet.style.removeProperty("position")
+      _ = sheet.style.removeProperty("inset-inline-start")
+      _ = sheet.style.removeProperty("width")
+      _ = sheet.style.removeProperty("height")
+      if !isOpen {
+        _ = sheet.style.removeProperty("left")
+        _ = sheet.style.removeProperty("right")
+        _ = sheet.style.removeProperty("top")
+      }
+    }
+
     /// What opened it has the focus again; its focus ring shows only when
     /// it was closed from the keyboard.
     public func close(fromKeyboard: Bool) {
@@ -622,13 +698,20 @@ enum DialogSheetAnchor {
       closeGeneration += 1
       let generation = closeGeneration
       opening = false
+      let wasOpen = isOpen
+      let closingHost = host
+      let previousOpener = opener
+      let needsBodyTransfer = !moving.isConnected || moving.parentElement?.id != document.body.id
+      let closingRect: DOM.Rect? = {
+        guard wasOpen, needsBodyTransfer, moving.isConnected else { return nil }
+        return sheet.getBoundingClientRect()
+      }()
       TooltipHydration.dismissAll(in: sheet)
       releaseBackgroundInert()
       Self.removeOpen(self)
-      SheetMotion.close(sheet)
-      host?.removeAttribute(data("sheet-covered"))
+      closingHost?.removeAttribute(data("sheet-covered"))
       host = nil
-      opener?.setAttribute("aria-expanded", "false")
+      previousOpener?.setAttribute("aria-expanded", "false")
       // A popover the focus never entered leaves it where it is.
       var refocuses = true
       if let _ = anchor {
@@ -637,23 +720,46 @@ enum DialogSheetAnchor {
           refocuses = true
         }
       }
-      if refocuses { opener?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard)) }
+      if refocuses { previousOpener?.focus(DOM.FocusOptions(preventScroll: true, focusVisible: fromKeyboard)) }
+      opener = nil
       anchor = nil
+      followsOpener = false
       clearCSSAnchor()
-      onClose?()
-      // Restore reparented singleton sheets back to `document.body` once the
-      // close transition settles (or right away if its current container was
-      // already detached) so destroying a transient host pane or modal never
-      // leaves the singleton orphaned off-document.
-      if !moving.isConnected {
-        document.body.appendChild(moving)
-      }
-      _ = window.setTimeout(SheetMotion.duration + 20) { [self] in
-        guard self.closeGeneration == generation, !self.isOpen else { return }
-        if !self.moving.isConnected || self.moving.parentElement?.id != document.body.id {
-          document.body.appendChild(self.moving)
+
+      // Transfer ownership back to `document.body` synchronously before
+      // `onClose?()` or the caller can clear a transient host
+      // (`host.setInnerHTML("")`), preventing `loader.js` from forgetting the
+      // singleton sheet's DOM handles before the close transition completes.
+      var canAnimateClose = wasOpen
+      if needsBodyTransfer {
+        let hadPopover = sheet.hasAttribute("popover")
+        if let rect = closingRect, rect.width > 0, rect.height > 0 {
+          pinClosingGeometry(rect)
+          document.body.appendChild(moving)
+          if hadPopover {
+            if !sheet.showPopover() {
+              sheet.removeAttribute("popover")
+            }
+          }
+          // Commit the pre-close frame in `document.body` so the closing
+          // transition slides and fades smoothly from the host's screen rect.
+          _ = sheet.getBoundingClientRect()
+        } else {
+          document.body.appendChild(moving)
+          canAnimateClose = false
         }
       }
+
+      if canAnimateClose {
+        SheetMotion.close(sheet) { [self] in
+          guard self.closeGeneration == generation, !self.isOpen else { return }
+          self.clearClosingGeometry()
+        }
+      } else {
+        SheetMotion.closeImmediately(sheet)
+        clearClosingGeometry()
+      }
+      onClose?()
     }
 
     private func click(_ event: Event) {

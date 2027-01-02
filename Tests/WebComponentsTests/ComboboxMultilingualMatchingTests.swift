@@ -153,6 +153,37 @@ final class ComboboxMultilingualMatchingTests: XCTestCase {
     XCTAssertEqual(ComboboxView.resolveValue(typed: "   ", options: options), "")
     XCTAssertEqual(options[0].display, "CafÉ")
     XCTAssertEqual(options[0].value, "42")
+
+    // Unicode whitespace (NBSP, narrow NBSP, ideographic space, line separators)
+    // is trimmed identically before option matching and before returning unmatched text.
+    let cityOptions: [ComboboxView.Option] = [
+      .init(value: "42", display: "Paris")
+    ]
+    XCTAssertEqual(ComboboxView.trimWhitespace("\u{00A0}Paris\u{202F}"), "Paris")
+    XCTAssertEqual(ComboboxView.trimWhitespace("\u{3000}\u{2028}New York\u{2029}\u{0085}"), "New York")
+    XCTAssertEqual(ComboboxView.trimWhitespace("\u{00A0}\u{3000}\t "), "")
+    XCTAssertEqual(ComboboxView.resolveValue(typed: "\u{00A0}Paris", options: cityOptions), "42")
+    XCTAssertEqual(ComboboxView.resolveValue(typed: "\u{00A0}Lyon\u{3000}", options: cityOptions), "Lyon")
+  }
+
+  func testSSREmitsInitialValueAttributeForNativeFormReset() throws {
+    let root = try renderElement {
+      ComboboxView(
+        id: "city",
+        name: "city",
+        label: "City",
+        options: [
+          .init(value: "42", display: "Paris"),
+          .init(value: "99", display: "Lyon"),
+        ],
+        selectedValue: "42"
+      ).build()
+    }
+    let hidden = try XCTUnwrap(
+      descendants(of: root).first { attribute("data-combobox-value", in: $0) == "true" }
+    )
+    XCTAssertEqual(attribute("value", in: hidden), "42")
+    XCTAssertEqual(attribute("data-initial-value", in: hidden), "42")
   }
 
   func testMatchesFiltersMultilingualDisplayAltDisplayAndContext() {
@@ -201,5 +232,15 @@ final class ComboboxMultilingualMatchingTests: XCTestCase {
     let clientTail = String(source[clientStart.lowerBound...])
     XCTAssertFalse(clientTail.contains("stringLowercased("))
     XCTAssertFalse(clientTail.contains("stringContainsCaseInsensitive("))
+
+    // Pre-hydration empty clears are detected via `!stringEquals(typed, defaultText)` without `!stringIsEmpty(typed)`.
+    XCTAssertTrue(clientTail.contains("if !stringEquals(typed, defaultText)"))
+    XCTAssertFalse(clientTail.contains("if !stringIsEmpty(typed), !stringEquals(typed, defaultText)"))
+
+    // Native form reset reconciles hidden ID, visible text, and chosen markers together.
+    XCTAssertTrue(clientTail.contains(#"window.addEventListener(\n        "reset""#) || clientTail.contains(#""reset""#))
+    XCTAssertTrue(clientTail.contains("guard !event.defaultPrevented"))
+    XCTAssertTrue(clientTail.contains("fileprivate func handleFormReset()"))
+    XCTAssertTrue(clientTail.contains("ComboboxView.trimWhitespace("))
   }
 }

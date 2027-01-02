@@ -1,5 +1,109 @@
 import EmbeddedSwiftUtilities
 
+/// Arbitrary-precision ASCII signed decimal comparator (`[+-]?[0-9]+(\.[0-9]+)?`)
+/// shared by `NumberRangeValue` and `TableView.compareNumericSortKeys`.
+/// Avoids binary64 rounding above `2^53` and wasm32 integer overflow.
+public enum ExactDecimalComparator {
+  public struct Parsed: Sendable {
+    public let isNegative: Bool
+    public let integer: [UInt8]
+    public let fraction: [UInt8]
+  }
+
+  public static func parse(_ text: String) -> Parsed? {
+    let trimmed = stringTrim(text)
+    let bytes = Array(trimmed.utf8)
+    guard !bytes.isEmpty else { return nil }
+    var cursor = 0
+    var isNegative = false
+    if bytes[cursor] == 45 {  // '-'
+      isNegative = true
+      cursor += 1
+    } else if bytes[cursor] == 43 {  // '+'
+      cursor += 1
+    }
+    var integer: [UInt8] = []
+    var sawIntDigit = false
+    while cursor < bytes.count {
+      let b = bytes[cursor]
+      if b >= 48 && b <= 57 {
+        sawIntDigit = true
+        if !integer.isEmpty || b != 48 {
+          integer.append(b)
+        }
+        cursor += 1
+      } else {
+        break
+      }
+    }
+    guard sawIntDigit else { return nil }
+    var fraction: [UInt8] = []
+    if cursor < bytes.count {
+      guard bytes[cursor] == 46 else { return nil }  // '.'
+      cursor += 1
+      var sawFracDigit = false
+      while cursor < bytes.count {
+        let b = bytes[cursor]
+        guard b >= 48 && b <= 57 else { return nil }
+        sawFracDigit = true
+        fraction.append(b)
+        cursor += 1
+      }
+      guard sawFracDigit else { return nil }
+      while let last = fraction.last, last == 48 {
+        fraction.removeLast()
+      }
+    }
+    if integer.isEmpty && fraction.isEmpty {
+      isNegative = false
+    }
+    return Parsed(isNegative: isNegative, integer: integer, fraction: fraction)
+  }
+
+  /// Compares two pre-parsed strict ASCII signed decimals, returning `-1`, `0`, or `1`.
+  public static func compare(_ parsedA: Parsed, _ parsedB: Parsed) -> Int {
+    if parsedA.isNegative != parsedB.isNegative {
+      return parsedA.isNegative ? -1 : 1
+    }
+    let magCmp: Int
+    if parsedA.integer.count != parsedB.integer.count {
+      magCmp = parsedA.integer.count < parsedB.integer.count ? -1 : 1
+    } else {
+      var found = 0
+      for i in 0..<parsedA.integer.count {
+        if parsedA.integer[i] != parsedB.integer[i] {
+          found = parsedA.integer[i] < parsedB.integer[i] ? -1 : 1
+          break
+        }
+      }
+      if found != 0 {
+        magCmp = found
+      } else {
+        let maxFrac = max(parsedA.fraction.count, parsedB.fraction.count)
+        var fracCmp = 0
+        for i in 0..<maxFrac {
+          let byteA: UInt8 = i < parsedA.fraction.count ? parsedA.fraction[i] : 48
+          let byteB: UInt8 = i < parsedB.fraction.count ? parsedB.fraction[i] : 48
+          if byteA != byteB {
+            fracCmp = byteA < byteB ? -1 : 1
+            break
+          }
+        }
+        magCmp = fracCmp
+      }
+    }
+    if magCmp == 0 { return 0 }
+    return parsedA.isNegative ? -magCmp : magCmp
+  }
+
+  /// Compares two strict ASCII signed decimals, returning `-1`, `0`, or `1`,
+  /// or `nil` when either input is not a valid signed decimal.
+  public static func compare(_ a: String, _ b: String) -> Int? {
+    guard let parsedA = parse(a), let parsedB = parse(b) else { return nil }
+    return compare(parsedA, parsedB)
+  }
+}
+
 /// A range of numbers as one URL value carries it: `1000..5000`, both ends
 /// included; either end may be open (`..5000`, `1000..`). Each end is a
 /// decimal as typed—`0.05`, `12`, `-3.5`—with no exponent and no grouping,
@@ -99,7 +203,11 @@ public struct NumberRangeValue: Sendable, Equatable {
       guard isNumber(last) else { return nil }
       endValue = last
     }
-    if let s = startValue, let e = endValue, let a = number(s), let b = number(e), b < a { return nil }
+    if let s = startValue, let e = endValue {
+      guard let cmp = ExactDecimalComparator.compare(canonical(s), canonical(e)), cmp <= 0 else {
+        return nil
+      }
+    }
     return NumberRangeValue(start: startValue, end: endValue)
   }
 

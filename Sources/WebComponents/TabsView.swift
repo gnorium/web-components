@@ -1,3 +1,73 @@
+import EmbeddedSwiftUtilities
+
+/// Pure WASM-safe inline-flow axis and keyboard/scroll geometry helpers for
+/// `TabsView`, handling horizontal (`horizontal-tb` LTR/RTL) and vertical
+/// (`vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr` LTR/RTL) modes.
+internal struct TabsFlowAxis: Sendable, Equatable {
+  let isVertical: Bool
+  let isInlineReversed: Bool
+
+  init(writingMode: String, direction: String) {
+    let mode = stringLowercased(stringTrim(writingMode))
+    let dir = stringLowercased(stringTrim(direction))
+    let isRTL = stringEquals(dir, "rtl")
+    let vertical = stringStartsWith(mode, "vertical-") || stringStartsWith(mode, "sideways-")
+    self.isVertical = vertical
+    if vertical {
+      self.isInlineReversed = stringEquals(mode, "sideways-lr") ? !isRTL : isRTL
+    } else {
+      self.isInlineReversed = isRTL
+    }
+  }
+
+  /// Navigation step (`-1` previous, `+1` next) along the inline axis for an
+  /// arrow key, or `nil` for orthogonal keys.
+  func keyDelta(for key: String) -> Int? {
+    if isVertical {
+      if stringEquals(key, "ArrowUp") || stringEquals(key, "Up") {
+        return isInlineReversed ? 1 : -1
+      }
+      if stringEquals(key, "ArrowDown") || stringEquals(key, "Down") {
+        return isInlineReversed ? -1 : 1
+      }
+      return nil
+    } else {
+      if stringEquals(key, "ArrowLeft") || stringEquals(key, "Left") {
+        return isInlineReversed ? 1 : -1
+      }
+      if stringEquals(key, "ArrowRight") || stringEquals(key, "Right") {
+        return isInlineReversed ? -1 : 1
+      }
+      return nil
+    }
+  }
+
+  /// Physical `(x, y)` scroll delta for a logical step (`-1` prev, `+1` next).
+  func scrollDelta(direction: Int, step: Double = 200.0) -> (x: Double, y: Double) {
+    let amount = (isInlineReversed ? -step : step) * Double(direction)
+    return isVertical ? (x: 0, y: amount) : (x: amount, y: 0)
+  }
+
+  /// Overflow and prev/next scroll-button states along the inline axis.
+  func scrollState(
+    scrollWidth: Double,
+    clientWidth: Double,
+    scrollLeft: Double,
+    scrollHeight: Double,
+    clientHeight: Double,
+    scrollTop: Double
+  ) -> (hasOverflow: Bool, canScrollPrev: Bool, canScrollNext: Bool) {
+    let scrollExtent = isVertical ? scrollHeight : scrollWidth
+    let clientExtent = isVertical ? clientHeight : clientWidth
+    let rawOffset = isVertical ? scrollTop : scrollLeft
+    let offset = rawOffset < 0 ? -rawOffset : rawOffset
+    let hasOverflow = scrollExtent > clientExtent
+    let canScrollPrev = offset > 0
+    let canScrollNext = offset < (scrollExtent - clientExtent - 1)
+    return (hasOverflow, canScrollPrev, canScrollNext)
+  }
+}
+
 #if SERVER
   import CSSBuilder
   import CSSOMBuilder
@@ -586,24 +656,23 @@
       button.hasAttribute("disabled") || stringEquals(button.getAttribute("aria-disabled") ?? "", "true")
     }
 
+    private func flowAxis() -> TabsFlowAxis {
+      let target = tabsList ?? tabsElement
+      let style = window.getComputedStyle(target)
+      return TabsFlowAxis(
+        writingMode: style.getPropertyValue("writing-mode"),
+        direction: style.getPropertyValue("direction")
+      )
+    }
+
     private func handleKeydown(event: Event, currentButton: DOM.Element) {
       let key = event.key
       guard let currentIndex = tabButtons.firstIndex(where: { $0.id == currentButton.id }) else { return }
 
-      let isRTL = stringEquals(window.getComputedStyle(tabsElement).getPropertyValue("direction"), "rtl")
+      let axis = flowAxis()
       var targetIndex: Int?
 
-      if stringEquals(key, "ArrowLeft") || stringEquals(key, "Left") {
-        let delta = isRTL ? 1 : -1
-        for step in 1...tabButtons.count {
-          let candidate = (currentIndex + delta * step + tabButtons.count * step) % tabButtons.count
-          if !isTabDisabled(tabButtons[candidate]) {
-            targetIndex = candidate
-            break
-          }
-        }
-      } else if stringEquals(key, "ArrowRight") || stringEquals(key, "Right") {
-        let delta = isRTL ? -1 : 1
+      if let delta = axis.keyDelta(for: key) {
         for step in 1...tabButtons.count {
           let candidate = (currentIndex + delta * step + tabButtons.count * step) % tabButtons.count
           if !isTabDisabled(tabButtons[candidate]) {
@@ -641,9 +710,8 @@
 
     private func scrollTabs(direction: Int) {
       guard let list = tabsList else { return }
-      let isRTL = stringEquals(window.getComputedStyle(list).getPropertyValue("direction"), "rtl")
-      let scrollAmount = (isRTL ? -200.0 : 200.0) * Double(direction)
-      list.scrollBy(x: scrollAmount, y: 0)
+      let delta = flowAxis().scrollDelta(direction: direction)
+      list.scrollBy(x: delta.x, y: delta.y)
     }
 
     private func updateScrollButtons() {
@@ -652,16 +720,20 @@
         let next = scrollNextButton
       else { return }
 
-      let hasOverflow = list.scrollWidth > list.clientWidth
-      let scrollOffset = list.scrollLeft < 0 ? -list.scrollLeft : list.scrollLeft
-      let canScrollLeft = scrollOffset > 0
-      let canScrollRight = scrollOffset < (list.scrollWidth - list.clientWidth - 1)
+      let state = flowAxis().scrollState(
+        scrollWidth: list.scrollWidth,
+        clientWidth: list.clientWidth,
+        scrollLeft: list.scrollLeft,
+        scrollHeight: list.scrollHeight,
+        clientHeight: list.clientHeight,
+        scrollTop: list.scrollTop
+      )
 
-      if hasOverflow {
+      if state.hasOverflow {
         prev.setAttribute(data("visible"), "true")
         next.setAttribute(data("visible"), "true")
 
-        if canScrollLeft {
+        if state.canScrollPrev {
           prev.removeAttribute("disabled")
           prev.removeAttribute(data("disabled"))
         } else {
@@ -669,7 +741,7 @@
           prev.setAttribute(data("disabled"), "")
         }
 
-        if canScrollRight {
+        if state.canScrollNext {
           next.removeAttribute("disabled")
           next.removeAttribute(data("disabled"))
         } else {

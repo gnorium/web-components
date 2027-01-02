@@ -104,12 +104,18 @@ public struct DateRangeValue: Sendable {
     }
   }
 
-  /// `yyyy-mm-ddTHH:MMZ` as minutes since the epoch.
+  /// `yyyy-mm-ddTHH:MMZ` (including signed or expanded years emitted by
+  /// `CalendarDate.iso`) as minutes since the epoch.
   static func parseInstant(_ string: String) -> Int64? {
     let bytes = Array(string.utf8)
-    guard bytes.count == 17, bytes[10] == 84, bytes[13] == 58, bytes[16] == 90 else { return nil }
-    guard let day = CalendarDate.parse(stringSubstring(string, from: 0, to: 10)),
-      let time = TimeOfDay.parse(stringSubstring(string, from: 11, to: 16))
+    let count = bytes.count
+    guard count >= 17,
+      bytes[count - 7] == 84,  // 'T'
+      bytes[count - 4] == 58,  // ':'
+      bytes[count - 1] == 90   // 'Z'
+    else { return nil }
+    guard let day = CalendarDate.parse(stringSubstring(string, from: 0, to: count - 7)),
+      let time = TimeOfDay.parse(stringSubstring(string, from: count - 6, to: count - 1))
     else { return nil }
     return Int64(day.dayNumber) * 1_440 + Int64(time.minutes)
   }

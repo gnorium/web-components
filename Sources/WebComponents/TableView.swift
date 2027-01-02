@@ -328,110 +328,13 @@ public struct TableView: HTMLContent {
       && expandedParentIDs.contains { stringEquals($0, parentID) }
   }
 
-  /// Parses a strict ASCII signed decimal matching `[+-]?[0-9]+(\.[0-9]+)?`
-  /// (after optional leading/trailing ASCII whitespace) into normalized digits
-  /// with leading integer zeros and trailing fraction zeros stripped.
-  /// Zero (`0`, `-0.0`, `+0`) always normalizes to `isNegative = false`.
-  private static func parseSignedDecimalKey(
-    _ text: String
-  ) -> (isNegative: Bool, integer: [UInt8], fraction: [UInt8])? {
-    let trimmed = stringTrim(text)
-    let bytes = Array(trimmed.utf8)
-    guard !bytes.isEmpty else { return nil }
-    var cursor = 0
-    var isNegative = false
-    if bytes[cursor] == 45 {  // '-'
-      isNegative = true
-      cursor += 1
-    } else if bytes[cursor] == 43 {  // '+'
-      cursor += 1
-    }
-    var integer: [UInt8] = []
-    var sawIntDigit = false
-    while cursor < bytes.count {
-      let b = bytes[cursor]
-      if b >= 48 && b <= 57 {
-        sawIntDigit = true
-        if !integer.isEmpty || b != 48 {
-          integer.append(b)
-        }
-        cursor += 1
-      } else {
-        break
-      }
-    }
-    guard sawIntDigit else { return nil }
-    var fraction: [UInt8] = []
-    if cursor < bytes.count {
-      guard bytes[cursor] == 46 else { return nil }  // '.'
-      cursor += 1
-      var sawFracDigit = false
-      while cursor < bytes.count {
-        let b = bytes[cursor]
-        guard b >= 48 && b <= 57 else { return nil }
-        sawFracDigit = true
-        fraction.append(b)
-        cursor += 1
-      }
-      guard sawFracDigit else { return nil }
-      while let last = fraction.last, last == 48 {
-        fraction.removeLast()
-      }
-    }
-    if integer.isEmpty && fraction.isEmpty {
-      isNegative = false
-    }
-    return (isNegative: isNegative, integer: integer, fraction: fraction)
-  }
-
-  private static func compareParsedDecimalKeys(
-    _ parsedA: (isNegative: Bool, integer: [UInt8], fraction: [UInt8]),
-    _ parsedB: (isNegative: Bool, integer: [UInt8], fraction: [UInt8])
-  ) -> Int {
-    if parsedA.isNegative != parsedB.isNegative {
-      return parsedA.isNegative ? -1 : 1
-    }
-    let magCmp: Int
-    if parsedA.integer.count != parsedB.integer.count {
-      magCmp = parsedA.integer.count < parsedB.integer.count ? -1 : 1
-    } else {
-      var found = 0
-      for i in 0..<parsedA.integer.count {
-        if parsedA.integer[i] != parsedB.integer[i] {
-          found = parsedA.integer[i] < parsedB.integer[i] ? -1 : 1
-          break
-        }
-      }
-      if found != 0 {
-        magCmp = found
-      } else {
-        let maxFrac = max(parsedA.fraction.count, parsedB.fraction.count)
-        var fracCmp = 0
-        for i in 0..<maxFrac {
-          let byteA: UInt8 = i < parsedA.fraction.count ? parsedA.fraction[i] : 48
-          let byteB: UInt8 = i < parsedB.fraction.count ? parsedB.fraction[i] : 48
-          if byteA != byteB {
-            fracCmp = byteA < byteB ? -1 : 1
-            break
-          }
-        }
-        magCmp = fracCmp
-      }
-    }
-    if magCmp == 0 { return 0 }
-    return parsedA.isNegative ? -magCmp : magCmp
-  }
-
   /// Compares two strict ASCII signed decimal sort keys (`[+-]?[0-9]+(\.[0-9]+)?`)
   /// with arbitrary precision: exact sign, integer digit count (after stripping
   /// leading zeros), lexicographic integer digits, and right-zero-padded fraction
   /// digits. Avoids wasm32 `Int32` overflow and `Double` rounding.
   /// Returns `-1`, `0`, or `1`, or `nil` if either string is not a valid decimal key.
   public static func compareNumericSortKeys(_ a: String, _ b: String) -> Int? {
-    guard let parsedA = parseSignedDecimalKey(a), let parsedB = parseSignedDecimalKey(b) else {
-      return nil
-    }
-    return compareParsedDecimalKeys(parsedA, parsedB)
+    ExactDecimalComparator.compare(a, b)
   }
 
   /// Whether plain cell text represents a missing value (`""` or `"—"`).
@@ -494,16 +397,16 @@ public struct TableView: HTMLContent {
     if keyA.valued != keyB.valued { return keyA.valued }
 
     let parsedA = keyA.valued
-      ? parseSignedDecimalKey(keyA.text)
-      : normalizedFormattedInt(keyA.text).flatMap(parseSignedDecimalKey)
+      ? ExactDecimalComparator.parse(keyA.text)
+      : normalizedFormattedInt(keyA.text).flatMap(ExactDecimalComparator.parse)
     let parsedB = keyB.valued
-      ? parseSignedDecimalKey(keyB.text)
-      : normalizedFormattedInt(keyB.text).flatMap(parseSignedDecimalKey)
+      ? ExactDecimalComparator.parse(keyB.text)
+      : normalizedFormattedInt(keyB.text).flatMap(ExactDecimalComparator.parse)
 
     let cmp: Int
     switch (parsedA, parsedB) {
     case (.some(let a), .some(let b)):
-      cmp = compareParsedDecimalKeys(a, b)
+      cmp = ExactDecimalComparator.compare(a, b)
     case (.some, .none):
       cmp = -1
     case (.none, .some):
@@ -3544,7 +3447,6 @@ public struct TableView: HTMLContent {
 
     private func applySort(columnID: String, direction: String, initial: Bool) {
       let isAscending = stringEquals(direction, "asc")
-      currentSort = (columnID, direction)
 
       // Find column index by locating the th with the matching sort button
       let headerCells = columnHeaders
@@ -3566,70 +3468,71 @@ public struct TableView: HTMLContent {
 
       // Get tbody and its rows.
       guard let tbodyEl = tableTable.querySelector(":scope > tbody") else { return }
+      currentSort = (columnID, direction)
       // Ensure localized `<time datetime="...">` cells carry fresh machine sort keys
       // (`YYYYMMDD` for dates, local seconds `0...86399` for times, epoch ms for instants)
       // even if `loader.js` ran earlier or rows arrived dynamically.
       LocalTimeHydration.refreshSortValues(in: tbodyEl, column: columnIndex)
       let sortableRows = tbodyEl.querySelectorAll(":scope > tr")
-      guard sortableRows.count > 1 else { return }
+      if sortableRows.count > 1 {
+        // Build row groups hierarchically:
+        // - A top-level batch group (headerRow, directSubRows, lemmaGroups: [(parentRow, historyRows)])
+        var batchGroups: [(
+          headerRow: DOM.Element, directSubRows: [DOM.Element],
+          lemmaGroups: [(parentRow: DOM.Element, historyRows: [DOM.Element])]
+        )] = []
 
-      // Build row groups hierarchically:
-      // - A top-level batch group (headerRow, directSubRows, lemmaGroups: [(parentRow, historyRows)])
-      var batchGroups: [(
-        headerRow: DOM.Element, directSubRows: [DOM.Element],
-        lemmaGroups: [(parentRow: DOM.Element, historyRows: [DOM.Element])]
-      )] = []
-      
-      for row in sortableRows {
-        let classList = row.getAttribute(.class) ?? ""
-        let isBatchHeader = stringContains(classList, "table-group-header")
-        let isSubRow = stringContains(classList, "lemma-history-sub-row") || stringContains(classList, "table-sub-row")
-        let isGroupChild = stringContains(classList, "batch-group-child") || stringContains(classList, "table-group-child")
-        
-        if isBatchHeader {
-          batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
-        } else if isSubRow {
-          if !batchGroups.isEmpty {
-            let lastBatchIdx = batchGroups.count - 1
-            if !batchGroups[lastBatchIdx].lemmaGroups.isEmpty {
-              let lastLemmaIdx = batchGroups[lastBatchIdx].lemmaGroups.count - 1
-              batchGroups[lastBatchIdx].lemmaGroups[lastLemmaIdx].historyRows.append(row)
-            } else {
-              batchGroups[lastBatchIdx].directSubRows.append(row)
+        for row in sortableRows {
+          let classList = row.getAttribute(.class) ?? ""
+          let isBatchHeader = stringContains(classList, "table-group-header")
+          let isSubRow = stringContains(classList, "lemma-history-sub-row") || stringContains(classList, "table-sub-row")
+          let isGroupChild = stringContains(classList, "batch-group-child") || stringContains(classList, "table-group-child")
+
+          if isBatchHeader {
+            batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
+          } else if isSubRow {
+            if !batchGroups.isEmpty {
+              let lastBatchIdx = batchGroups.count - 1
+              if !batchGroups[lastBatchIdx].lemmaGroups.isEmpty {
+                let lastLemmaIdx = batchGroups[lastBatchIdx].lemmaGroups.count - 1
+                batchGroups[lastBatchIdx].lemmaGroups[lastLemmaIdx].historyRows.append(row)
+              } else {
+                batchGroups[lastBatchIdx].directSubRows.append(row)
+              }
             }
+          } else if isGroupChild {
+            if !batchGroups.isEmpty {
+              batchGroups[batchGroups.count - 1].lemmaGroups.append((parentRow: row, historyRows: []))
+            }
+          } else {
+            // Flat row
+            batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
           }
-        } else if isGroupChild {
-          if !batchGroups.isEmpty {
-            batchGroups[batchGroups.count - 1].lemmaGroups.append((parentRow: row, historyRows: []))
+        }
+
+        // Sort top-level groups (batch headers or flat rows)
+        batchGroups.sort { a, b in
+          Self.precedes(a.headerRow, b.headerRow, column: columnIndex, ascending: isAscending)
+        }
+
+        // Sort lemma groups locally inside each batch group
+        for i in 0..<batchGroups.count {
+          batchGroups[i].lemmaGroups.sort { a, b in
+            Self.precedes(a.parentRow, b.parentRow, column: columnIndex, ascending: isAscending)
           }
-        } else {
-          // Flat row
-          batchGroups.append((headerRow: row, directSubRows: [], lemmaGroups: []))
         }
-      }
 
-      // Sort top-level groups (batch headers or flat rows)
-      batchGroups.sort { a, b in
-        Self.precedes(a.headerRow, b.headerRow, column: columnIndex, ascending: isAscending)
-      }
-
-      // Sort lemma groups locally inside each batch group
-      for i in 0..<batchGroups.count {
-        batchGroups[i].lemmaGroups.sort { a, b in
-          Self.precedes(a.parentRow, b.parentRow, column: columnIndex, ascending: isAscending)
-        }
-      }
-
-      // Reorder DOM hierarchically
-      for bg in batchGroups {
-        tbodyEl.appendChild(bg.headerRow)
-        for sr in bg.directSubRows {
-          tbodyEl.appendChild(sr)
-        }
-        for lg in bg.lemmaGroups {
-          tbodyEl.appendChild(lg.parentRow)
-          for hr in lg.historyRows {
-            tbodyEl.appendChild(hr)
+        // Reorder DOM hierarchically
+        for bg in batchGroups {
+          tbodyEl.appendChild(bg.headerRow)
+          for sr in bg.directSubRows {
+            tbodyEl.appendChild(sr)
+          }
+          for lg in bg.lemmaGroups {
+            tbodyEl.appendChild(lg.parentRow)
+            for hr in lg.historyRows {
+              tbodyEl.appendChild(hr)
+            }
           }
         }
       }

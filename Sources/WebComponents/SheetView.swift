@@ -262,7 +262,8 @@
       }
       sheet.setAttribute(data("state"), "opening")
       window.requestAnimationFrame {
-        if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
+        if sheet.isConnected,
+          stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
           stringEquals(sheet.getAttribute(data("state")) ?? "", "opening")
         {
           sheet.setAttribute(data("state"), "open")
@@ -270,7 +271,7 @@
       }
     }
 
-    public static func close(_ sheet: DOM.Element) {
+    public static func close(_ sheet: DOM.Element, onComplete: (@Sendable () -> Void)? = nil) {
       motionToken += 1
       let token = intToString(motionToken)
       sheet.setAttribute(data("sheet-motion"), token)
@@ -282,11 +283,13 @@
           sheet.hidePopover()
           sheet.removeAttribute("popover")
         }
+        onComplete?()
         return
       }
       sheet.setAttribute(data("state"), "closing")
       window.setTimeout(duration) {
-        if stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
+        if sheet.isConnected,
+          stringEquals(sheet.getAttribute(data("sheet-motion")) ?? "", token),
           stringEquals(sheet.getAttribute(data("state")) ?? "", "closing")
         {
           sheet.setAttribute(data("state"), "closed")
@@ -294,7 +297,23 @@
             sheet.hidePopover()
             sheet.removeAttribute("popover")
           }
+          onComplete?()
         }
+      }
+    }
+
+    /// Closes `sheet` synchronously without scheduling a transition timer
+    /// (used for unexpected host detachment or non-animated teardown).
+    public static func closeImmediately(_ sheet: DOM.Element) {
+      motionToken += 1
+      let token = intToString(motionToken)
+      sheet.setAttribute(data("sheet-motion"), token)
+      sheet.setAttribute("inert", "")
+      sheet.setAttribute(.ariaHidden, true)
+      sheet.setAttribute(data("state"), "closed")
+      if sheet.hasAttribute("popover") {
+        sheet.hidePopover()
+        sheet.removeAttribute("popover")
       }
     }
 

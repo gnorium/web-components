@@ -1,6 +1,7 @@
 import CSSBuilder
 import DOMBuilder
 import DesignTokens
+import Foundation
 import HTMLBuilder
 import WebTypes
 import XCTest
@@ -207,5 +208,68 @@ final class FilterBarAndDropdownTests: XCTestCase {
     XCTAssertEqual(
       DropdownValidationARIA.updatingDescribedBy("hint-id", token: errorID, include: false),
       "hint-id")
+  }
+
+  // MARK: - Group 4: Dropdown Unicode search keys, highlight clearing, form ownership & registry
+
+  func testDropdownEmitsUnicodeFoldedSearchAttributesAndMatchesDiacritics() throws {
+    let options: [DropdownView.DropdownOption] = [
+      .init(value: "ev", context: "Alentejo", display: "Évora", altDisplay: "Über-Stadt", number: "1.2"),
+      .init(value: "nfd", display: "Cafe\u{0301}"),
+      .init(value: "el", display: "Ελλάδα"),
+    ]
+    let (root, _) = try capture {
+      DropdownView(id: "city", name: "city", label: "City", options: options).build()
+    }
+    let rendered = descendants(of: root).filter { attribute("data-dropdown-option", in: $0) == "true" }
+    XCTAssertEqual(rendered.count, 3)
+
+    XCTAssertEqual(Array((attribute("data-display-fold", in: rendered[0]) ?? "").utf8), Array("évora".utf8))
+    XCTAssertEqual(Array((attribute("data-alt-display-fold", in: rendered[0]) ?? "").utf8), Array("über-stadt".utf8))
+    XCTAssertEqual(Array((attribute("data-context-fold", in: rendered[0]) ?? "").utf8), Array("alentejo".utf8))
+    XCTAssertEqual(attribute("data-number-fold", in: rendered[0]), "1.2")
+    XCTAssertEqual(Array((attribute("data-display-fold", in: rendered[1]) ?? "").utf8), Array("café".utf8))
+    XCTAssertEqual(Array((attribute("data-display-fold", in: rendered[2]) ?? "").utf8), Array("ελλάδα".utf8))
+
+    XCTAssertTrue(DropdownView.matches(query: "évora", display: "Évora"))
+    XCTAssertTrue(DropdownView.matches(query: "ÉVORA", display: "évora"))
+    XCTAssertTrue(DropdownView.matches(query: "E\u{0301}vora", display: "Évora"))
+    XCTAssertTrue(DropdownView.matches(query: "ελλά", display: "Ελλάδα"))
+    XCTAssertTrue(DropdownView.matches(query: "\u{00A0}über", display: "Évora", altDisplay: "Über-Stadt"))
+    XCTAssertFalse(DropdownView.matches(query: "porto", display: "Évora"))
+  }
+
+  func testDropdownClientContractsForFormOwnerSubmitRegistryAndHighlightClearing() throws {
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appendingPathComponent("Sources/WebComponents/DropdownView.swift")
+    let source = try String(contentsOf: url, encoding: .utf8)
+
+    // submitFormOnChange resolves owning form via FieldValidationHydration.owner(of: hiddenInput)
+    // and checks connectivity after dispatching change.
+    XCTAssertTrue(source.contains("private func submitOwningFormIfConfigured()"))
+    XCTAssertTrue(source.contains("hiddenInput.isConnected"))
+    XCTAssertTrue(source.contains("FieldValidationHydration.owner(of: hiddenInput) as? HTML.HTMLFormElement"))
+
+    // Authoritative static registry shared across all DropdownHydration instances & DropdownFactory.
+    XCTAssertTrue(source.contains("private static nonisolated(unsafe) var registry: [Int32: DropdownInstance] = [:]"))
+    XCTAssertTrue(source.contains("if let dropdown = registry[view.id]"))
+
+    // closeDropdown clears highlight attribute before resetting filter options.
+    let closeStart = try XCTUnwrap(source.range(of: "private func closeDropdown("))
+    let closeEnd = try XCTUnwrap(source[closeStart.upperBound...].range(of: "private func morphChevron()"))
+    let closeBody = String(source[closeStart.lowerBound..<closeEnd.lowerBound])
+    let clearRange = try XCTUnwrap(closeBody.range(of: "clearHighlight()"))
+    let filterRange = try XCTUnwrap(closeBody.range(of: "filterOptions()"))
+    XCTAssertLessThan(clearRange.lowerBound, filterRange.lowerBound)
+
+    // Local option filtering uses Unicode folded keys rather than ASCII-only stringContainsCaseInsensitive.
+    let filterStart = try XCTUnwrap(source.range(of: "private func filterOptions()"))
+    let filterEnd = try XCTUnwrap(source[filterStart.upperBound...].range(of: "private func searchRemotely("))
+    let filterBody = String(source[filterStart.lowerBound..<filterEnd.lowerBound])
+    XCTAssertTrue(filterBody.contains("DropdownView.searchKey(searchValue)"))
+    XCTAssertFalse(filterBody.contains("stringContainsCaseInsensitive("))
   }
 }

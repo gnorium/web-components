@@ -156,7 +156,7 @@ final class PopoverFormAndOverlayHydrationTests: XCTestCase {
   // MARK: - Explicit empty SelectView option markup
 
   func testSelectViewSupportsExplicitEmptyOptionAndDefaultLabelAttribute() throws {
-    let (root, _) = try capture {
+    let (root, css) = try capture {
       SelectView(
         id: "status-select",
         name: "status",
@@ -173,6 +173,31 @@ final class PopoverFormAndOverlayHydrationTests: XCTestCase {
     let items = descendants(of: root).filter { hasClass("menu-item-view", in: $0) }
     XCTAssertEqual(items.count, 2)
     XCTAssertEqual(attribute("data-value", in: items[0]), "")
+
+    // Persistent icon slot is rendered hidden when neither selected item nor defaultIcon has an icon.
+    let iconSlot = try XCTUnwrap(descendants(of: handle).first { hasClass("select-icon", in: $0) })
+    XCTAssertEqual(attribute("data-empty", in: iconSlot), "true")
+    XCTAssertNotNil(attribute("hidden", in: iconSlot))
+    XCTAssertTrue(css.contains(".select-icon[data-empty='true']"), css)
+
+    // Selected item icon or defaultIcon populates and reveals the persistent icon slot.
+    let (withIconRoot, _) = try capture {
+      SelectView(
+        id: "star-select",
+        name: "star",
+        menuItems: [
+          .init(value: "a", label: "Alpha", icon: "★"),
+          .init(value: "b", label: "Beta"),
+        ],
+        selectedValue: "a",
+        defaultIcon: "○"
+      ).build()
+    }
+    let withIconHandle = try XCTUnwrap(descendants(of: withIconRoot).first { hasClass("select-handle", in: $0) })
+    XCTAssertEqual(attribute("data-default-icon", in: withIconHandle), "○")
+    let activeSlot = try XCTUnwrap(descendants(of: withIconHandle).first { hasClass("select-icon", in: $0) })
+    XCTAssertEqual(attribute("data-empty", in: activeSlot), "false")
+    XCTAssertNil(attribute("hidden", in: activeSlot))
   }
 
   // MARK: - Client hydration wiring invariants
@@ -202,21 +227,41 @@ final class PopoverFormAndOverlayHydrationTests: XCTestCase {
     XCTAssertTrue(menuSource.contains(#"menu.addEventListener("menu-item-change")"#))
     XCTAssertTrue(menuSource.contains(#"menu.addEventListener("menu-item-highlight")"#))
 
-    // Select uses requestSubmit and matches explicit empty data-value
+    // Select uses requestSubmit, matches explicit empty data-value, checks connectivity & form ownership,
+    // reconciles hydration/required markers on disposal, and updates persistent icon slot.
     let selectSource = try source("SelectView")
     XCTAssertTrue(selectSource.contains("form.requestSubmit()"))
     XCTAssertFalse(selectSource.contains("form.submit()"))
     XCTAssertTrue(selectSource.contains(#"item.hasAttribute("data-value")"#))
+    XCTAssertTrue(selectSource.contains("guard self.select.isConnected, handle.isConnected, hiddenInput.isConnected else"))
+    XCTAssertTrue(selectSource.contains("guard FieldValidationHydration.owner(of: hiddenInput)?.id == form.id else"))
+    XCTAssertTrue(selectSource.contains(#"select.removeAttribute(data("select-required-bound"))"#))
+    XCTAssertTrue(selectSource.contains(#"select.removeAttribute(data("select-hydrated"))"#))
+    XCTAssertTrue(selectSource.contains("private func updateIcon(from selectedItem: DOM.Element?)"))
 
     // FragmentHost respects defaultPrevented and nearest host
     let fragmentSource = try source("FragmentHostView")
     XCTAssertTrue(fragmentSource.contains("!event.defaultPrevented"))
     XCTAssertTrue(fragmentSource.contains(#"form.closest("[data-fragment-host-view]")?.id == host.id"#))
 
-    // DialogSheet & Tooltip shared modal portal container + touch activation on enabled controls
+    // DialogSheet & SheetMotion handle host detachment inert cleanup and synchronous close transfer
     let sheetSource = try source("DialogSheetView")
     XCTAssertTrue(sheetSource.contains("static func activeModalContainer(for element: DOM.Element)"))
     XCTAssertTrue(sheetSource.contains("TooltipHydration.syncPortals(in: sheet)"))
+    XCTAssertTrue(sheetSource.contains("ancestor.observeMutations(childList: true, subtree: true)"))
+    XCTAssertTrue(sheetSource.contains("private func cleanupDetachedOpenState()"))
+    XCTAssertTrue(sheetSource.contains("pinClosingGeometry(rect)"))
+    XCTAssertTrue(sheetSource.contains("document.body.appendChild(moving)"))
+
+    let sheetMotionSource = try source("SheetView")
+    XCTAssertTrue(sheetMotionSource.contains("public static func closeImmediately(_ sheet: DOM.Element)"))
+    XCTAssertTrue(sheetMotionSource.contains("onComplete: (@Sendable () -> Void)? = nil"))
+
+    // DialogView makes registry authoritative and clears listeners/marker when pruning detached dialogs
+    let dialogSource = try source("DialogView")
+    XCTAssertTrue(dialogSource.contains("func dispose()"))
+    XCTAssertTrue(dialogSource.contains(#"dialog.removeAttribute("data-dialog-hydrated")"#))
+    XCTAssertTrue(dialogSource.contains("if instances[id] != nil { continue }"))
 
     let tooltipSource = try source("TooltipView")
     XCTAssertTrue(tooltipSource.contains("DialogSheet.activeModalContainer(for: trigger)"))

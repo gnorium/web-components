@@ -49,6 +49,39 @@ final class PaginationAndTEIRuleTests: XCTestCase {
       "/items?page=1&results=5&tag=a%2Bb#table")
   }
 
+  func testPercentEncodedPageAndStripKeysAreMatchedWhileUnrelatedSpellingIsPreserved() {
+    XCTAssertEqual(
+      PaginationURL.settingPage("3", in: "/items?%70age=2&x=a#r"),
+      "/items?page=3&x=a#r")
+    XCTAssertEqual(
+      PaginationURL.settingPage("4", in: "/items?%70age=2&page=9&%78=a%2Bb#r"),
+      "/items?page=4&%78=a%2Bb#r")
+    XCTAssertEqual(
+      PaginationURL.settingPage(
+        "2",
+        in: "/items?%6cocate=abc&%70age=1&keep=1",
+        param: "page",
+        stripParams: ["locate"]),
+      "/items?page=2&keep=1")
+    XCTAssertEqual(
+      PaginationURL.resolvingPage(
+        "1",
+        baseURL: "/items?%70age=2&loc%61te=z&%78=a#r",
+        currentURL: "",
+        param: "page",
+        stripParams: ["locate"],
+        canonicalPage: "1"),
+      "/items?%78=a#r")
+    XCTAssertEqual(
+      PaginationURL.resolvingPage(
+        "1",
+        baseURL: "/items?%70age=2#r",
+        currentURL: "",
+        param: "page",
+        canonicalPage: "1"),
+      "/items#r")
+  }
+
   func testSubrowRequiresAnExpandedParentOnTheCurrentPage() {
     let expanded = ["run-1", "run-10"]
     func visible(_ parent: String?, on page: [String]) -> Bool {

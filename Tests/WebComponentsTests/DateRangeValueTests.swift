@@ -22,6 +22,40 @@ final class DateRangeValueTests: XCTestCase {
     }
   }
 
+  func testSignedAndExpandedYearsPreserveSignAndRoundTripFixedRanges() throws {
+    let yearZeroJan1 = try XCTUnwrap(CalendarDate.parse("0000-01-01"))
+    let previousDay = yearZeroJan1.adding(days: -1)
+    XCTAssertEqual(previousDay.year, -1)
+    XCTAssertEqual(previousDay.iso, "-0001-12-31")
+    let parsedNegative = try XCTUnwrap(CalendarDate.parse("-0001-12-31"))
+    XCTAssertEqual(parsedNegative.year, -1)
+    XCTAssertEqual(parsedNegative.month, 12)
+    XCTAssertEqual(parsedNegative.day, 31)
+    XCTAssertEqual(parsedNegative.iso, "-0001-12-31")
+
+    for invalid in ["-0000-01-01", "02026-01-01", "-02026-01-01", "+2026-01-01", "100-01-01"] {
+      XCTAssertNil(CalendarDate.parse(invalid), invalid)
+    }
+
+    try ViewerZone.$named.withValue("UTC") {
+      let dec31 = CalendarDate(year: 9999, month: 12, day: 31)
+      let fixed = DateRangeValue.fixed(dec31, dec31)
+      XCTAssertEqual(fixed.param, "9999-12-31T00:00Z..10000-01-01T00:00Z")
+      let parsed = try XCTUnwrap(DateRangeValue.parse(fixed.param))
+      XCTAssertEqual(parsed.param, fixed.param)
+      XCTAssertEqual(parsed.days().start?.iso, "9999-12-31")
+      XCTAssertEqual(parsed.days().end?.iso, "9999-12-31")
+    }
+
+    try ViewerZone.$named.withValue("Asia/Kolkata") {
+      let fixed = DateRangeValue.fixed(yearZeroJan1, yearZeroJan1)
+      XCTAssertTrue(fixed.param.hasPrefix("-0001-12-31T"), fixed.param)
+      let parsed = try XCTUnwrap(DateRangeValue.parse(fixed.param))
+      XCTAssertEqual(parsed.days().start?.iso, "0000-01-01")
+      XCTAssertEqual(parsed.days().end?.iso, "0000-01-01")
+    }
+  }
+
   func testEveryPresetRespectsBothInclusiveDateLimits() throws {
     let now = try XCTUnwrap(DateRangeValue.parseInstant("2026-10-09T12:00Z"))
     try ViewerZone.$named.withValue("UTC") {

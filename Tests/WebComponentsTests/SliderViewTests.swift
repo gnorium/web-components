@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import WebComponents
 
@@ -33,5 +34,26 @@ final class SliderViewTests: XCTestCase {
     let html = slider.build().render()
     XCTAssertTrue(html.contains("data-page-step=\"\(Int.max)\""))
     XCTAssertTrue(html.contains("--slider-fraction: 0.5"))
+  }
+
+  func testSliderViewEmitsAriaValueTextOnlyWhenNonEmpty() {
+    let spoken = SliderView(value: 10, min: 0, max: 60, valueText: "Ten minutes").build().render()
+    XCTAssertTrue(spoken.contains("aria-valuetext=\"Ten minutes\""))
+
+    let empty = SliderView(value: 10, min: 0, max: 60, valueText: "").build().render()
+    XCTAssertFalse(empty.contains("aria-valuetext="))
+  }
+
+  func testSliderClientCancelsDetachedDragsAndClearsObsoleteAriaValueText() throws {
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appendingPathComponent("Sources/WebComponents/SliderView.swift")
+    let source = try String(contentsOf: url, encoding: .utf8)
+
+    XCTAssertTrue(source.contains("static func cancelDrag()"))
+    XCTAssertTrue(source.contains("guard slider.isConnected else {\n        cancelDrag()\n        return\n      }"))
+    XCTAssertTrue(source.contains("else if held != previous {\n        slider.removeAttribute(\"aria-valuetext\")\n      }"))
   }
 }

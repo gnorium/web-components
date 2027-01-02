@@ -153,7 +153,7 @@ enum SliderArithmetic {
       .data("disabled", disabled)
       .data("dragging", false)
       .setAttribute("style", "--slider-fraction: \(Self.fraction(value, min: min, max: max))")
-      if let valueText { slider = slider.setAttribute("aria-valuetext", valueText) }
+      if let valueText, !stringIsEmpty(valueText) { slider = slider.setAttribute("aria-valuetext", valueText) }
       if let ariaLabel { slider = slider.ariaLabel(ariaLabel) }
 
       return slider.style {
@@ -316,13 +316,24 @@ enum SliderArithmetic {
     }
 
     /// Its value set to `value` (held between its ends) and said as
-    /// `valueText` where given; no event—the host moved it.
+    /// `valueText` where given; no event—the host moved it. When the numeric
+    /// value changes without a replacement `valueText`, removes any obsolete
+    /// `aria-valuetext` so assistive technology announces the updated number.
     public static func set(_ slider: DOM.Element, value: Int, valueText: String? = nil) {
+      let previous = Self.value(of: slider)
       let low = minimum(of: slider)
       let high = max(low, maximum(of: slider))
       let held = min(max(value, low), high)
       slider.setAttribute("aria-valuenow", intToString(held))
-      if let valueText { slider.setAttribute("aria-valuetext", valueText) }
+      if let valueText {
+        if stringIsEmpty(valueText) {
+          slider.removeAttribute("aria-valuetext")
+        } else {
+          slider.setAttribute("aria-valuetext", valueText)
+        }
+      } else if held != previous {
+        slider.removeAttribute("aria-valuetext")
+      }
       let fraction = SliderArithmetic.fraction(held, min: low, max: high)
       slider.style.setProperty("--slider-fraction", doubleToString(fraction))
     }
@@ -402,17 +413,15 @@ enum SliderArithmetic {
       tell(slider, "slider-input")
     }
 
-    /// The pointer's latest place drawn now, a frame's wait cut short.
-    static func flushMove() {
-      if moveFrame >= 0 { window.cancelAnimationFrame(moveFrame) }
-      moveFrame = -1
-      guard let slider = dragged, let picked = value(of: slider, atX: pendingX) else { return }
-      move(slider, to: picked)
-    }
-
-    static func endDrag(commit: Bool) {
-      guard let slider = dragged else { return }
-      flushMove()
+    /// Cancels an active drag without flushing or committing: cancels any
+    /// pending animation frame, releases pointer capture, removes global
+    /// listeners, and clears `dragged`.
+    static func cancelDrag() {
+      if moveFrame >= 0 {
+        window.cancelAnimationFrame(moveFrame)
+        moveFrame = -1
+      }
+      let slider = dragged
       dragged = nil
       if moveListener >= 0 { document.removeEventListener(.pointermove, moveListener) }
       if upListener >= 0 { document.removeEventListener(.pointerup, upListener) }
@@ -422,10 +431,40 @@ enum SliderArithmetic {
       upListener = -1
       cancelListener = -1
       blurListener = -1
-      if draggedPointer >= 0 { slider.releasePointerCapture(draggedPointer) }
+      let pointer = draggedPointer
       draggedPointer = -1
-      slider.setAttribute(data("dragging"), "false")
-      if commit { tell(slider, "slider-change") }
+      if let slider {
+        if pointer >= 0 { slider.releasePointerCapture(pointer) }
+        if slider.isConnected { slider.setAttribute(data("dragging"), "false") }
+      }
+    }
+
+    /// The pointer's latest place drawn now, a frame's wait cut short.
+    static func flushMove() {
+      if moveFrame >= 0 {
+        window.cancelAnimationFrame(moveFrame)
+        moveFrame = -1
+      }
+      guard let slider = dragged else { return }
+      guard slider.isConnected else {
+        cancelDrag()
+        return
+      }
+      guard let picked = value(of: slider, atX: pendingX) else { return }
+      move(slider, to: picked)
+    }
+
+    static func endDrag(commit: Bool) {
+      guard let slider = dragged else { return }
+      guard slider.isConnected else {
+        cancelDrag()
+        return
+      }
+      flushMove()
+      guard dragged != nil else { return }
+      let stillConnected = slider.isConnected
+      cancelDrag()
+      if commit && stillConnected { tell(slider, "slider-change") }
     }
 
     static func bind(_ slider: DOM.Element) {
@@ -446,10 +485,23 @@ enum SliderArithmetic {
         if draggedPointer >= 0 { slider.setPointerCapture(draggedPointer) }
         slider.setAttribute(data("dragging"), "true")
         tell(slider, "slider-start")
+        guard slider.isConnected else {
+          cancelDrag()
+          return
+        }
         pendingX = event.clientX
         flushMove()
+        guard dragged != nil, slider.isConnected else {
+          cancelDrag()
+          return
+        }
         moveListener = document.addEventListener(.pointermove) { (event: Event) in
-          guard let _ = dragged, draggedPointer < 0 || event.pointerId == draggedPointer else { return }
+          guard let active = dragged else { return }
+          guard active.isConnected else {
+            cancelDrag()
+            return
+          }
+          guard draggedPointer < 0 || event.pointerId == draggedPointer else { return }
           pendingX = event.clientX
           guard moveFrame < 0 else { return }
           moveFrame = window.requestAnimationFrame {
@@ -458,11 +510,21 @@ enum SliderArithmetic {
           }
         }
         upListener = document.addEventListener(.pointerup) { (event: Event) in
+          guard let active = dragged else { return }
+          guard active.isConnected else {
+            cancelDrag()
+            return
+          }
           guard draggedPointer < 0 || event.pointerId == draggedPointer else { return }
           pendingX = event.clientX
           endDrag(commit: true)
         }
         cancelListener = document.addEventListener(.pointercancel) { (event: Event) in
+          guard let active = dragged else { return }
+          guard active.isConnected else {
+            cancelDrag()
+            return
+          }
           guard draggedPointer < 0 || event.pointerId == draggedPointer else { return }
           endDrag(commit: true)
         }

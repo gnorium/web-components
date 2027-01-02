@@ -478,10 +478,22 @@
 
     public static func hydrateNew() { hydrateIfPresent() }
 
-    /// The bound dialog `dialog` is, binding those drawn since.
+    /// The bound dialog `dialog` is, binding those drawn or reinserted since.
     fileprivate func instance(of dialog: DOM.Element) -> DialogInstance? {
-      if instances[dialog.id] == nil { hydrateAllDialogs() }
-      return instances[dialog.id]
+      let id = dialog.id
+      guard id >= 0 else { return nil }
+      if let existing = instances[id] {
+        if existing.dialog.isConnected { return existing }
+        existing.dispose()
+        instances[id] = nil
+      }
+      hydrateAllDialogs()
+      if let hydrated = instances[id] { return hydrated }
+      guard dialog.isConnected else { return nil }
+      dialog.dataset["dialogHydrated"] = "true"
+      let created = DialogInstance(dialog: dialog)
+      instances[id] = created
+      return created
     }
 
     private func hydrateAllDialogs() {
@@ -489,18 +501,20 @@
       for (id, inst) in instances where !inst.dialog.isConnected {
         staleIDs.append(id)
       }
-      for id in staleIDs { instances[id] = nil }
+      for id in staleIDs {
+        if let inst = instances.removeValue(forKey: id) {
+          inst.dispose()
+        }
+      }
 
       let allDialogs = document.querySelectorAll(".dialog-view")
 
       for dialog in allDialogs {
-        if stringEquals(dialog.dataset["dialogHydrated"] ?? "", "true") { continue }
-        dialog.dataset["dialogHydrated"] = "true"
-        let instance = DialogInstance(dialog: dialog)
         let id = dialog.id
-        if id >= 0 {
-          instances[id] = instance
-        }
+        guard id >= 0 else { continue }
+        if instances[id] != nil { continue }
+        dialog.dataset["dialogHydrated"] = "true"
+        instances[id] = DialogInstance(dialog: dialog)
       }
     }
 
@@ -553,6 +567,15 @@
     /// inside the dialog that ends outside it (an image panned) closes
     /// nothing.
     private var pressedOnBackdrop = false
+    private var closeButtonEl: DOM.Element?
+    private var closeButtonListener: Int32 = -1
+    private var pointerDownListener: Int32 = -1
+    private var dialogClickListener: Int32 = -1
+    private var closeListener: Int32 = -1
+    private var primaryButtonEl: DOM.Element?
+    private var primaryButtonListener: Int32 = -1
+    private var defaultButtonEl: DOM.Element?
+    private var defaultButtonListener: Int32 = -1
 
     init(dialog: DOM.Element) {
       self.dialog = dialog
@@ -570,7 +593,8 @@
 
     private func bindEvents() {
       if let closeButton = dialog.querySelector(".dialog-close-button") {
-        _ = closeButton.addEventListener(.click) { [self] event in
+        closeButtonEl = closeButton
+        closeButtonListener = closeButton.addEventListener(.click) { [self] event in
           event.stopPropagation()
           self.close()
         }
@@ -578,10 +602,10 @@
 
       // A press on the backdrop (`::backdrop`) is the dialog's own, never
       // on what it holds: the dialog is the shell's frame, without padding.
-      _ = dialog.addEventListener(.pointerdown) { [self] event in
+      pointerDownListener = dialog.addEventListener(.pointerdown) { [self] event in
         self.pressedOnBackdrop = event.target?.id == self.dialog.id
       }
-      _ = dialog.addEventListener(.click) { [self] event in
+      dialogClickListener = dialog.addEventListener(.click) { [self] event in
         guard self.pressedOnBackdrop, event.target?.id == self.dialog.id else { return }
         self.close()
       }
@@ -591,7 +615,7 @@
       // detached (e.g. a reaction chip swapped or removed while the reactors
       // dialog was open), resolve the current matching host button or fall
       // back to the enclosing reaction picker trigger.
-      _ = dialog.addEventListener(.close) { [self] _ in
+      closeListener = dialog.addEventListener(.close) { [self] _ in
         // A queued close can arrive after showModal has set a new opener.
         guard !self.dialog.hasAttribute("open") else { return }
         self.pressedOnBackdrop = false
@@ -634,7 +658,8 @@
       if let primaryButton = dialog.querySelector(".dialog-primary-button button")
         ?? dialog.querySelector(".dialog-primary-button")
       {
-        _ = primaryButton.addEventListener(.click) { [self] event in
+        primaryButtonEl = primaryButton
+        primaryButtonListener = primaryButton.addEventListener(.click) { [self] event in
           guard !primaryButton.hasAttribute("disabled"),
             !stringEquals(primaryButton.getAttribute("aria-disabled") ?? "", "true")
           else { return }
@@ -647,7 +672,8 @@
       if let defaultButton = dialog.querySelector(".dialog-default-button button")
         ?? dialog.querySelector(".dialog-default-button")
       {
-        _ = defaultButton.addEventListener(.click) { [self] event in
+        defaultButtonEl = defaultButton
+        defaultButtonListener = defaultButton.addEventListener(.click) { [self] event in
           guard !defaultButton.hasAttribute("disabled"),
             !stringEquals(defaultButton.getAttribute("aria-disabled") ?? "", "true")
           else { return }
@@ -656,6 +682,40 @@
           self.dialog.dispatchEvent(customEvent)
         }
       }
+    }
+
+    func dispose() {
+      if closeButtonListener >= 0, let closeButtonEl {
+        closeButtonEl.removeEventListener(.click, closeButtonListener)
+        closeButtonListener = -1
+      }
+      closeButtonEl = nil
+      if pointerDownListener >= 0 {
+        dialog.removeEventListener(.pointerdown, pointerDownListener)
+        pointerDownListener = -1
+      }
+      if dialogClickListener >= 0 {
+        dialog.removeEventListener(.click, dialogClickListener)
+        dialogClickListener = -1
+      }
+      if closeListener >= 0 {
+        dialog.removeEventListener(.close, closeListener)
+        closeListener = -1
+      }
+      if primaryButtonListener >= 0, let primaryButtonEl {
+        primaryButtonEl.removeEventListener(.click, primaryButtonListener)
+        primaryButtonListener = -1
+      }
+      primaryButtonEl = nil
+      if defaultButtonListener >= 0, let defaultButtonEl {
+        defaultButtonEl.removeEventListener(.click, defaultButtonListener)
+        defaultButtonListener = -1
+      }
+      defaultButtonEl = nil
+      opener = nil
+      openerHostID = ""
+      pressedOnBackdrop = false
+      dialog.removeAttribute("data-dialog-hydrated")
     }
 
     private func close() {

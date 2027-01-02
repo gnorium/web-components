@@ -43,6 +43,74 @@ public enum FragmentHostErrorMarkup {
   }
 }
 
+/// Shared WASM-safe form submission resolution for `FragmentHostView`,
+/// honoring submitter `formmethod`, `formaction`, and `formtarget` overrides.
+public enum FragmentHostFormResolution {
+  /// Effective lowercase submission method, honoring `submitterFormMethod`
+  /// when present on the initiating submit button.
+  public static func effectiveMethod(
+    submitterFormMethod: String?,
+    formMethod: String?
+  ) -> String {
+    let raw: String
+    if let override = submitterFormMethod {
+      raw = override
+    } else {
+      raw = formMethod ?? ""
+    }
+    return stringTrim(stringLowercased(raw))
+  }
+
+  /// Whether a fragment-hosted form submission should be intercepted as an
+  /// in-place GET fragment load.
+  public static func shouldInterceptGET(
+    submitterFormMethod: String?,
+    formMethod: String?,
+    submitterFormTarget: String?,
+    formTarget: String?
+  ) -> Bool {
+    let method = effectiveMethod(
+      submitterFormMethod: submitterFormMethod,
+      formMethod: formMethod
+    )
+    guard stringIsEmpty(method) || stringEquals(method, "get") else { return false }
+    let rawTarget: String
+    if let override = submitterFormTarget {
+      rawTarget = override
+    } else {
+      rawTarget = formTarget ?? ""
+    }
+    let target = stringTrim(stringLowercased(rawTarget))
+    return stringIsEmpty(target) || stringEquals(target, "_self")
+  }
+
+  /// Effective submission action URL, honoring `submitterFormAction` when
+  /// present on the initiating submit button, then `formAction`, then `hostBase`.
+  public static func effectiveAction(
+    submitterFormAction: String?,
+    formAction: String?,
+    hostBase: String
+  ) -> String {
+    if let override = submitterFormAction {
+      let trimmed = stringTrim(override)
+      return stringIsEmpty(trimmed) ? hostBase : trimmed
+    }
+    let trimmed = stringTrim(formAction ?? "")
+    return stringIsEmpty(trimmed) ? hostBase : trimmed
+  }
+
+  /// Combines `action` and a serialized `application/x-www-form-urlencoded`
+  /// `query`, preserving any fragment identifier verbatim.
+  public static func targetURL(action: String, query: String) -> String {
+    if stringIsEmpty(query) { return action }
+    let hashIndex = stringIndexOf(action, "#") ?? action.utf8.count
+    let actionNoHash = stringSubstring(action, from: 0, to: hashIndex)
+    let hashPart = stringSubstring(action, from: hashIndex)
+    let sep = stringContains(actionNoHash, "?") ? "&" : "?"
+    return stringJoin([actionNoHash, sep, query, hashPart], separator: "")
+  }
+}
+
 #if CLIENT
   import DOMBuilder
   import WebAPIs
@@ -195,19 +263,21 @@ public enum FragmentHostErrorMarkup {
           let form = event.target?.closest("form"),
           form.closest("[data-fragment-host-view]")?.id == host.id
         else { return }
-        let method = stringTrim(stringLowercased(form.getAttribute("method") ?? ""))
-        if !stringIsEmpty(method) && !stringEquals(method, "get") { return }
+        let submitter = event.submitter
+        guard FragmentHostFormResolution.shouldInterceptGET(
+          submitterFormMethod: submitter?.getAttribute("formmethod"),
+          formMethod: form.getAttribute("method"),
+          submitterFormTarget: submitter?.getAttribute("formtarget"),
+          formTarget: form.getAttribute("target")
+        ) else { return }
         event.preventDefault()
-        let attrAction = form.getAttribute("action") ?? ""
-        let rawAction = stringIsEmpty(attrAction) ? Self.base(of: host) : attrAction
-        let hashSplit = stringSplit(rawAction, separator: "#")
-        let actionNoHash = hashSplit.isEmpty ? rawAction : hashSplit[0]
-        let hashPart = hashSplit.count > 1 ? stringJoin(["#", hashSplit[1]], separator: "") : ""
-        let query = FormData(form).toString()
-        let sep = stringContains(actionNoHash, "?") ? "&" : "?"
-        let targetURL = stringIsEmpty(query)
-          ? rawAction
-          : stringJoin([actionNoHash, sep, query, hashPart], separator: "")
+        let rawAction = FragmentHostFormResolution.effectiveAction(
+          submitterFormAction: submitter?.getAttribute("formaction"),
+          formAction: form.getAttribute("action"),
+          hostBase: Self.base(of: host)
+        )
+        let query = FormData(form, submitter: submitter).toString()
+        let targetURL = FragmentHostFormResolution.targetURL(action: rawAction, query: query)
         Self.load(host, url: targetURL)
       }
       _ = host.addEventListener(.click) { (event: Event) in

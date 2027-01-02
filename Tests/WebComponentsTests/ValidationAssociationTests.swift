@@ -1,4 +1,5 @@
 import DOMBuilder
+import Foundation
 import HTMLBuilder
 import XCTest
 @testable import WebComponents
@@ -165,5 +166,28 @@ final class ValidationAssociationTests: XCTestCase {
     XCTAssertFalse(FieldValidationARIA.isFormControlTag("DIV"))
     XCTAssertFalse(FieldValidationARIA.isFormControlTag("SPAN"))
     XCTAssertFalse(FieldValidationARIA.isFormControlTag(""))
+
+    // Explicit empty `form=""` has no form owner; absent `form` inherits enclosing form.
+    XCTAssertEqual(FieldValidationARIA.formOwnerTarget(formAttribute: nil), .enclosing)
+    XCTAssertEqual(FieldValidationARIA.formOwnerTarget(formAttribute: ""), .none)
+    XCTAssertEqual(FieldValidationARIA.formOwnerTarget(formAttribute: "form-b"), .elementID("form-b"))
+
+    // Native required selects are included in the constrained control selector.
+    XCTAssertTrue(FieldValidationARIA.controlSelector.contains("select[required]"))
+  }
+
+  func testFieldValidationClientFiltersByResolvedOwnerAndValidatesNativeRequiredSelects() throws {
+    let url = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appendingPathComponent("Sources/WebComponents/FieldValidationMessageView.swift")
+    let source = try String(contentsOf: url, encoding: .utf8)
+
+    XCTAssertTrue(source.contains("FieldValidationARIA.formOwnerTarget(formAttribute: element.getAttribute(\"form\"))"))
+    XCTAssertTrue(source.contains("for control in candidates where owner(of: control)?.id == form.id"))
+    XCTAssertTrue(source.contains("else if let select = control as? HTML.HTMLSelectElement"))
+    XCTAssertTrue(source.contains("HTML.HTMLInputElement(id: select.id).validity"))
+    XCTAssertTrue(source.contains("document.addEventListener(.change, revalidateFromEvent)"))
   }
 }

@@ -32,15 +32,16 @@ public enum PaginationURL {
     var parameters: [String] = []
     for parameter in rawParameters {
       let keyEnd = stringIndexOf(parameter, "=") ?? parameter.utf8.count
-      let key = stringSubstring(parameter, from: 0, to: keyEnd)
-      if stringEquals(key, keyName) {
+      let rawKey = stringSubstring(parameter, from: 0, to: keyEnd)
+      let decodedKey = decodeQueryKey(rawKey)
+      if stringEquals(decodedKey, keyName) {
         if found { continue }
         parameters.append("\(keyName)=\(page)")
         found = true
       } else {
         var shouldStrip = false
         for strip in stripParams where !stringIsEmpty(strip) {
-          if stringEquals(key, strip) {
+          if stringEquals(decodedKey, strip) {
             shouldStrip = true
             break
           }
@@ -106,11 +107,12 @@ public enum PaginationURL {
     var kept: [String] = []
     for parameter in rawParameters {
       let keyEnd = stringIndexOf(parameter, "=") ?? parameter.utf8.count
-      let key = stringSubstring(parameter, from: 0, to: keyEnd)
-      if stringEquals(key, keyName) { continue }
+      let rawKey = stringSubstring(parameter, from: 0, to: keyEnd)
+      let decodedKey = decodeQueryKey(rawKey)
+      if stringEquals(decodedKey, keyName) { continue }
       var shouldStrip = false
       for strip in stripParams where !stringIsEmpty(strip) {
-        if stringEquals(key, strip) {
+        if stringEquals(decodedKey, strip) {
           shouldStrip = true
           break
         }
@@ -123,5 +125,38 @@ public enum PaginationURL {
       return "\(path)\(resolvedFragment)"
     }
     return "\(path)?\(stringJoin(kept, separator: "&"))\(resolvedFragment)"
+  }
+
+  /// Decodes a `application/x-www-form-urlencoded` query parameter name
+  /// (`%XX` and `+` → space) for key comparison while unrelated pairs retain
+  /// their original raw spelling (pure Swift, WASM-safe).
+  private static func decodeQueryKey(_ raw: String) -> String {
+    let bytes = Array(raw.utf8)
+    var out: [UInt8] = []
+    out.reserveCapacity(bytes.count)
+    func hexNibble(_ byte: UInt8) -> UInt8? {
+      if byte >= 48 && byte <= 57 { return byte - 48 }
+      if byte >= 65 && byte <= 70 { return byte - 55 }
+      if byte >= 97 && byte <= 102 { return byte - 87 }
+      return nil
+    }
+    var i = 0
+    while i < bytes.count {
+      let b = bytes[i]
+      if b == 43 {  // '+'
+        out.append(32)  // ' '
+        i += 1
+      } else if b == 37, i + 2 < bytes.count,
+        let hi = hexNibble(bytes[i + 1]),
+        let lo = hexNibble(bytes[i + 2])
+      {
+        out.append((hi << 4) | lo)
+        i += 3
+      } else {
+        out.append(b)
+        i += 1
+      }
+    }
+    return String(decoding: out, as: UTF8.self)
   }
 }

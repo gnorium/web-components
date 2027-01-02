@@ -79,6 +79,7 @@
       }
       let displayLabel = selectedLabel ?? defaultLabel
       let displayIcon = selectedItem?.icon ?? defaultIcon
+      let hasDisplayIcon = !(displayIcon?.isEmpty ?? true)
       let hasSelection = selectedValue != nil && !(selectedValue!.isEmpty && selectedLabel == nil)
       let widthClass = fullWidth ? "select-full-width" : "select-compact"
       let stateClass = "\(widthClass)\(disabled ? " select-disabled" : "")\(status == .error ? " select-error" : "")"
@@ -86,11 +87,11 @@
       let listboxID = id.isEmpty ? nil : "\(id)-listbox"
 
       var selectHandle = div {
-        if let icon = displayIcon {
-          span { icon }
-            .class("select-icon")
-            .ariaHidden(true)
-        }
+        span { displayIcon ?? "" }
+          .class("select-icon")
+          .ariaHidden(true)
+          .data("empty", !hasDisplayIcon)
+          .hidden(!hasDisplayIcon)
 
         span { displayLabel }
           .class("select-label")
@@ -133,6 +134,10 @@
 
       if !defaultLabel.isEmpty {
         selectHandle = selectHandle.data("default-label", defaultLabel)
+      }
+
+      if let defaultIcon, !defaultIcon.isEmpty {
+        selectHandle = selectHandle.data("default-icon", defaultIcon)
       }
 
       if let value = selectedValue {
@@ -245,6 +250,9 @@
           width(lineHeightSmall22)
           height(lineHeightSmall22)
         }
+        descendant(".select-icon[data-empty='true']") {
+          display(.none)
+        }
         descendant(".select-menu[data-expanded='true']") { display(.flex) }
       }
 
@@ -269,7 +277,7 @@
   import WebTypes
 
   private class SelectInstance: @unchecked Sendable {
-    private var select: DOM.Element
+    fileprivate var select: DOM.Element
     private var handle: DOM.Element?
     private var menu: DOM.Element?
     private var chevron: AnimatedUpDownChevronInstance?
@@ -277,7 +285,14 @@
     private var blurTimer: Int32 = 0
     private var requiredErrorID: String = ""
     private var defaultLabel: String = ""
+    private var defaultIcon: String = ""
     private var validation: (form: DOM.Element, listener: Int32)?
+    private var handleClickListener: Int32 = -1
+    private var handleKeydownListener: Int32 = -1
+    private var handleBlurListener: Int32 = -1
+    private var menuMousedownListener: Int32 = -1
+    private var menuSelectListener: Int32 = -1
+    private var menuNavListener: Int32 = -1
 
     var isConnected: Bool { select.isConnected }
 
@@ -295,6 +310,7 @@
         {
           defaultLabel = labelEl.textContent
         }
+        defaultIcon = h.getAttribute(data("default-icon")) ?? ""
       }
 
       bindEvents()
@@ -304,7 +320,7 @@
       guard let handle else { return }
 
       // Handle click - toggle menu
-      _ = handle.addEventListener(.click) { [self] _ in
+      handleClickListener = handle.addEventListener(.click) { [self] _ in
         guard let ariaDisabled = handle.getAttribute(.ariaDisabled),
           !stringEquals(ariaDisabled, "true")
         else { return }
@@ -317,7 +333,7 @@
       }
 
       // Handle keyboard navigation
-      _ = handle.addEventListener(.keydown) { [self] (event: Event) in
+      handleKeydownListener = handle.addEventListener(.keydown) { [self] (event: Event) in
         self.handleKeydown(event)
       }
 
@@ -325,11 +341,11 @@
       // never lose the menu before mouseup/click fires; close on real focusout
       // leaving the select or outside mousedown.
       if let menu {
-        _ = menu.addEventListener(.mousedown) { event in
+        menuMousedownListener = menu.addEventListener(.mousedown) { event in
           event.preventDefault()
         }
       }
-      _ = handle.addEventListener(.blur) { [self] _ in
+      handleBlurListener = handle.addEventListener(.blur) { [self] _ in
         if self.blurTimer != 0 {
           clearTimeout(self.blurTimer)
           self.blurTimer = 0
@@ -344,11 +360,11 @@
 
       // Listen for menu-item-select and keyboard navigation events from MenuView
       if let menu = menu {
-        _ = menu.addEventListener("menu-item-select") { [self] event in
+        menuSelectListener = menu.addEventListener("menu-item-select") { [self] event in
           let value = event.detail
           self.selectValue(value)
         }
-        _ = menu.addEventListener("menu-item-keyboard-nav") { [self] event in
+        menuNavListener = menu.addEventListener("menu-item-keyboard-nav") { [self] event in
           let optionID = event.detail
           if self.isOpen && !stringIsEmpty(optionID) {
             self.handle?.setAttribute("aria-activedescendant", optionID)
@@ -359,6 +375,14 @@
       bindRequiredValidation()
     }
 
+    private func unbindRequiredValidation() {
+      if let validation {
+        validation.form.removeEventListener(.submit, validation.listener)
+        self.validation = nil
+      }
+      select.removeAttribute(data("select-required-bound"))
+    }
+
     private func bindRequiredValidation() {
       guard let handle else { return }
       let isRequired =
@@ -367,7 +391,7 @@
       guard isRequired,
         !stringEquals(select.getAttribute(data("select-required-bound")) ?? "", "true"),
         let hiddenInput = select.querySelector(".select-hidden-input") as? HTML.HTMLInputElement,
-        let form = select.closest("form")
+        let form = FieldValidationHydration.owner(of: hiddenInput)
       else { return }
       select.setAttribute(data("select-required-bound"), "true")
 
@@ -380,7 +404,19 @@
       requiredErrorID = errorID
 
       let listener = form.addEventListener(.submit) { [self] (event: Event) in
-        guard !stringEquals(handle.getAttribute("aria-disabled") ?? "", "true") else { return }
+        guard self.select.isConnected, handle.isConnected, hiddenInput.isConnected else {
+          self.dispose()
+          SelectHydration.pruneDisconnected()
+          return
+        }
+        guard FieldValidationHydration.owner(of: hiddenInput)?.id == form.id else {
+          self.unbindRequiredValidation()
+          self.bindRequiredValidation()
+          return
+        }
+        guard !stringEquals(handle.getAttribute("aria-disabled") ?? "", "true"),
+          FieldValidationHydration.isEnabled(hiddenInput)
+        else { return }
         if stringIsEmpty(stringTrim(hiddenInput.value)) {
           let shouldFocus = !event.defaultPrevented
           event.preventDefault()
@@ -400,8 +436,39 @@
         validation.form.removeEventListener(.submit, validation.listener)
         self.validation = nil
       }
+      if let handle {
+        if handleClickListener >= 0 {
+          handle.removeEventListener(.click, handleClickListener)
+          handleClickListener = -1
+        }
+        if handleKeydownListener >= 0 {
+          handle.removeEventListener(.keydown, handleKeydownListener)
+          handleKeydownListener = -1
+        }
+        if handleBlurListener >= 0 {
+          handle.removeEventListener(.blur, handleBlurListener)
+          handleBlurListener = -1
+        }
+      }
+      if let menu {
+        if menuMousedownListener >= 0 {
+          menu.removeEventListener(.mousedown, menuMousedownListener)
+          menuMousedownListener = -1
+        }
+        if menuSelectListener >= 0 {
+          menu.removeEventListener("menu-item-select", menuSelectListener)
+          menuSelectListener = -1
+        }
+        if menuNavListener >= 0 {
+          menu.removeEventListener("menu-item-keyboard-nav", menuNavListener)
+          menuNavListener = -1
+        }
+      }
       if blurTimer != 0 { clearTimeout(blurTimer); blurTimer = 0 }
+      isOpen = false
       Self.openSelects.removeAll { $0.select.id == select.id }
+      select.removeAttribute(data("select-required-bound"))
+      select.removeAttribute(data("select-hydrated"))
     }
 
     private func showRequiredError(errorID: String) {
@@ -483,6 +550,51 @@
       Self.openSelects.removeAll { $0.select.id == select.id }
     }
 
+    private func updateIcon(from selectedItem: DOM.Element?) {
+      guard let handle else { return }
+      let iconSlot: DOM.Element
+      if let existing = select.querySelector(".select-icon") {
+        iconSlot = existing
+      } else {
+        let created = document.createElement(.span)
+        created.setAttribute("class", "select-icon")
+        created.setAttribute("aria-hidden", "true")
+        if let label = handle.querySelector(".select-label") {
+          handle.insertBefore(created, label)
+        } else {
+          handle.appendChild(created)
+        }
+        iconSlot = created
+      }
+
+      if let itemIcon = selectedItem?.querySelector(".menu-item-icon") {
+        let clones = itemIcon.querySelectorAll(":scope > *").map { $0.cloneNode(deep: true) }
+        if !clones.isEmpty {
+          iconSlot.replaceChildren(clones)
+          iconSlot.setAttribute(data("empty"), "false")
+          iconSlot.removeAttribute("hidden")
+          return
+        }
+        let text = itemIcon.textContent
+        if !stringIsEmpty(text) {
+          iconSlot.textContent = text
+          iconSlot.setAttribute(data("empty"), "false")
+          iconSlot.removeAttribute("hidden")
+          return
+        }
+      }
+
+      if !stringIsEmpty(defaultIcon) {
+        iconSlot.textContent = defaultIcon
+        iconSlot.setAttribute(data("empty"), "false")
+        iconSlot.removeAttribute("hidden")
+      } else {
+        iconSlot.textContent = ""
+        iconSlot.setAttribute(data("empty"), "true")
+        iconSlot.setAttribute("hidden", "")
+      }
+    }
+
     private func selectValue(_ value: String) {
       guard let handle = handle else { return }
 
@@ -490,9 +602,8 @@
       handle.dataset["value"] = value
 
       // Update hidden input for form submission
-      if let hiddenInput = select.querySelector(".select-hidden-input") as? HTML.HTMLInputElement {
-        hiddenInput.value = value
-      }
+      let hiddenInput = select.querySelector(".select-hidden-input") as? HTML.HTMLInputElement
+      hiddenInput?.value = value
 
       // Update label (find selected item from MenuView without CSS selector interpolation)
       var selectedItem: DOM.Element?
@@ -518,22 +629,14 @@
           label.textContent = resolvedText
           label.dataset["selected"] = stringIsEmpty(value) && stringIsEmpty(itemText) ? "false" : "true"
         }
-
-        // Update icon if present, preserving nested SVG icons without wiping them via textContent.
-        if let itemIcon = selectedItem.querySelector(".menu-item-icon"),
-          let existingIcon = select.querySelector(".select-icon")
-        {
-          let clones = itemIcon.querySelectorAll(":scope > *").map { $0.cloneNode(deep: true) }
-          if !clones.isEmpty {
-            existingIcon.replaceChildren(clones)
-          } else {
-            existingIcon.textContent = itemIcon.textContent
-          }
-        }
       } else if stringIsEmpty(value), let label = select.querySelector(".select-label") {
         label.textContent = defaultLabel
         label.dataset["selected"] = "false"
       }
+
+      // Always synchronize the persistent icon slot from the chosen item or
+      // default icon, clearing and hiding it when neither has an icon.
+      updateIcon(from: selectedItem)
 
       // Dispatch change event (bubbles so ancestor form dirty-trackers observe it)
       let event = CustomEvent(type: "select-change", detail: value, bubbles: true)
@@ -549,9 +652,12 @@
 
       closeMenu()
 
-      // Submit closest form if requested, preserving constraint validation and submit listeners.
-      if stringEquals(select.getAttribute(data("submit-form-on-change")) ?? "", "true") {
-        if let form = select.closest("form") as? HTML.HTMLFormElement {
+      // Submit owning form if requested, preserving constraint validation and submit listeners.
+      if select.isConnected,
+        stringEquals(select.getAttribute(data("submit-form-on-change")) ?? "", "true")
+      {
+        let ownerForm = hiddenInput.flatMap { FieldValidationHydration.owner(of: $0) } ?? select.closest("form")
+        if let form = ownerForm as? HTML.HTMLFormElement, form.isConnected {
           form.requestSubmit()
         }
       }
@@ -618,12 +724,20 @@
       fragments.removeAll(where: prune)
     }
 
+    private static func hasLiveInstance(for select: DOM.Element) -> Bool {
+      if let existing = instance?.instances, existing.contains(where: { $0.select.id == select.id }) {
+        return true
+      }
+      return fragments.contains(where: { $0.select.id == select.id })
+    }
+
     /// The selects a fragment brought in after the page was hydrated, each
     /// bound once.
     public static func hydrate(in root: DOM.Element) {
       pruneDisconnected()
       for select in root.querySelectorAll(".select-view") {
-        guard !select.hasAttribute("data-select-hydrated") else { continue }
+        guard !hasLiveInstance(for: select) else { continue }
+        select.removeAttribute(data("select-required-bound"))
         select.setAttribute(data("select-hydrated"), "true")
         fragments.append(SelectInstance(select: select))
       }
@@ -632,7 +746,8 @@
 
     private func hydrateAllSelects() {
       for select in document.querySelectorAll(".select-view") {
-        guard !select.hasAttribute("data-select-hydrated") else { continue }
+        guard !Self.hasLiveInstance(for: select) else { continue }
+        select.removeAttribute(data("select-required-bound"))
         select.setAttribute(data("select-hydrated"), "true")
         instances.append(SelectInstance(select: select))
       }

@@ -923,10 +923,10 @@ public struct AccordionView: HTMLContent {
       guard !stopped else { return }
       stopped = true
       if timer != 0 { window.clearTimeout(timer); timer = 0 }
-      if wheelListener >= 0 { window.removeEventListener("wheel", wheelListener); wheelListener = -1 }
-      if touchListener >= 0 { window.removeEventListener("touchstart", touchListener); touchListener = -1 }
-      if keyListener >= 0 { window.removeEventListener("keydown", keyListener); keyListener = -1 }
-      if mouseListener >= 0 { window.removeEventListener("mousedown", mouseListener); mouseListener = -1 }
+      if wheelListener >= 0 { window.removeEventListener("wheel", wheelListener, capture: true); wheelListener = -1 }
+      if touchListener >= 0 { window.removeEventListener("touchstart", touchListener, capture: true); touchListener = -1 }
+      if keyListener >= 0 { window.removeEventListener("keydown", keyListener, capture: true); keyListener = -1 }
+      if mouseListener >= 0 { window.removeEventListener("mousedown", mouseListener, capture: true); mouseListener = -1 }
     }
 
     private func look() {
@@ -978,10 +978,20 @@ public struct AccordionView: HTMLContent {
     }
 
     private static func revealFragment() {
+      revealGeneration += 1
+      let generation = revealGeneration
+      activeHold?.stop()
+      activeHold = nil
+
       let hash = location.hash
       guard stringStartsWith(hash, "#") else { return }
-      let id = stringRemovePrefix(hash, "#")
-      guard !stringIsEmpty(id), let target = document.getElementById(id) else { return }
+      let rawID = stringRemovePrefix(hash, "#")
+      guard !stringIsEmpty(rawID) else { return }
+      let decodedID = decodeURIComponent(rawID)
+      guard !stringIsEmpty(decodedID),
+        let target = document.getElementById(decodedID)
+          ?? (!stringEquals(decodedID, rawID) ? document.getElementById(rawID) : nil)
+      else { return }
       let details = target.classList.contains("accordion-details") ? target : target.closest(".accordion-details")
       guard let details else { return }
       var closed = false
@@ -997,8 +1007,6 @@ public struct AccordionView: HTMLContent {
       // their height), pushing it out of the window: landed on, the
       // target is held at the window's top until the page stands still
       // (`FragmentHold`). One the browser opened itself is held too.
-      revealGeneration += 1
-      let generation = revealGeneration
       window.setScrollRestoration(manual: true)
       let reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
       let smooth = closed && !reduced

@@ -29,6 +29,101 @@ public enum LocalTimeSortKey {
   public static func epochMillisSortValue(_ epochMs: Int64) -> String {
     int64ToString(epochMs)
   }
+
+  /// Parses an ISO-8601 timestamp (`YYYY-MM-DD[T ]HH:MM[:SS[.fff...]](Z|[+-]HH:?MM)`,
+  /// including signed or expanded years supported by `CalendarDate.parse`) into exact
+  /// integer milliseconds since the Unix epoch without floating-point truncation or
+  /// accepting trailing garbage / incomplete timezone offsets.
+  public static func parseISOEpochMillis(_ iso: String) -> Int64? {
+    let bytes = Array(iso.utf8)
+    guard bytes.count >= 17 else { return nil }
+
+    var sepIndex = -1
+    var scan = 10
+    while scan < bytes.count && scan <= 13 {
+      if bytes[scan] == 84 || bytes[scan] == 32 {  // 'T' or ' '
+        sepIndex = scan
+        break
+      }
+      scan += 1
+    }
+    guard sepIndex >= 10, sepIndex + 6 <= bytes.count else { return nil }
+
+    func twoDigits(at offset: Int) -> Int? {
+      guard offset + 2 <= bytes.count else { return nil }
+      let b0 = bytes[offset]
+      let b1 = bytes[offset + 1]
+      guard b0 >= 48 && b0 <= 57 && b1 >= 48 && b1 <= 57 else { return nil }
+      return Int(b0 - 48) * 10 + Int(b1 - 48)
+    }
+
+    guard let day = CalendarDate.parse(stringSubstring(iso, from: 0, to: sepIndex)),
+      let time = TimeOfDay.parse(stringSubstring(iso, from: sepIndex + 1, to: sepIndex + 6))
+    else { return nil }
+
+    var pos = sepIndex + 6
+    var wholeSeconds: Int64 = 0
+    var millis: Int64 = 0
+
+    if pos < bytes.count, bytes[pos] == 58 {  // ':'
+      pos += 1
+      guard let sec = twoDigits(at: pos), sec >= 0, sec <= 60 else { return nil }
+      wholeSeconds = Int64(sec)
+      pos += 2
+      if pos < bytes.count, bytes[pos] == 46 {  // '.'
+        pos += 1
+        let fracStart = pos
+        var fracDigits = 0
+        var fracMillis: Int64 = 0
+        while pos < bytes.count, bytes[pos] >= 48, bytes[pos] <= 57 {
+          let digit = Int64(bytes[pos] - 48)
+          if fracDigits == 0 {
+            fracMillis += digit * 100
+          } else if fracDigits == 1 {
+            fracMillis += digit * 10
+          } else if fracDigits == 2 {
+            fracMillis += digit
+          }
+          fracDigits += 1
+          pos += 1
+        }
+        guard pos > fracStart else { return nil }
+        millis = fracMillis
+      }
+    }
+
+    guard pos < bytes.count else { return nil }
+    let tz = bytes[pos]
+    var offsetMinutes: Int64 = 0
+    if tz == 90 || tz == 122 {  // 'Z' / 'z'
+      pos += 1
+    } else if tz == 43 || tz == 45 {  // '+' / '-'
+      let sign: Int64 = tz == 43 ? 1 : -1
+      pos += 1
+      guard let offH = twoDigits(at: pos), offH >= 0, offH <= 23 else { return nil }
+      pos += 2
+      if pos < bytes.count, bytes[pos] == 58 {  // ':'
+        pos += 1
+      }
+      guard let offM = twoDigits(at: pos), offM >= 0, offM <= 59 else { return nil }
+      pos += 2
+      offsetMinutes = sign * Int64(offH * 60 + offM)
+    } else {
+      return nil
+    }
+    guard pos == bytes.count else { return nil }
+
+    let utcMinutes = Int64(day.dayNumber) * 1_440 + Int64(time.minutes) - offsetMinutes
+    let (utcSeconds, mulSecOverflow) = utcMinutes.multipliedReportingOverflow(by: 60)
+    guard !mulSecOverflow else { return nil }
+    let (totalSeconds, addSecOverflow) = utcSeconds.addingReportingOverflow(wholeSeconds)
+    guard !addSecOverflow else { return nil }
+    let (secMillis, mulMsOverflow) = totalSeconds.multipliedReportingOverflow(by: 1_000)
+    guard !mulMsOverflow else { return nil }
+    let (epochMs, addMsOverflow) = secMillis.addingReportingOverflow(millis)
+    guard !addMsOverflow else { return nil }
+    return epochMs
+  }
 }
 
 #if SERVER
@@ -132,6 +227,16 @@ public enum LocalTimeSortKey {
         }
     }
 
+    /// Canonical integer epoch milliseconds for `date`, shared by `iso(_:)`,
+    /// `sortValue(_:format:)`, and `text(_:format:fallbackSuffix:)`.
+    static func epochMillis(_ date: Date) -> Int64 {
+      let rawMillis = (date.timeIntervalSince1970 * 1_000.0).rounded(.down)
+      guard rawMillis.isFinite, rawMillis >= Double(Int64.min), rawMillis < Double(Int64.max) else {
+        return 0
+      }
+      return Int64(rawMillis)
+    }
+
     /// The stamp's words, drawn by integer arithmetic on the calendar—never
     /// a `DateFormatter`. On Linux a formatter given the reader's zone hands
     /// it to CoreFoundation, which loads the zone's file from the image's
@@ -146,7 +251,8 @@ public enum LocalTimeSortKey {
     /// 2026" (the day) or "9:10 AM" (the time), the last two in the reader's
     /// zone.
     static func text(_ date: Date, format: Format, fallbackSuffix: String) -> String {
-      let seconds = Int64(date.timeIntervalSince1970.rounded(.down))
+      let epochMs = epochMillis(date)
+      let seconds = epochMs / 1_000 - (epochMs % 1_000 < 0 ? 1 : 0)
       let utcMinutes = seconds / 60 - (seconds % 60 < 0 ? 1 : 0)
       switch format {
       case .date:
@@ -168,10 +274,8 @@ public enum LocalTimeSortKey {
     /// `YYYYMMDD` for `.date`, seconds since midnight `0...86399` for `.time`,
     /// and UTC epoch milliseconds for `.dateTime` / `.instant`.
     public static func sortValue(_ date: Date, format: Format) -> String {
-      let rawMillis = (date.timeIntervalSince1970 * 1_000.0).rounded(.down)
-      let epochMs: Int64 = rawMillis.isFinite && rawMillis >= Double(Int64.min) && rawMillis < Double(Int64.max)
-        ? Int64(rawMillis) : 0
-      let seconds = Int64(date.timeIntervalSince1970.rounded(.down))
+      let epochMs = epochMillis(date)
+      let seconds = epochMs / 1_000 - (epochMs % 1_000 < 0 ? 1 : 0)
       let utcMinutes = seconds / 60 - (seconds % 60 < 0 ? 1 : 0)
       let second = Int(((seconds % 60) + 60) % 60)
       switch format {
@@ -186,14 +290,30 @@ public enum LocalTimeSortKey {
       }
     }
 
-    /// The `datetime` attribute: ISO 8601 in UTC to the second
-    /// ("2026-06-15T09:10:05Z"), as `ISO8601DateFormatter` wrote it.
+    /// The `datetime` attribute: ISO 8601 in UTC from integer epoch milliseconds,
+    /// serializing nonzero milliseconds (e.g. `"2026-06-15T09:10:05.250Z"`) so
+    /// hydration preserves sub-second sort precision.
     static func iso(_ date: Date) -> String {
-      let seconds = Int64(date.timeIntervalSince1970.rounded(.down))
+      let epochMs = epochMillis(date)
+      let seconds = epochMs / 1_000 - (epochMs % 1_000 < 0 ? 1 : 0)
+      let millis = Int(epochMs - seconds * 1_000)
       let days = seconds / 86_400 - (seconds % 86_400 < 0 ? 1 : 0)
       let ofDay = Int(seconds - days * 86_400)
       let day = CalendarDate(dayNumber: Int(days))
-      return "\(day.iso)T\(TimeOfDay.twoDigits(ofDay / 3_600)):\(TimeOfDay.twoDigits(ofDay / 60 % 60)):\(TimeOfDay.twoDigits(ofDay % 60))Z"
+      let base =
+        "\(day.iso)T\(TimeOfDay.twoDigits(ofDay / 3_600)):\(TimeOfDay.twoDigits(ofDay / 60 % 60)):\(TimeOfDay.twoDigits(ofDay % 60))"
+      if millis == 0 {
+        return "\(base)Z"
+      }
+      let frac = String(
+        decoding: [
+          UInt8(48 + millis / 100),
+          UInt8(48 + (millis / 10) % 10),
+          UInt8(48 + millis % 10),
+        ],
+        as: UTF8.self
+      )
+      return "\(base).\(frac)Z"
     }
   }
 #endif
@@ -243,8 +363,8 @@ public enum LocalTimeSortKey {
         // A table's "on" or "at" cell: the day or the time alone, in the
         // reader's clock.
         if !stringIsEmpty(format), !stringEquals(format, "date-time") {
-          guard let epochMs = Self.parseISOEpochMillis(iso) else { continue }
-          let moment = JSDate(time: epochMs)
+          guard let epochMs = LocalTimeSortKey.parseISOEpochMillis(iso) else { continue }
+          let moment = JSDate(time: Double(epochMs))
           let text = stringEquals(format, "date")
             ? CalendarDate(year: moment.fullYear, month: moment.month + 1, day: moment.date).display
             : TimeOfDay(hour: moment.hours, minute: moment.minutes).text12
@@ -280,7 +400,7 @@ public enum LocalTimeSortKey {
         if stringContains(element.className, "tooltip-trigger"), bubble == nil { continue }
         let localString: String?
         if stringEquals(format, "dot") {
-          localString = Self.parseISOEpochMillis(iso).map(Self.formatDotDateTime(epochMs:))
+          localString = LocalTimeSortKey.parseISOEpochMillis(iso).map { Self.formatDotDateTime(epochMs: Double($0)) }
         } else {
           localString = formatLocalDate(iso)
         }
@@ -303,23 +423,20 @@ public enum LocalTimeSortKey {
     /// Computes the standardized `data-sort-value` for an ISO-8601 timestamp and
     /// `LocalTimeView.Format` string in the browser's local timezone.
     public static func sortValue(iso: String, format: String) -> String? {
-      guard let epochMs = parseISOEpochMillis(iso) else { return nil }
+      guard let epochMs = LocalTimeSortKey.parseISOEpochMillis(iso) else { return nil }
       if stringEquals(format, "date") {
-        let moment = JSDate(time: epochMs)
+        let moment = JSDate(time: Double(epochMs))
         return LocalTimeSortKey.dateSortValue(
           year: moment.fullYear, month: moment.month + 1, day: moment.date)
       }
       if stringEquals(format, "time") {
-        let moment = JSDate(time: epochMs)
-        let seconds = Int64((epochMs / 1_000.0).rounded(.down))
+        let moment = JSDate(time: Double(epochMs))
+        let seconds = epochMs / 1_000 - (epochMs % 1_000 < 0 ? 1 : 0)
         let second = Int(((seconds % 60) + 60) % 60)
         return LocalTimeSortKey.timeSortValue(
           hour: moment.hours, minute: moment.minutes, second: second)
       }
-      guard epochMs.isFinite, epochMs >= Double(Int64.min), epochMs < Double(Int64.max) else {
-        return nil
-      }
-      return LocalTimeSortKey.epochMillisSortValue(Int64(epochMs.rounded(.down)))
+      return LocalTimeSortKey.epochMillisSortValue(epochMs)
     }
 
     /// Writes `data-sort-value` on a `<time datetime="...">` element from its
@@ -342,63 +459,6 @@ public enum LocalTimeSortKey {
           refreshSortValue(on: stamp)
         }
       }
-    }
-
-    /// Parses an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM[:SS[.fff]](Z|[+-]HH:?MM)`)
-    /// into milliseconds since the Unix epoch without stripping timezone offsets.
-    private static func parseISOEpochMillis(_ iso: String) -> Double? {
-      let bytes = Array(iso.utf8)
-      guard bytes.count >= 16, bytes[10] == 84 || bytes[10] == 32, bytes[13] == 58 else { return nil }
-      guard let day = CalendarDate.parse(stringSubstring(iso, from: 0, to: 10)),
-        let time = TimeOfDay.parse(stringSubstring(iso, from: 11, to: 16))
-      else { return nil }
-      var pos = 16
-      var seconds: Double = 0
-      if pos + 2 < bytes.count, bytes[pos] == 58,
-        let sec = parseInt(stringSubstring(iso, from: pos + 1, to: pos + 3)),
-        sec >= 0, sec <= 60
-      {
-        seconds = Double(sec)
-        pos += 3
-        if pos < bytes.count, bytes[pos] == 46 {
-          pos += 1
-          let fracStart = pos
-          var scale = 0.1
-          while pos < bytes.count, bytes[pos] >= 48, bytes[pos] <= 57 {
-            if pos - fracStart < 3 {
-              seconds += Double(bytes[pos] - 48) * scale
-              scale *= 0.1
-            }
-            pos += 1
-          }
-        }
-      }
-      var offsetMinutes: Int64 = 0
-      if pos < bytes.count {
-        let tz = bytes[pos]
-        if tz == 90 || tz == 122 {  // 'Z' / 'z'
-          offsetMinutes = 0
-        } else if tz == 43 || tz == 45 {  // '+' / '-'
-          let sign: Int64 = tz == 43 ? 1 : -1
-          pos += 1
-          guard pos + 2 <= bytes.count,
-            let offH = parseInt(stringSubstring(iso, from: pos, to: pos + 2)),
-            offH >= 0, offH <= 23
-          else { return nil }
-          pos += 2
-          var offM = 0
-          if pos < bytes.count, bytes[pos] == 58 { pos += 1 }
-          if pos + 2 <= bytes.count {
-            guard let parsedM = parseInt(stringSubstring(iso, from: pos, to: pos + 2)),
-              parsedM >= 0, parsedM <= 59
-            else { return nil }
-            offM = parsedM
-          }
-          offsetMinutes = sign * Int64(offH * 60 + offM)
-        }
-      }
-      let utcMinutes = Int64(day.dayNumber) * 1_440 + Int64(time.minutes) - offsetMinutes
-      return Double(utcMinutes) * 60_000.0 + seconds * 1_000.0
     }
   }
 #endif

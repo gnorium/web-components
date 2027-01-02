@@ -234,6 +234,39 @@ public enum FieldValidationARIA {
       || stringEquals(upper, "TEXTAREA")
       || stringEquals(upper, "SELECT")
   }
+
+  /// How a control's `form` attribute resolves its owning form per HTML form
+  /// association rules: an absent attribute inherits the nearest enclosing
+  /// `<form>`, a present-but-empty `form=""` has no owner, and a non-empty ID
+  /// targets that `<form>` element exclusively.
+  public enum FormOwnerTarget: Equatable, Sendable {
+    case enclosing
+    case none
+    case elementID(String)
+
+    public static func == (lhs: FormOwnerTarget, rhs: FormOwnerTarget) -> Bool {
+      switch (lhs, rhs) {
+      case (.enclosing, .enclosing), (.none, .none):
+        return true
+      case (.elementID(let a), .elementID(let b)):
+        return stringEquals(a, b)
+      default:
+        return false
+      }
+    }
+  }
+
+  /// Resolves a control's `form` content attribute without falling back to the
+  /// enclosing `<form>` when `form=""` is explicitly present.
+  public static func formOwnerTarget(formAttribute: String?) -> FormOwnerTarget {
+    guard case .some(let named) = formAttribute else { return .enclosing }
+    return stringIsEmpty(named) ? .none : .elementID(named)
+  }
+
+  /// Selector matching every constrained native form control evaluated by
+  /// `FieldValidationHydration`.
+  public static let controlSelector =
+    "input[required], input[minlength], input[maxlength], input[pattern], input[type='email'], input[type='url'], input[data-matches], textarea[required], textarea[minlength], textarea[maxlength], select[required]"
 }
 
 #if CLIENT
@@ -260,8 +293,7 @@ public enum FieldValidationARIA {
   public class FieldValidationHydration: @unchecked Sendable {
     public static nonisolated(unsafe) var instance: FieldValidationHydration?
 
-    static let controls =
-      "input[required], input[minlength], input[maxlength], input[pattern], input[type='email'], input[type='url'], input[data-matches], textarea[required], textarea[minlength], textarea[maxlength]"
+    static let controls = FieldValidationARIA.controlSelector
 
     public static func hydrateIfPresent() {
       let hasNoValidateForm = document.querySelector("form[novalidate]") != nil
@@ -292,7 +324,7 @@ public enum FieldValidationARIA {
 
       // Not on blur: a message drawn as a field loses focus moves the
       // button under the pointer, and the click that blurred it misses.
-      _ = document.addEventListener(.input) { event in
+      let revalidateFromEvent: @Sendable (Event) -> Void = { event in
         if let control = FieldValidationHydration.control(event.target),
           let form = FieldValidationHydration.owner(of: control)
         {
@@ -315,6 +347,8 @@ public enum FieldValidationARIA {
           }
         }
       }
+      _ = document.addEventListener(.input, revalidateFromEvent)
+      _ = document.addEventListener(.change, revalidateFromEvent)
 
       syncServerRenderedErrors()
     }
@@ -355,27 +389,40 @@ public enum FieldValidationARIA {
     }
 
     /// The form an element belongs to, as the platform's `form` property
-    /// says: the one its `form` attribute names, else the one it stands in.
+    /// says: when a `form` attribute is present, only the `<form>` with that
+    /// non-empty ID owns it (`form=""` has no owner); otherwise the nearest
+    /// enclosing `<form>`.
     public static func owner(of element: DOM.Element) -> DOM.Element? {
-      if let named = element.getAttribute("form"), !stringIsEmpty(named) {
+      switch FieldValidationARIA.formOwnerTarget(formAttribute: element.getAttribute("form")) {
+      case .enclosing:
+        return element.closest("form")
+      case .none:
+        return nil
+      case .elementID(let named):
         guard let candidate = document.getElementById(named), stringEquals(candidate.tagName, "FORM") else {
           return nil
         }
         return candidate
       }
-      return element.closest("form")
     }
 
-    /// A form's constrained controls: inside it, and those naming it by
-    /// their `form` attribute from elsewhere on the page.
+    /// A form's constrained controls in document order, filtered strictly by
+    /// resolved owner form so descendants pointing to another form (or
+    /// `form=""`) are excluded and external controls naming this form appear
+    /// in true document order.
     static func controls(of form: DOM.Element) -> [DOM.Element] {
-      var out = form.querySelectorAll(controls)
-      if let id = form.getAttribute("id"), !stringIsEmpty(id) {
-        for control in document.querySelectorAll(controls) {
-          guard let named = control.getAttribute("form"), stringEquals(named, id) else { continue }
-          guard control.closest("form")?.id != form.id else { continue }
-          out.append(control)
-        }
+      let candidates: [DOM.Element]
+      if form.isConnected,
+        let id = form.getAttribute("id"),
+        !stringIsEmpty(id)
+      {
+        candidates = document.querySelectorAll(controls)
+      } else {
+        candidates = form.querySelectorAll(controls)
+      }
+      var out: [DOM.Element] = []
+      for control in candidates where owner(of: control)?.id == form.id {
+        out.append(control)
       }
       return out
     }
@@ -460,6 +507,7 @@ public enum FieldValidationARIA {
       let value: String
       let validity: HTML.ValidityState
       var isCheckbox = false
+      var isSelect = false
       if let input = control as? HTML.HTMLInputElement {
         value = input.value
         validity = input.validity
@@ -467,12 +515,20 @@ public enum FieldValidationARIA {
       } else if let textArea = control as? HTML.HTMLTextAreaElement {
         value = textArea.value
         validity = textArea.validity
+      } else if let select = control as? HTML.HTMLSelectElement {
+        value = select.value
+        validity = HTML.HTMLInputElement(id: select.id).validity
+        isSelect = true
       } else {
         return nil
       }
 
       if validity.valueMissing {
-        return said(control, "data-value-missing", isCheckbox ? "Check this box to continue." : "Fill in this field.")
+        let fallback =
+          isCheckbox
+          ? "Check this box to continue."
+          : (isSelect ? "Select an option." : "Fill in this field.")
+        return said(control, "data-value-missing", fallback)
       }
       if validity.typeMismatch {
         let type = control.getAttribute("type") ?? ""
@@ -514,6 +570,8 @@ public enum FieldValidationARIA {
             guard stringEquals(input.value, value) else { return }
           } else if let textArea = control as? HTML.HTMLTextAreaElement {
             guard stringEquals(textArea.value, value) else { return }
+          } else if let select = control as? HTML.HTMLSelectElement {
+            guard stringEquals(select.value, value) else { return }
           }
         }
         _ = control.setAttribute("data-remote-error", text)

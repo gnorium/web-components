@@ -265,4 +265,99 @@ final class TabsThemeA11yTests: XCTestCase {
     XCTAssertEqual(attribute("aria-pressed", in: toggleButtons[0]), "true")
     XCTAssertEqual(attribute("aria-pressed", in: toggleButtons[1]), "false")
   }
+
+  func testTabsFlowAxisHandlesHorizontalAndVerticalWritingModes() {
+    let horizontalLTR = TabsFlowAxis(writingMode: "horizontal-tb", direction: "ltr")
+    XCTAssertFalse(horizontalLTR.isVertical)
+    XCTAssertFalse(horizontalLTR.isInlineReversed)
+    XCTAssertEqual(horizontalLTR.keyDelta(for: "ArrowLeft"), -1)
+    XCTAssertEqual(horizontalLTR.keyDelta(for: "ArrowRight"), 1)
+    XCTAssertNil(horizontalLTR.keyDelta(for: "ArrowUp"))
+    XCTAssertNil(horizontalLTR.keyDelta(for: "ArrowDown"))
+    XCTAssertEqual(horizontalLTR.scrollDelta(direction: 1).x, 200)
+    XCTAssertEqual(horizontalLTR.scrollDelta(direction: 1).y, 0)
+
+    let horizontalRTL = TabsFlowAxis(writingMode: "horizontal-tb", direction: "rtl")
+    XCTAssertEqual(horizontalRTL.keyDelta(for: "ArrowLeft"), 1)
+    XCTAssertEqual(horizontalRTL.keyDelta(for: "ArrowRight"), -1)
+    XCTAssertEqual(horizontalRTL.scrollDelta(direction: 1).x, -200)
+    XCTAssertEqual(horizontalRTL.scrollDelta(direction: 1).y, 0)
+
+    for mode in ["vertical-rl", "vertical-lr"] {
+      let verticalLTR = TabsFlowAxis(writingMode: mode, direction: "ltr")
+      XCTAssertTrue(verticalLTR.isVertical, mode)
+      XCTAssertFalse(verticalLTR.isInlineReversed, mode)
+      XCTAssertEqual(verticalLTR.keyDelta(for: "ArrowUp"), -1, mode)
+      XCTAssertEqual(verticalLTR.keyDelta(for: "ArrowDown"), 1, mode)
+      XCTAssertNil(verticalLTR.keyDelta(for: "ArrowLeft"), mode)
+      XCTAssertNil(verticalLTR.keyDelta(for: "ArrowRight"), mode)
+      XCTAssertEqual(verticalLTR.scrollDelta(direction: 1).x, 0, mode)
+      XCTAssertEqual(verticalLTR.scrollDelta(direction: 1).y, 200, mode)
+      XCTAssertEqual(verticalLTR.scrollDelta(direction: -1).y, -200, mode)
+
+      let state = verticalLTR.scrollState(
+        scrollWidth: 48, clientWidth: 48, scrollLeft: 0,
+        scrollHeight: 600, clientHeight: 200, scrollTop: 50
+      )
+      XCTAssertTrue(state.hasOverflow, mode)
+      XCTAssertTrue(state.canScrollPrev, mode)
+      XCTAssertTrue(state.canScrollNext, mode)
+    }
+
+    let verticalRTL = TabsFlowAxis(writingMode: "vertical-rl", direction: "rtl")
+    XCTAssertTrue(verticalRTL.isVertical)
+    XCTAssertTrue(verticalRTL.isInlineReversed)
+    XCTAssertEqual(verticalRTL.keyDelta(for: "ArrowUp"), 1)
+    XCTAssertEqual(verticalRTL.keyDelta(for: "ArrowDown"), -1)
+    XCTAssertEqual(verticalRTL.scrollDelta(direction: 1).y, -200)
+  }
+
+  func testFragmentHostFormResolutionHonorsSubmitterOverrides() {
+    XCTAssertTrue(
+      FragmentHostFormResolution.shouldInterceptGET(
+        submitterFormMethod: nil, formMethod: "get", submitterFormTarget: nil, formTarget: nil
+      )
+    )
+    XCTAssertFalse(
+      FragmentHostFormResolution.shouldInterceptGET(
+        submitterFormMethod: "post", formMethod: "get", submitterFormTarget: nil, formTarget: nil
+      )
+    )
+    XCTAssertTrue(
+      FragmentHostFormResolution.shouldInterceptGET(
+        submitterFormMethod: "GET", formMethod: "post", submitterFormTarget: nil, formTarget: nil
+      )
+    )
+    XCTAssertFalse(
+      FragmentHostFormResolution.shouldInterceptGET(
+        submitterFormMethod: nil, formMethod: "get", submitterFormTarget: "_blank", formTarget: nil
+      )
+    )
+    XCTAssertEqual(
+      FragmentHostFormResolution.effectiveAction(
+        submitterFormAction: "/records/export", formAction: "/records", hostBase: "/base"
+      ),
+      "/records/export"
+    )
+    XCTAssertEqual(
+      FragmentHostFormResolution.effectiveAction(
+        submitterFormAction: nil, formAction: "/records", hostBase: "/base"
+      ),
+      "/records"
+    )
+    XCTAssertEqual(
+      FragmentHostFormResolution.effectiveAction(
+        submitterFormAction: "", formAction: "/records", hostBase: "/base"
+      ),
+      "/base"
+    )
+    XCTAssertEqual(
+      FragmentHostFormResolution.targetURL(action: "/records?tab=a#sec", query: "sort=date"),
+      "/records?tab=a&sort=date#sec"
+    )
+    XCTAssertEqual(
+      FragmentHostFormResolution.targetURL(action: "/records#sec", query: "sort=date"),
+      "/records?sort=date#sec"
+    )
+  }
 }
