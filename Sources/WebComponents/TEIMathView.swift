@@ -149,13 +149,37 @@
       .class("tei-math-view")
       .data("display", formula.display ? "block" : "inline")
       .style {
+        // MathML Core always lays out horizontally; isolate from vertical
+        // document containers so fractions, roots, and operators keep their
+        // horizontal axes.
+        selector("&") {
+          CSS.Property("writing-mode", "horizontal-tb")
+        }
         // A formula set on its own line scrolls within the page's width
-        // rather than widening it.
+        // rather than widening it, with block padding so tall display
+        // fractions and matrices never clip vertically.
         selector("&[data-display='block']") {
           display(.block)
           maxWidth(perc(100))
           overflowX(.auto)
           overflowY(.visible)
+          paddingBlock(spacing4)
+        }
+        // Inside vertical writing-mode containers the physical X axis is the
+        // block axis (columns grow horizontally), so avoid constraining
+        // horizontal display formulas to a vertical column's physical width.
+        selector(
+          ".tei-view[data-writing-mode^='vertical'] &[data-display='block']",
+          ".tei-view .tei-page-translation[data-writing-mode^='vertical'] &[data-display='block']"
+        ) {
+          maxWidth(.none)
+          overflowX(.visible)
+        }
+        selector(
+          ".tei-view[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) &[data-display='block']"
+        ) {
+          maxWidth(perc(100))
+          overflowX(.auto)
         }
         selector("& .tei-math-enclose", "& .tei-math-enclose-layer") {
           position(.relative)

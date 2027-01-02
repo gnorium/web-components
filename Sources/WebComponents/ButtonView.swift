@@ -1371,6 +1371,10 @@ public struct ButtonView: HTMLContent {
             display(.flex)
             alignItems(.center)
             justifyContent(.center)
+            // Keep decorative `aria-hidden` icons transparent to pointer
+            // hit-testing so clicks anywhere inside the button target the
+            // owning control directly (`elementFromPoint` / `event.target`).
+            pointerEvents(.none)
           }
           // The box is as wide as its icon and as tall as the button's
           // line (ButtonSize.iconSize), so the icon fills the label's line.
@@ -1579,6 +1583,10 @@ public struct ButtonView: HTMLContent {
             display(.flex)
             alignItems(.center)
             justifyContent(.center)
+            // Keep decorative `aria-hidden` icons transparent to pointer
+            // hit-testing so clicks anywhere inside the button target the
+            // owning control directly (`elementFromPoint` / `event.target`).
+            pointerEvents(.none)
           }
           // The box is as wide as its icon and as tall as the button's
           // line (ButtonSize.iconSize), so the icon fills the label's line.

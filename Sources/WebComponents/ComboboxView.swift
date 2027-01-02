@@ -683,7 +683,22 @@ public struct ComboboxView: HTMLContent {
     /// suggestion's name where the value is one, else the value as typed.
     private func showValue() {
       let current = value
-      guard !stringEquals(Self.valueOf(text, among: own), current) else { return }
+      let typed = text
+      let defaultText = field.getAttribute("value") ?? ""
+      // Preserve edits typed into the visible input before secondary hydration
+      // ran instead of overwriting them with the stale hidden input value.
+      if !stringIsEmpty(typed), !stringEquals(typed, defaultText) {
+        let resolved = Self.valueOf(typed, among: own)
+        if !stringEquals(resolved, current) {
+          (hidden as? HTML.HTMLInputElement)?.value = resolved
+        }
+        for option in own {
+          let chosen = !stringIsEmpty(resolved) && stringEquals(option.getAttribute(data("value")) ?? "", resolved)
+          option.setAttribute(data("chosen"), chosen)
+        }
+        return
+      }
+      guard !stringEquals(Self.valueOf(typed, among: own), current) else { return }
       (field as? HTML.HTMLInputElement)?.value = Self.display(of: current, among: own)
       for option in own {
         let chosen = !stringIsEmpty(current) && stringEquals(option.getAttribute(data("value")) ?? "", current)

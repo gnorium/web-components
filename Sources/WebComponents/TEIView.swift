@@ -1352,6 +1352,7 @@ public enum TEISentenceSelection {
           let rawContainer = chunk.first?.columnPath[columnDepth].rend ?? ""
           let marginSource = columns.isEmpty ? rawContainer : TEIRendition.inColumns(rawContainer, of: columns)
           let style = (TEIRendition.columnGap(of: rawContainer).map { "--tei-column-gap:\($0);" } ?? "")
+            + (TEIRendition.columnTracks(of: rawContainer).map { "grid-template-columns:\($0);" } ?? "")
             + TEIRendition.columnMargins(of: marginSource)
           nextGroupIndex += 1
           let groupPath = columnGroupPrefix.isEmpty ? "\(nextGroupIndex)" : "\(columnGroupPrefix).\(nextGroupIndex)"
@@ -1783,20 +1784,49 @@ public enum TEISentenceSelection {
       return nil
     }
 
-    /// How far before its type area's start a page sets a line, in its em (user,
-    /// 2026-11-03): the most a block or a line starts before it (a negative
-    /// `margin-inline-start`, in its own type's em, Hamlet Q1's title page's
-    /// "Tragicall Hiſtorie of" 2.2 em out), 0 for none. Reflowed, the type area
-    /// keeps that much room either side, so no line runs out of sight
-    /// (`--tei-reflow-outdent`, in rem: the page's em is the root's, 16 px,
-    /// wherever a box of another size reads it).
+    /// How far before its type area's start a page sets a line, in root/body em
+    /// (user, 2026-11-03): the most a block, box, or line starts before it (a
+    /// negative `margin-inline-start`, in its own type's `em` or body `rem`,
+    /// e.g. Hamlet Q1's title page's "Tragicall Hiſtorie of" 2.2 em out or
+    /// calibrated `-2.1rem` outdented lines), 0 for none. Reflowed—and in
+    /// facsimile mode whenever the outdent exceeds the page's start margin—the
+    /// page keeps at least that much room at inline-start so no line runs out
+    /// of sight (`--tei-reflow-outdent`, in rem: the page's em is the root's,
+    /// 16 px, wherever a box of another size reads it).
     static func outdent(of lines: [TEILine]) -> Double {
-      lines.reduce(0) { most, line in
-        let set = TEIRendition.css(from: line.rend, only: ["margin-inline-start"])
-        guard set.hasPrefix("margin-inline-start:-"), set.hasSuffix("em;"), !set.hasSuffix("rem;"),
-          let value = Double(set.dropFirst("margin-inline-start:-".count).dropLast(3))
-        else { return most }
-        return max(most, value * (TEIRendition.fontSize(of: line.rend) ?? 1))
+      func inlineStartRem(in rend: String) -> Double {
+        let set = TEIRendition.css(from: rend, only: ["margin-inline-start"])
+        let declarations = set.split(separator: ";").filter { !$0.isEmpty }
+        guard let last = declarations.last, last.hasPrefix("margin-inline-start:") else { return 0 }
+        let raw = last.dropFirst("margin-inline-start:".count)
+        let value: Double
+        if raw.hasSuffix("rem") {
+          guard let parsed = Double(raw.dropLast(3)), parsed.isFinite else { return 0 }
+          value = parsed
+        } else if raw.hasSuffix("em") {
+          guard let parsed = Double(raw.dropLast(2)), parsed.isFinite else { return 0 }
+          value = parsed * (TEIRendition.fontSize(of: rend) ?? 1)
+        } else if raw.hasSuffix("px") {
+          guard let parsed = Double(raw.dropLast(2)), parsed.isFinite else { return 0 }
+          value = parsed / 16
+        } else if raw.hasSuffix("pt") {
+          guard let parsed = Double(raw.dropLast(2)), parsed.isFinite else { return 0 }
+          value = parsed / 12
+        } else {
+          return 0
+        }
+        return value
+      }
+      return lines.reduce(0) { most, line in
+        var cumulative = 0.0
+        var deepest = 0.0
+        for box in line.boxes {
+          cumulative += inlineStartRem(in: box)
+          if cumulative < deepest { deepest = cumulative }
+        }
+        cumulative += inlineStartRem(in: line.rend)
+        if cumulative < deepest { deepest = cumulative }
+        return max(most, -deepest)
       }
     }
 
@@ -2626,48 +2656,65 @@ public enum TEISentenceSelection {
         // face: roman the serif, italic the serif's italic, sans-serif the
         // sans, typewriter the mono. Noto has no Latin blackletter or
         // script: those stay in the serif.
-        selector(
-          "& .tei-run[data-rend~='italic']", "& .tei-run[data-rend~='ital']",
-          "& .tei-block[data-rend~='italic'] > .tei-line",
-          "& .tei-block[data-rend~='italic'] > .tei-row > .tei-line", "& .tei-section > .tei-line[data-rend~='italic']",
-          "& .tei-box[data-rend~='italic'] .tei-line",
-          "& .tei-block[data-rend~='italic'] .tei-lang-span",
-          "& .tei-line[data-rend~='italic'] .tei-lang-span",
-          "& .tei-box[data-rend~='italic'] .tei-lang-span"
-        ) {
-          fontFamily(typographyFontSerifItalic)
-          fontStyle(.italic)
+        //
+        // Emitted in strictly ascending structural order (box -> block -> line
+        // -> run) at uniform (0,3,0) specificity (above `.tei-line` and
+        // `.tei-lang-span` at (0,2,0) and `:where([lang])` at (0,0,0)), so any
+        // inner typeface cleanly overrides any enclosing typeface on both lines
+        // and `<bdi class="tei-lang-span" lang="…">` while preserving per-script
+        // `--typography-font-*` token resolution on `<bdi>`.
+        for face in Self.typefaceRules {
+          selector(
+            face.tokens.flatMap { token in
+              [
+                "& .tei-box:where([data-rend~='\(token)']) .tei-line",
+                "& .tei-box:where([data-rend~='\(token)']) .tei-lang-span",
+              ]
+            }.joined(separator: ", ")
+          ) {
+            fontFamily(face.family)
+            fontStyle(face.style)
+          }
         }
-        selector(
-          "& .tei-run[data-rend~='roman']", "& .tei-block[data-rend~='roman'] > .tei-line",
-          "& .tei-block[data-rend~='roman'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='roman']", "& .tei-box[data-rend~='roman'] .tei-line",
-          "& .tei-block[data-rend~='roman'] .tei-lang-span",
-          "& .tei-line[data-rend~='roman'] .tei-lang-span",
-          "& .tei-box[data-rend~='roman'] .tei-lang-span"
-        ) {
-          fontFamily(typographyFontSerif)
-          fontStyle(.normal)
+        for face in Self.typefaceRules {
+          selector(
+            face.tokens.flatMap { token in
+              [
+                "& .tei-block:where([data-rend~='\(token)']) > .tei-line",
+                "& .tei-block:where([data-rend~='\(token)']) > :where(.tei-row) > .tei-line",
+                "& .tei-block:where([data-rend~='\(token)']) .tei-lang-span",
+              ]
+            }.joined(separator: ", ")
+          ) {
+            fontFamily(face.family)
+            fontStyle(face.style)
+          }
         }
-        selector(
-          "& .tei-run[data-rend~='sans-serif']", "& .tei-block[data-rend~='sans-serif'] > .tei-line",
-          "& .tei-block[data-rend~='sans-serif'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='sans-serif']", "& .tei-box[data-rend~='sans-serif'] .tei-line",
-          "& .tei-block[data-rend~='sans-serif'] .tei-lang-span",
-          "& .tei-line[data-rend~='sans-serif'] .tei-lang-span",
-          "& .tei-box[data-rend~='sans-serif'] .tei-lang-span"
-        ) {
-          fontFamily(typographyFontSans)
+        for face in Self.typefaceRules {
+          selector(
+            face.tokens.flatMap { token in
+              [
+                "& .tei-line[data-rend~='\(token)']",
+                "& .tei-line:where([data-rend~='\(token)']) .tei-lang-span",
+              ]
+            }.joined(separator: ", ")
+          ) {
+            fontFamily(face.family)
+            fontStyle(face.style)
+          }
         }
-        selector(
-          "& .tei-run[data-rend~='typewriter']", "& .tei-block[data-rend~='typewriter'] > .tei-line",
-          "& .tei-block[data-rend~='typewriter'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='typewriter']", "& .tei-box[data-rend~='typewriter'] .tei-line",
-          "& .tei-block[data-rend~='typewriter'] .tei-lang-span",
-          "& .tei-line[data-rend~='typewriter'] .tei-lang-span",
-          "& .tei-box[data-rend~='typewriter'] .tei-lang-span"
-        ) {
-          fontFamily(typographyFontMono)
+        for face in Self.typefaceRules {
+          selector(
+            face.tokens.flatMap { token in
+              [
+                "& .tei-run[data-rend~='\(token)']",
+                "& .tei-run:where([data-rend~='\(token)']) .tei-lang-span",
+              ]
+            }.joined(separator: ", ")
+          ) {
+            fontFamily(face.family)
+            fontStyle(face.style)
+          }
         }
         // The source's own bold, transcribed: content, not the site's
         // chrome, so it stays bold (the semibold rule is for our UI).
@@ -2702,15 +2749,15 @@ public enum TEISentenceSelection {
         // In vertical writing modes the table's inline axis runs vertically, so
         // overflowing rows scroll along Y rather than clipping vertically.
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-table-scroll",
-          "&[data-writing-mode='vertical-rl'] .tei-table-scroll"
+          "&[data-writing-mode^='vertical'] .tei-table-scroll",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-table-scroll"
         ) {
           overflowX(.hidden)
           overflowY(.auto)
         }
-        // Restore horizontal scrolling inside translation layers of vertical
-        // documents, which reset writing-mode to horizontal-tb.
-        selector("&[data-writing-mode] .tei-page-translation .tei-table-scroll") {
+        // Restore horizontal scrolling inside horizontal translation layers of
+        // vertical documents, which reset writing-mode to horizontal-tb.
+        selector("&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-table-scroll") {
           overflowX(.auto)
           overflowY(.hidden)
         }
@@ -2890,7 +2937,9 @@ public enum TEISentenceSelection {
         }
         selector(
           "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-block",
-          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-section"
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-section",
+          "[data-reflow='true'] & .tei-page-translation[data-writing-mode^='vertical'] .tei-block",
+          "[data-reflow='true'] & .tei-page-translation[data-writing-mode^='vertical'] .tei-section"
         ) {
           maxWidth(.none)
           maxInlineSize(perc(100))
@@ -3022,7 +3071,10 @@ public enum TEISentenceSelection {
             "max-inline-size",
             "min(calc(var(--tei-type-area-height) * 1rem), max(1rem, calc(var(--tei-reflow-height, calc((var(--tei-type-area-height) + var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)) - (var(--tei-type-area-head) + var(--tei-type-area-foot)) * 1rem)))")
         }
-        selector("[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true'])") {
+        selector(
+          "[data-reflow='true'] &[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true'])",
+          "[data-reflow='true'] & .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true'])"
+        ) {
           boxSizing(.borderBox)
           CSS.Property("max-inline-size", "var(--tei-reflow-height, none)")
         }
@@ -3086,6 +3138,9 @@ public enum TEISentenceSelection {
           overflowX(.auto)
           CSS.Property("isolation", "isolate")
         }
+        selector("& .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *)") {
+          CSS.Property("padding-inline-start", "var(--tei-reflow-outdent, 0rem)")
+        }
         // A page set in its work's type area (`TEIPage.typeArea`, user,
         // 2026-10-14): 1em the work's body type, the renderer's 16px; the
         // type area its body pages' main text block, its measure and height in
@@ -3123,15 +3178,32 @@ public enum TEISentenceSelection {
           alignContent(.center)
           boxSizing(.borderBox)
           // Physical sides: a leaf's fold is on its left or its right
-          // whatever its text's direction.
+          // whatever its text's direction. Never let a negative inline-start
+          // outdent protrude past x < 0 where an LTR scrollport clips it.
           CSS.Property(
             "padding",
-            "calc(var(--tei-type-area-head) * 1em) calc(var(--tei-type-area-right) * 1em) calc(var(--tei-type-area-foot) * 1em) calc(var(--tei-type-area-left) * 1em)"
+            "calc(var(--tei-type-area-head) * 1em) calc(var(--tei-type-area-right) * 1em) calc(var(--tei-type-area-foot) * 1em) max(calc(var(--tei-type-area-left) * 1em), var(--tei-reflow-outdent, 0rem))"
           )
           fontSize(fontSizeMedium16)
           CSS.Property("width", "max-content")
           CSS.Property("min-width", "calc(var(--tei-page-width) * 1em)")
           CSS.Property("min-height", "calc(var(--tei-page-height) * 1em)")
+        }
+        // On RTL type-area pages, negative `margin-inline-start` hangs toward
+        // physical right rather than physical left.
+        selector(
+          "& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *):dir(rtl)",
+          "& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *):has(> .tei-text-block > [dir='rtl'])"
+        ) {
+          CSS.Property("padding-left", "calc(var(--tei-type-area-left) * 1em)")
+          CSS.Property("padding-right", "max(calc(var(--tei-type-area-right) * 1em), var(--tei-reflow-outdent, 0rem))")
+        }
+        // On vertical type-area pages, negative `margin-inline-start` hangs
+        // toward physical top (`head`) rather than left or right.
+        selector("&[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true']:not([data-reflow='true'] *)") {
+          CSS.Property("padding-top", "max(calc(var(--tei-type-area-head) * 1em), var(--tei-reflow-outdent, 0rem))")
+          CSS.Property("padding-left", "calc(var(--tei-type-area-left) * 1em)")
+          CSS.Property("padding-right", "calc(var(--tei-type-area-right) * 1em)")
         }
         selector("& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-text-block") {
           CSS.Property("grid-area", "type-area")
@@ -3179,7 +3251,10 @@ public enum TEISentenceSelection {
         selector("& .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *") {
           CSS.Property("min-inline-size", "calc(\(size640.value) - 2 * \(spacing16.value))")
         }
-        selector("&[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *") {
+        selector(
+          "&[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *"
+        ) {
           CSS.Property("min-inline-size", "0")
         }
         selector(
@@ -3330,6 +3405,7 @@ public enum TEISentenceSelection {
         // enclosing grid's gap.
         selector("& .tei-column") {
           CSS.Property("--tei-column-gap", "initial")
+          overflow(.visible)
         }
         // Reflow off, side by side as the image has them, in its direction
         // (the spread's `dir`): one column a page, all as wide as the widest
@@ -3342,6 +3418,13 @@ public enum TEISentenceSelection {
           CSS.Property("column-gap", "var(--tei-column-gap, \(spacing32.value))")
           width(.maxContent)
           minWidth(perc(100))
+        }
+        // Explicit measured column tracks (`grid-template-columns`) fix each
+        // column's width from fitted print edges so a single overhanging line
+        // in one column never widens the whole track and shifts neighboring
+        // columns.
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-columns[style*='grid-template-columns']") {
+          CSS.Property("grid-auto-columns", "unset")
         }
         // In vertical writing modes, grid rows progress horizontally along the
         // block axis (right-to-left in `vertical-rl`, left-to-right in
@@ -3621,69 +3704,70 @@ public enum TEISentenceSelection {
         // start-aligned display lines scale from `50% 0` and end-aligned lines
         // scale from `50% 100%`.
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:']"
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:']"
         ) {
           CSS.Property("transform-origin", "50% 0")
         }
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:']:dir(rtl)",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:']:dir(rtl)"
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:']:dir(rtl)",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:']:dir(rtl)"
         ) {
           CSS.Property("transform-origin", "50% 100%")
         }
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(center)']",
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:center']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(center)']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:center']"
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:center']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:center']"
         ) {
           CSS.Property("transform-origin", "50% 50%")
         }
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(right)']",
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:right']",
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:end']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(right)']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:right']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:end']"
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:right']",
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:end']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:right']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:end']"
         ) {
           CSS.Property("transform-origin", "50% 100%")
         }
         selector(
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][data-rend~='align(left)']",
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:left']",
-          "&[data-writing-mode='vertical-lr'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][data-rend~='align(left)']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:left']",
-          "&[data-writing-mode='vertical-rl'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:left']",
+          "&[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:left']",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
         ) {
           CSS.Property("transform-origin", "50% 0")
         }
-        // Restore horizontal origins inside translation layers of vertical documents.
-        selector("&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:']") {
+        // Restore horizontal origins inside horizontal translation layers of
+        // vertical documents without overriding vertical translation layers.
+        selector("&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:']") {
           CSS.Property("transform-origin", "0 50%")
         }
-        selector("&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:']:dir(rtl)") {
+        selector("&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:']:dir(rtl)") {
           CSS.Property("transform-origin", "100% 50%")
         }
         selector(
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(center)']",
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:center']"
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][data-rend~='align(center)']",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][style*='text-align:center']"
         ) {
           CSS.Property("transform-origin", "50% 50%")
         }
         selector(
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(right)']",
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:right']",
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:end']"
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][data-rend~='align(right)']",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][style*='text-align:right']",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][style*='text-align:end']"
         ) {
           CSS.Property("transform-origin", "100% 50%")
         }
         selector(
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][data-rend~='align(left)']",
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:left']",
-          "&[data-writing-mode] .tei-page-translation .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][data-rend~='align(left)']",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][style*='text-align:left']",
+          "&[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:'][style*='text-align:end']:dir(rtl)"
         ) {
           CSS.Property("transform-origin", "0 50%")
         }
@@ -3916,6 +4000,16 @@ public enum TEISentenceSelection {
   }
 
   extension TEIView {
+    /// Typeface classes emitted across box -> block -> line -> run layers at
+    /// uniform `(0,3,0)` specificity so nested typefaces cleanly override outer
+    /// ones on both lines and `<bdi class="tei-lang-span">` elements.
+    static let typefaceRules: [(tokens: [String], family: CSS.FontFamily, style: CSS.FontStyle)] = [
+      (["italic", "ital"], typographyFontSerifItalic, .italic),
+      (["roman"], typographyFontSerif, .normal),
+      (["sans-serif"], typographyFontSans, .normal),
+      (["typewriter"], typographyFontMono, .normal),
+    ]
+
     /// The inks a rend may name (`TEIRenderer.inks`) and the color each is
     /// drawn in (user, 2026-10-29): the palette's color for its hue, light
     /// and dark as the palette is, never a centroid or a sampled shade. A

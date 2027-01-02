@@ -111,26 +111,29 @@ final class TEIVerticalLayoutTests: XCTestCase {
       XCTAssertNil(baseRule.declarations["max-width"], "Physical max-width breaks vertical table inline bounds")
       XCTAssertNil(baseRule.declarations["min-width"], "Physical min-width breaks vertical table inline bounds")
 
-      // Vertical writing modes swap scroll axis to Y so overflowing rows scroll along the inline axis.
+      // Vertical writing modes (on root `.tei-view` or vertical `.tei-page-translation`)
+      // swap scroll axis to Y so overflowing rows scroll along the inline axis.
       let verticalRule = try XCTUnwrap(
-        rule(matchingSelector: ".tei-view[data-writing-mode='\(mode)'] .tei-table-scroll", in: rules),
+        rule(matchingSelector: ".tei-view[data-writing-mode^='vertical'] .tei-table-scroll", in: rules),
         "Missing vertical table-scroll override for \(mode)")
       XCTAssertEqual(
         Set(verticalRule.selectors),
         [
-          ".tei-view[data-writing-mode='vertical-lr'] .tei-table-scroll",
-          ".tei-view[data-writing-mode='vertical-rl'] .tei-table-scroll",
+          ".tei-view[data-writing-mode^='vertical'] .tei-table-scroll",
+          ".tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-table-scroll",
         ])
       XCTAssertEqual(verticalRule.declarations["overflow-x"], "hidden")
       XCTAssertEqual(verticalRule.declarations["overflow-y"], "auto")
       XCTAssertGreaterThan(verticalRule.index, baseRule.index)
 
-      // Translation layers reset writing-mode to horizontal-tb and must restore horizontal scrolling.
+      // Horizontal translation layers inside vertical documents restore horizontal
+      // scrolling without overriding vertical translation layers.
       let translationRule = try XCTUnwrap(
         rule(
-          matchingSelector: ".tei-view[data-writing-mode] .tei-page-translation .tei-table-scroll",
+          matchingSelector:
+            ".tei-view[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-table-scroll",
           in: rules),
-        "Missing .tei-page-translation .tei-table-scroll horizontal scroll restoration")
+        "Missing .tei-page-translation:not([data-writing-mode^='vertical']) .tei-table-scroll horizontal scroll restoration")
       XCTAssertEqual(translationRule.declarations["overflow-x"], "auto")
       XCTAssertEqual(translationRule.declarations["overflow-y"], "hidden")
       XCTAssertGreaterThan(translationRule.index, verticalRule.index)
@@ -206,12 +209,14 @@ final class TEIVerticalLayoutTests: XCTestCase {
         in: rules)?.declarations["transform-origin"],
       "50% 50%")
 
-    // Vertical writing modes map inline-start -> `50% 0`, inline-end / RTL -> `50% 100%`, center -> `50% 50%`.
+    // Vertical writing modes (on root `.tei-view` or vertical `.tei-page-translation`)
+    // map inline-start -> `50% 0`, inline-end / RTL -> `50% 100%`, center -> `50% 50%`.
     var maxVerticalRuleIndex = -1
-    for mode in ["vertical-lr", "vertical-rl"] {
-      let prefix = ".tei-view[data-writing-mode='\(mode)'] .tei-block[style*='transform:']"
-
-      let startRule = try XCTUnwrap(rule(matchingSelector: prefix, in: rules), "Missing vertical base origin for \(mode)")
+    for prefix in [
+      ".tei-view[data-writing-mode^='vertical'] .tei-block[style*='transform:']",
+      ".tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-block[style*='transform:']",
+    ] {
+      let startRule = try XCTUnwrap(rule(matchingSelector: prefix, in: rules), "Missing vertical base origin for \(prefix)")
       XCTAssertEqual(startRule.declarations["transform-origin"], "50% 0")
       XCTAssertGreaterThan(startRule.index, horizontalBase.index)
 
@@ -245,8 +250,10 @@ final class TEIVerticalLayoutTests: XCTestCase {
       }
     }
 
-    // `.tei-page-translation` restores horizontal transform origins after all vertical rules.
-    let transPrefix = ".tei-view[data-writing-mode] .tei-page-translation .tei-block[style*='transform:']"
+    // Horizontal `.tei-page-translation` layers restore horizontal transform origins
+    // after all vertical rules without matching vertical translation layers.
+    let transPrefix =
+      ".tei-view[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-block[style*='transform:']"
 
     let transStart = try XCTUnwrap(rule(matchingSelector: transPrefix, in: rules))
     XCTAssertEqual(transStart.declarations["transform-origin"], "0 50%")
@@ -414,5 +421,101 @@ final class TEIVerticalLayoutTests: XCTestCase {
       XCTAssertEqual(translationRestoreRule.declarations["row-gap"], "var(--spacing-32)")
       XCTAssertGreaterThan(translationRestoreRule.index, verticalGridRule.index)
     }
+  }
+
+  // MARK: - Group 6: Vertical Translations & Typeface Cascade Ordering
+
+  func testVerticalTranslationReflowAndNonTypeAreaRulesApplyWithoutHorizontalOverride() throws {
+    let (_, rawCSS) = try capture { TEIView(teiXml: contentsTableTEI).build() }
+    let rules = cssRules(in: rawCSS)
+
+    // Reflow `.tei-block` and `.tei-section` cover both root vertical views and vertical translations.
+    let reflowVerticalBlock = try XCTUnwrap(
+      rule(
+        matchingSelector: "[data-reflow='true'] .tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-block",
+        in: rules))
+    XCTAssertTrue(
+      reflowVerticalBlock.selectors.contains("[data-reflow='true'] .tei-view[data-writing-mode^='vertical'] .tei-block"))
+    XCTAssertTrue(
+      reflowVerticalBlock.selectors.contains(
+        "[data-reflow='true'] .tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-section"))
+    XCTAssertEqual(reflowVerticalBlock.declarations["max-width"], "none")
+    XCTAssertEqual(reflowVerticalBlock.declarations["max-inline-size"], "100%")
+
+    // Reflow non-type-area column height limit covers vertical translations too.
+    let reflowNonTypeArea = try XCTUnwrap(
+      rule(
+        matchingSelector:
+          "[data-reflow='true'] .tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true'])",
+        in: rules))
+    XCTAssertEqual(reflowNonTypeArea.declarations["max-inline-size"], "var(--tei-reflow-height,none)")
+
+    // Non-type-area facsimile `min-inline-size: 0` covers both vertical views and vertical translations.
+    let nonTypeAreaMinInline = try XCTUnwrap(
+      rule(
+        matchingSelector:
+          ".tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *",
+        in: rules))
+    XCTAssertTrue(
+      nonTypeAreaMinInline.selectors.contains(
+        ".tei-view[data-writing-mode^='vertical'] .tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *) > *"))
+    XCTAssertEqual(nonTypeAreaMinInline.declarations["min-inline-size"], "0")
+  }
+
+  func testTypefaceCascadeOrdersBoxBlockLineAndRunWithoutInversions() throws {
+    let (_, rawCSS) = try capture { TEIView(teiXml: contentsTableTEI).build() }
+    let rules = cssRules(in: rawCSS)
+
+    // Base `.tei-lang-span` stays in serif to override `:where([lang])`'s UI sans default.
+    let langBase = try XCTUnwrap(rule(matchingSelector: ".tei-view .tei-lang-span", in: rules))
+    XCTAssertEqual(langBase.declarations["font-family"], "var(--typography-font-serif)")
+
+    // Strictly ascending cascade layers: every block rule follows every box rule,
+    // every line rule follows every block rule, and every run rule follows every line rule.
+    let boxRoman = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-box:where([data-rend~='roman']) .tei-lang-span", in: rules))
+    let boxTypewriter = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-box:where([data-rend~='typewriter']) .tei-line", in: rules))
+    let blockItalic = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-block:where([data-rend~='italic']) > .tei-line", in: rules))
+    let blockRoman = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-block:where([data-rend~='roman']) .tei-lang-span", in: rules))
+    let blockTypewriter = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-block:where([data-rend~='typewriter']) .tei-lang-span", in: rules))
+    let lineItalic = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-line[data-rend~='italic']", in: rules))
+    let lineItalicLang = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-line:where([data-rend~='italic']) .tei-lang-span", in: rules))
+    let lineRoman = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-line[data-rend~='roman']", in: rules))
+    let lineRomanLang = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-line:where([data-rend~='roman']) .tei-lang-span", in: rules))
+    let runItalic = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-run[data-rend~='italic']", in: rules))
+    let runRoman = try XCTUnwrap(
+      rule(matchingSelector: ".tei-view .tei-run[data-rend~='roman']", in: rules))
+
+    // Italic inside roman block (both `.tei-line` and nested `.tei-lang-span`).
+    XCTAssertGreaterThan(blockItalic.index, boxRoman.index)
+    XCTAssertGreaterThan(blockItalic.index, boxTypewriter.index)
+    XCTAssertGreaterThan(lineItalic.index, blockRoman.index)
+    XCTAssertGreaterThan(lineItalicLang.index, blockRoman.index)
+    XCTAssertGreaterThan(lineItalicLang.index, blockTypewriter.index)
+    XCTAssertEqual(lineItalic.declarations["font-family"], "var(--typography-font-serif-italic)")
+    XCTAssertEqual(lineItalic.declarations["font-style"], "italic")
+    XCTAssertEqual(lineItalicLang.declarations["font-family"], "var(--typography-font-serif-italic)")
+    XCTAssertEqual(lineItalicLang.declarations["font-style"], "italic")
+
+    // Roman inside italic block (both `.tei-line` and nested `.tei-lang-span`).
+    XCTAssertGreaterThan(lineRoman.index, blockItalic.index)
+    XCTAssertGreaterThan(lineRomanLang.index, blockItalic.index)
+    XCTAssertEqual(lineRoman.declarations["font-family"], "var(--typography-font-serif)")
+    XCTAssertEqual(lineRoman.declarations["font-style"], "normal")
+    XCTAssertEqual(lineRomanLang.declarations["font-family"], "var(--typography-font-serif)")
+    XCTAssertEqual(lineRomanLang.declarations["font-style"], "normal")
+
+    // Runs follow lines.
+    XCTAssertGreaterThan(runItalic.index, lineRoman.index)
+    XCTAssertGreaterThan(runRoman.index, lineItalic.index)
   }
 }

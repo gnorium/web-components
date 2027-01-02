@@ -499,6 +499,17 @@ final class TooltipOutlinerTEIAndCodeBlockTests: XCTestCase {
       XCTAssertTrue(hasClass("button-weight-plain", in: button))
       XCTAssertFalse(hasClass("button-weight-quiet", in: button))
     }
+
+    // Standalone refusal template alert must render boxed (not inline borderless).
+    let feedbackTemplate = try XCTUnwrap(
+      descendants(of: root).first { hasClass("outliner-feedback-template", in: $0) })
+    let templateAlert = try XCTUnwrap(
+      descendants(of: feedbackTemplate).first { hasClass("alert-view", in: $0) })
+    XCTAssertTrue(hasClass("alert-red", in: templateAlert))
+    XCTAssertFalse(hasClass("alert-inline", in: templateAlert))
+    let dismissBtn = try XCTUnwrap(
+      descendants(of: templateAlert).first { hasClass("alert-dismiss", in: $0) })
+    XCTAssertEqual(attribute("data-size", in: dismissBtn), "large")
   }
 
   // MARK: - DiffView Vertical Writing Mode

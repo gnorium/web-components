@@ -865,4 +865,62 @@ final class TEIPrintedLayoutTests: XCTestCase {
       ["1:1", "1:2", "2:1", "2:2", "3:1", "3:2"]
     )
   }
+
+  /// `TEIView.outdent(of:)` reads both `rem` (body em, unscaled by element
+  /// `font-size`) and `em` (scaled by element `font-size`), respects cascaded
+  /// overrides and boxed containers, and emits `--tei-reflow-outdent` while
+  /// non-reflow facsimile CSS keeps start-edge padding at least that outdent.
+  func testOutdentParsesRemEmAndBoxedNegativeMarginsAndProtectsFacsimileStartPadding() throws {
+    let remLine = TEILine(kind: .text, text: "Gerade", rend: "css:font-size=1.5rem css:margin-inline-start=-2.1rem")
+    XCTAssertEqual(TEIView.outdent(of: [remLine]), 2.1, accuracy: 1e-9)
+
+    let emLine = TEILine(kind: .text, text: "Tragicall", rend: "css:font-size=2em css:margin-inline-start=-1.25em")
+    XCTAssertEqual(TEIView.outdent(of: [emLine]), 2.5, accuracy: 1e-9)
+
+    let overriddenLine = TEILine(
+      kind: .text, text: "Reset", rend: "css:margin-inline-start=-3rem css:margin-inline-start=0.5rem")
+    XCTAssertEqual(TEIView.outdent(of: [overriddenLine]), 0, accuracy: 1e-9)
+
+    let positiveLine = TEILine(kind: .text, text: "Indented", rend: "css:margin-inline-start=2rem")
+    XCTAssertEqual(TEIView.outdent(of: [positiveLine]), 0, accuracy: 1e-9)
+
+    let document = """
+      <TEI xmlns="http://www.tei-c.org/ns/1.0"><teiHeader><encodingDesc><tagsDecl>\
+      <rendition xml:id="text-block" scheme="css" selector="text">font-size:20px;inline-size:30em;block-size:40em;margin:2em 2em 2em 1em</rendition>\
+      <rendition xml:id="dp-1" scheme="css">margin-inline-start:-2.1rem</rendition>\
+      </tagsDecl></encodingDesc></teiHeader>\
+      <text><body>\
+      <pb n="1" facs="https://web-tests.invalid/iiif/1"/>\
+      <ab rendition="#dp-1"><lb/>Gerade davon wollt' ich sprechen</ab>\
+      <ab style="border-style:solid;margin-inline-start:-2.4rem"><lb/>Boxed outdent</ab>\
+      </body></text></TEI>
+      """
+    let (root, rawCSS) = try capture { TEIView(teiXml: document).build() }
+    let nodes = elements(in: root)
+    let layer = try XCTUnwrap(nodes.first { attribute("data-layer", of: $0) == "rendering" })
+    let layerStyle = attribute("style", of: layer) ?? ""
+    XCTAssertTrue(layerStyle.contains("--tei-reflow-outdent: 2.4rem"), layerStyle)
+
+    let css = compactCSS(rawCSS)
+    let rules = css.components(separatedBy: "}")
+    XCTAssertTrue(
+      css.contains("max(calc(var(--tei-type-area-left) * 1em), var(--tei-reflow-outdent, 0rem))"),
+      "Non-reflow LTR type-area padding must reserve at least `--tei-reflow-outdent`: \(css)"
+    )
+    XCTAssertTrue(
+      css.contains("padding-right:max(calc(var(--tei-type-area-right) * 1em), var(--tei-reflow-outdent, 0rem))"),
+      "Non-reflow RTL type-area padding must reserve at least `--tei-reflow-outdent` on physical right"
+    )
+    XCTAssertTrue(
+      css.contains("padding-top:max(calc(var(--tei-type-area-head) * 1em), var(--tei-reflow-outdent, 0rem))"),
+      "Non-reflow vertical type-area padding must reserve at least `--tei-reflow-outdent` on physical top"
+    )
+    let plainNonReflowRule = try XCTUnwrap(
+      rules.first { $0.contains(".tei-page-text:not([data-type-area='true']):not([data-reflow='true'] *){") }
+    )
+    XCTAssertTrue(
+      plainNonReflowRule.contains("padding-inline-start:var(--tei-reflow-outdent, 0rem)"),
+      "Non-reflow non-type-area page must reserve inline-start padding for `--tei-reflow-outdent`: \(plainNonReflowRule)"
+    )
+  }
 }

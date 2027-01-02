@@ -28,13 +28,11 @@
           display(.block)
           maxWidth(perc(100))
           overflowX(.auto)
-          overflowY(.hidden)
+          overflowY(.visible)
+          paddingBlock(spacing4)
         }
         selector("& math[display='block']") {
           maxWidth(perc(100))
-          overflowX(.auto)
-          overflowY(.hidden)
-          paddingBlock(spacing4)
         }
         descendant(".tex-formula-error") {
           whiteSpace(.preWrap)
@@ -43,7 +41,7 @@
           display(.block)
           maxWidth(perc(100))
           overflowX(.auto)
-          overflowY(.hidden)
+          overflowY(.visible)
           paddingBlock(spacing4)
         }
       }

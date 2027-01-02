@@ -826,7 +826,7 @@ public enum OutlineDragOffset {
             .class("outliner-feedback")
           // The alert a refusal is said in, cloned into the slot above.
           div {
-            AlertView(color: .red, inline: true, allowUserDismiss: true) {
+            AlertView(color: .red, allowUserDismiss: true) {
               span {}
             }
           }

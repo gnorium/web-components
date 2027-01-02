@@ -188,6 +188,18 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
     let (root, mathCSS) = try capture { TEIMathView(formula).build() }
     XCTAssertTrue(mathCSS.contains("overflow-y: visible") || mathCSS.contains("overflow-y:visible"), mathCSS)
     XCTAssertFalse(mathCSS.contains("overflow-y: hidden") || mathCSS.contains("overflow-y:hidden"), mathCSS)
+    XCTAssertTrue(mathCSS.contains("writing-mode: horizontal-tb") || mathCSS.contains("writing-mode:horizontal-tb"), mathCSS)
+    XCTAssertTrue(mathCSS.contains("padding-block: var(--spacing-4)") || mathCSS.contains("padding-block:var(--spacing-4)"), mathCSS)
+    XCTAssertTrue(
+      mathCSS.contains(".tei-view[data-writing-mode^='vertical'] .tei-math-view[data-display='block']"),
+      mathCSS)
+    XCTAssertTrue(
+      mathCSS.contains(".tei-view .tei-page-translation[data-writing-mode^='vertical'] .tei-math-view[data-display='block']"),
+      mathCSS)
+    XCTAssertTrue(
+      mathCSS.contains(
+        ".tei-view[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-math-view[data-display='block']"),
+      mathCSS)
     XCTAssertTrue(mathCSS.contains("padding-left:") && mathCSS.contains("padding-right:"), mathCSS)
     let mathEl = try XCTUnwrap(elements(in: root).first { $0.tag == "math" })
     XCTAssertEqual(attribute("display", of: mathEl), "block")
@@ -238,5 +250,26 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
       rawCSS.contains(".tei-page-text:not([data-reflow='true'] *) .tei-highlight {"),
       "Facsimile transparent highlight rule must exclude MathML descendants"
     )
+  }
+
+  func testTeXViewDisplayModeNeverClipsVertically() throws {
+    let (_, texCSS) = try capture { TeXView(#"\frac{a+b}{c+d}"#, displayMode: true).build() }
+    let compact = texCSS
+      .replacingOccurrences(of: "\n", with: " ")
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(of: ": ", with: ":")
+      .replacingOccurrences(of: "; ", with: ";")
+      .replacingOccurrences(of: " {", with: "{")
+    let rules = compact.components(separatedBy: "}")
+
+    let blockRule = try XCTUnwrap(rules.first { $0.contains(".tex-view[data-display='block']{") })
+    XCTAssertTrue(blockRule.contains("overflow-x:auto"), blockRule)
+    XCTAssertTrue(blockRule.contains("overflow-y:visible"), blockRule)
+    XCTAssertTrue(blockRule.contains("padding-block:var(--spacing-4)"), blockRule)
+
+    let mathRule = try XCTUnwrap(rules.first { $0.contains(".tex-view math[display='block']{") })
+    XCTAssertFalse(mathRule.contains("overflow-x"), mathRule)
+    XCTAssertFalse(mathRule.contains("overflow-y"), mathRule)
+    XCTAssertFalse(compact.contains("overflow-y:hidden"), compact)
   }
 }

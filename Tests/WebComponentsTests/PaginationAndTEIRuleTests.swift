@@ -391,4 +391,32 @@ final class PaginationAndTEIRuleTests: XCTestCase {
     XCTAssertEqual(attribute("style", of: spaces[0]), "block-size: 2lh;")
     XCTAssertEqual(attribute("style", of: spaces[1]), "margin-block-start: -0.5em;")
   }
+
+  func testButtonViewDecorativeIconPassesPointerEventsToOwningControl() throws {
+    let (_, buttonRawCSS) = try capture {
+      PaginationView(
+        currentPage: 36, totalPages: 154, size: .medium, showControls: true, kind: "artifact",
+        previousDisabled: false, nextDisabled: false
+      ).build()
+    }
+    let buttonCSS = compactCSS(buttonRawCSS)
+    let buttonRules = buttonCSS.components(separatedBy: "}")
+    let buttonIconRule = try XCTUnwrap(
+      buttonRules.first { $0.contains(".button-view .button-icon{") && $0.contains("display:flex") },
+      "Missing .button-view .button-icon layout rule")
+    XCTAssertTrue(buttonIconRule.contains("pointer-events:none"), buttonIconRule)
+
+    let (_, linkRawCSS) = try capture {
+      ButtonView(
+        icon: ChevronRightIconView(size: ButtonView.ButtonSize.small.iconSize),
+        weight: .subtle, size: .small, url: "/next", ariaLabel: "Next page", borderRadius: .circle
+      ).build()
+    }
+    let linkCSS = compactCSS(linkRawCSS)
+    let linkRules = linkCSS.components(separatedBy: "}")
+    let linkIconRule = try XCTUnwrap(
+      linkRules.first { $0.contains(".button-view .button-icon{") && $0.contains("display:flex") },
+      "Missing link .button-view .button-icon layout rule")
+    XCTAssertTrue(linkIconRule.contains("pointer-events:none"), linkIconRule)
+  }
 }

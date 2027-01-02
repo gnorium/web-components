@@ -2467,7 +2467,7 @@ public struct DropdownView: HTMLContent {
       listFailed = false
       showStatus()
       SharedLists.take(listURL) { [self] answer in
-        guard !self.lifecycle.disposed else { return }
+        guard !self.lifecycle.disposed, self.isConnected else { return }
         self.listAsked = false
         if let answer {
           self.listURL = ""
@@ -2484,7 +2484,7 @@ public struct DropdownView: HTMLContent {
     /// value it lists already left out—with the answer's note after them,
     /// before any note of its own.
     private func adopt(list answer: DOM.Element) {
-      guard let optionsList else { return }
+      guard let optionsList, optionsList.isConnected else { return }
       let ownNote = optionsList.querySelector(":scope > [data-dropdown-note=\"true\"]")
       var added: [DOM.Element] = []
       for source in answer.querySelectorAll("[data-dropdown-option=\"true\"]") {
