@@ -195,6 +195,10 @@ public struct AccordionView: HTMLContent {
         .data("header-direction", headerDirection == .row ? "row" : "column")
         .data("title-font-size", titleFontSize.value)
         .data("title-font-weight", titleFontWeight.value)
+        .style {
+          customProperty("--accordion-title-font-size", titleFontSize.value)
+          customProperty("--accordion-title-font-weight", titleFontWeight.value)
+        }
         .styleSheet {
           selector("&") {
             display(.flex)
@@ -212,6 +216,8 @@ public struct AccordionView: HTMLContent {
           }
           descendant(".accordion-title") {
             fontFamily(typographyFontSans)
+            fontSize(`var`("--accordion-title-font-size") as CSS.Length)
+            fontWeight(`var`("--accordion-title-font-weight") as CSS.FontWeight)
             lineHeight(lineHeightSmall22)
             color(colorBase)
             margin(0)
@@ -220,8 +226,6 @@ public struct AccordionView: HTMLContent {
             // a title such as `read_file current_tei.xml L1–80` is worth copying.
             userSelect(.text)
           }
-          selector("&[data-title-font-size='\(titleFontSize.value)'] .accordion-title") { fontSize(titleFontSize) }
-          selector("&[data-title-font-weight='\(titleFontWeight.value)'] .accordion-title") { fontWeight(titleFontWeight) }
           descendant(".accordion-description") {
             fontSize(fontSizeMedium16)
             lineHeight(lineHeightSmall22)

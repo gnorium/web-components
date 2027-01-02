@@ -177,8 +177,11 @@ final class WebComponentsIntegrationTests: XCTestCase {
       </body></text></TEI>
       """#
     let (root, css) = try capture { TEIView(teiXml: tei).build() }
+    let columnGroups = elements(in: root).filter { hasClass("tei-columns", in: $0) }
+    XCTAssertEqual(columnGroups.compactMap { attribute("data-tei-column-group", of: $0) }, ["1"])
     let columnEls = elements(in: root).filter { hasClass("tei-column", in: $0) }
     XCTAssertEqual(columnEls.count, 2)
+    XCTAssertEqual(columnEls.compactMap { attribute("data-tei-column-group", of: $0) }, ["1", "1"])
     XCTAssertEqual(columnEls.compactMap { attribute("data-tei-column", of: $0) }, ["1", "2"])
 
     XCTAssertTrue(css.contains("border-block-start-color:currentcolor") || css.contains("border-block-start-color: currentcolor"), css)

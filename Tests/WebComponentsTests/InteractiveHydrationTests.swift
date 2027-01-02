@@ -114,10 +114,18 @@ final class InteractiveHydrationTests: XCTestCase {
     let menu = try source("MenuButtonView")
     let press = try section(menu, from: "menuButton.addEventListener(.mousedown", to: "self.pointerDownInside = true")
     XCTAssertTrue(press.contains("guard self.isOpen"))
-    let open = try section(menu, from: "private func openMenu()", to: "focusFirstItem()")
+    let open = try section(menu, from: "private func openMenu(", to: "focusFirstItem()")
     XCTAssertTrue(open.contains("pointerDownInside = false"))
+    XCTAssertTrue(open.contains("focusLastItem()"))
     let select = try section(menu, from: "guard !isItemDisabled(item) else", to: "return")
     XCTAssertTrue(select.contains("event?.preventDefault()"))
+    let triggerInit = try section(menu, from: "init(menuButton: DOM.Element)", to: "bindEvents()")
+    XCTAssertTrue(triggerInit.contains(#"stringEquals(triggerEl.tagName, "BUTTON")"#))
+    XCTAssertTrue(triggerInit.contains(#"triggerEl?.querySelector("button")"#))
+    let triggerKeys = try section(menu, from: "private func handleTriggerKeydown", to: "private func handleMenuItemKeydown")
+    let arrowUp = try section(triggerKeys, from: #""ArrowUp""#, to: #""Escape""#)
+    XCTAssertTrue(arrowUp.contains("openMenu(focusLast: true)"))
+    XCTAssertTrue(arrowUp.contains("focusLastItem()"))
   }
 
   func testCoveredDropdownIgnoresKeydownBeforeMovingFocus() throws {
@@ -294,6 +302,18 @@ final class InteractiveHydrationTests: XCTestCase {
     XCTAssertTrue(sheet.contains("guard !listening else { return }"))
     XCTAssertTrue(sheet.contains("openStack.last?.key(event)"))
     XCTAssertFalse(sheet.contains("document.addEventListener(.keydown) { [self]"))
+    XCTAssertTrue(sheet.contains("document.fullscreenElement"))
+    let modalCheck = try section(sheet, from: "private func ownsKeyboard()", to: "private func key(")
+    XCTAssertTrue(modalCheck.contains(#"document.querySelectorAll("dialog:modal")"#))
+    XCTAssertFalse(modalCheck.contains(#"document.querySelectorAll("dialog[open]")"#))
+    XCTAssertTrue(try source("SheetView").contains(#"document.querySelectorAll("dialog:modal")"#))
+    XCTAssertTrue(try source("PopoverView").contains(#"document.querySelectorAll("dialog:modal")"#))
+    for picker in ["DatePickerView", "TimeInputView"] {
+      let trap = try section(source(picker), from: "private func trapTab(", to: "// MARK: - State")
+      XCTAssertTrue(trap.contains("TabFocus.stops(in: popover)"), picker)
+      XCTAssertTrue(trap.contains("popover.contains(active)"), picker)
+      XCTAssertTrue(trap.contains("DOM.FocusOptions(preventScroll: true, focusVisible: true)"), picker)
+    }
     let close = try section(source("DialogView"), from: "dialog.addEventListener(.close)", to: "self.opener = nil")
     XCTAssertTrue(close.contains(#"guard !self.dialog.hasAttribute("open")"#))
   }

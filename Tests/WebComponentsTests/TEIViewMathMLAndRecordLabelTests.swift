@@ -94,8 +94,19 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
       elements(in: hRoot).first { attribute("lang", of: $0) == "mnc-Mong" })
     XCTAssertEqual(mncSpan.tag, "bdi")
     XCTAssertEqual(attribute("dir", of: mncSpan), "ltr")
-    XCTAssertEqual(attribute("data-writing-mode", of: mncSpan), "vertical-lr")
-    XCTAssertTrue(hCSS.contains(".tei-lang-span[data-writing-mode='vertical-lr']"), hCSS)
+    XCTAssertEqual(attribute("data-inline-writing-mode", of: mncSpan), "vertical-lr")
+    XCTAssertNil(
+      attribute("data-writing-mode", of: mncSpan),
+      "Inline vertical <bdi> must not wear container-level data-writing-mode")
+    XCTAssertNil(attribute("data-writing-mode", of: hRoot))
+    let renderingLayer = try XCTUnwrap(
+      elements(in: hRoot).first { attribute("data-layer", of: $0) == "rendering" })
+    XCTAssertFalse(
+      elements(in: renderingLayer).contains { attribute("data-writing-mode", of: $0) != nil },
+      "Horizontal rendering layer must not contain any descendant with container-level data-writing-mode")
+    XCTAssertTrue(hCSS.contains(".tei-lang-span[data-inline-writing-mode='vertical-lr']"), hCSS)
+    XCTAssertFalse(hCSS.contains(".tei-lang-span[data-writing-mode"), hCSS)
+    XCTAssertFalse(hCSS.contains(":has([data-writing-mode"), hCSS)
 
     let verticalTEI = #"""
       <TEI><text xml:lang="mnc-Mong"><body>
@@ -109,10 +120,11 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
         elements(in: vRoot).first { attribute("lang", of: $0) == langTag },
         "Missing inline span for \(langTag)")
       XCTAssertNil(
-        attribute("data-writing-mode", of: span),
+        attribute("data-inline-writing-mode", of: span),
         "Dual-axis \(langTag) inside vertical-lr must stay inline without horizontal-tb box")
+      XCTAssertNil(attribute("data-writing-mode", of: span))
     }
-    XCTAssertFalse(vCSS.contains(".tei-lang-span[data-writing-mode='horizontal-tb']"), vCSS)
+    XCTAssertFalse(vCSS.contains(".tei-lang-span[data-inline-writing-mode='horizontal-tb']"), vCSS)
 
     let verticalRLTEI = #"""
       <TEI><text xml:lang="lzh"><body>
@@ -125,6 +137,7 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
       let span = try XCTUnwrap(
         elements(in: vRLRoot).first { attribute("lang", of: $0) == langTag },
         "Missing inline span for \(langTag) in vertical-rl")
+      XCTAssertNil(attribute("data-inline-writing-mode", of: span))
       XCTAssertNil(attribute("data-writing-mode", of: span))
     }
 
@@ -199,5 +212,31 @@ final class TEIViewMathMLAndRecordLabelTests: XCTestCase {
     let miEl = try XCTUnwrap(elements(in: encloseEl).first { $0.tag == "mi" })
     XCTAssertEqual(attribute("xml:lang", of: miEl), "lat")
     XCTAssertEqual(text(of: miEl), "x")
+  }
+
+  func testFacsimileHighlightOverrideExcludesMathMLDescendants() throws {
+    let tei = #"""
+      <TEI><text xml:lang="eng"><body>
+        <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
+        <p><formula><math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math></formula></p>
+      </body></text></TEI>
+      """#
+    let (_, rawCSS) = try capture { TEIView(teiXml: tei).build() }
+    XCTAssertTrue(
+      rawCSS.contains(".tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *) {"),
+      rawCSS
+    )
+    XCTAssertTrue(
+      rawCSS.contains(".tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *)::before {"),
+      rawCSS
+    )
+    XCTAssertTrue(
+      rawCSS.contains(".tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *)[data-highlight='title']::before {"),
+      rawCSS
+    )
+    XCTAssertFalse(
+      rawCSS.contains(".tei-page-text:not([data-reflow='true'] *) .tei-highlight {"),
+      "Facsimile transparent highlight rule must exclude MathML descendants"
+    )
   }
 }

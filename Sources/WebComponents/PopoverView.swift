@@ -1033,7 +1033,7 @@ public struct PopoverView: HTMLContent {
     /// closes first.
     private func ownsEscape() -> Bool {
       guard isOpen, popover.isConnected else { return false }
-      for dialog in document.querySelectorAll("dialog[open]") {
+      for dialog in document.querySelectorAll("dialog:modal") {
         if !dialog.contains(popover) { return false }
       }
       for sheet in SheetMotion.openDialogSheets() {

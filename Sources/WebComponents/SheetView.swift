@@ -322,7 +322,7 @@
         guard let element else { return true }
         return !overlay.contains(element)
       }
-      for dialog in document.querySelectorAll("dialog[open]") where blocks(dialog) { return true }
+      for dialog in document.querySelectorAll("dialog:modal") where blocks(dialog) { return true }
       for popover in document.querySelectorAll(
         "[popover]:popover-open:not(.dialog-sheet):not(.tooltip-view[data-portal='true']):not(.reactions-when-popover):not(.quote-passage-bar)"
       ) where blocks(popover) { return true }

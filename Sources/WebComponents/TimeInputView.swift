@@ -605,19 +605,26 @@ public struct TimeInputView: HTMLContent {
     /// Tab stays in the popover while it is open, coming round at either end.
     private func trapTab(_ event: Event) {
       guard let popover else { return }
-      let focusable = popover.querySelectorAll(
-        "button:not([disabled]), [tabindex]:not([tabindex=\"-1\"])")
-      guard !focusable.isEmpty, let active = document.activeElement else { return }
+      let focusable = TabFocus.stops(in: popover)
+      guard !focusable.isEmpty else {
+        event.preventDefault()
+        return
+      }
       let first = focusable[0]
       let last = focusable[focusable.count - 1]
+      guard let active = document.activeElement, popover.contains(active), active.id != popover.id else {
+        event.preventDefault()
+        (event.shiftKey ? last : first).focus(DOM.FocusOptions(preventScroll: true, focusVisible: true))
+        return
+      }
       if event.shiftKey {
         if active.id == first.id {
           event.preventDefault()
-          last.focus()
+          last.focus(DOM.FocusOptions(preventScroll: true, focusVisible: true))
         }
       } else if active.id == last.id {
         event.preventDefault()
-        first.focus()
+        first.focus(DOM.FocusOptions(preventScroll: true, focusVisible: true))
       }
     }
 

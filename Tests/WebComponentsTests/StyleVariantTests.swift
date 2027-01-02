@@ -137,4 +137,64 @@ final class StyleVariantTests: XCTestCase {
     XCTAssertFalse((attribute("class", in: plain.root) ?? "").contains("typeahead-search-auto-expand-width"))
     XCTAssertTrue((attribute("class", in: expanding.root) ?? "").contains("typeahead-search-auto-expand-width"))
   }
+
+  func testIconViewColorVariantsShareOneStylesheetWithInlineCustomProperty() throws {
+    let inherited = try render {
+      IconView(icon: { s in InfoIconView(size: s) }, size: sizeIconSmall).build()
+    }
+    let red = try render {
+      IconView(icon: { s in InfoIconView(size: s) }, size: sizeIconSmall, iconColor: colorRed).build()
+    }
+    let blue = try render {
+      IconView(icon: { s in InfoIconView(size: s) }, size: sizeIconSmall, iconColor: colorBlue).build()
+    }
+
+    assertSharedRules(
+      inherited.css, red.css,
+      contains: ["[data-color]:not([data-color=''])", "var(--icon-color)"])
+    XCTAssertEqual(red.css, blue.css)
+    XCTAssertFalse(red.css.contains(colorRed.value))
+    XCTAssertFalse((attribute("style", in: inherited.root) ?? "").contains("--icon-color"))
+    XCTAssertTrue((attribute("style", in: red.root) ?? "").contains("--icon-color: \(colorRed.value)"))
+    XCTAssertTrue((attribute("style", in: blue.root) ?? "").contains("--icon-color: \(colorBlue.value)"))
+  }
+
+  func testAccordionViewTitleTypographyVariantsShareOneStylesheetWithInlineCustomProperties() throws {
+    let medium = try render {
+      AccordionView(
+        id: "acc-1", titleFontSize: fontSizeMedium16, titleFontWeight: fontWeightSemiBold,
+        title: { "Title" }, content: { "Body" }
+      ).build()
+    }
+    let largeNormal = try render {
+      AccordionView(
+        id: "acc-2", titleFontSize: fontSizeLarge18, titleFontWeight: fontWeightNormal,
+        title: { "Title" }, content: { "Body" }
+      ).build()
+    }
+
+    assertSharedRules(
+      medium.css, largeNormal.css,
+      contains: ["var(--accordion-title-font-size)", "var(--accordion-title-font-weight)"])
+    XCTAssertFalse(largeNormal.css.contains("[data-title-font-size='"))
+    XCTAssertFalse(largeNormal.css.contains("[data-title-font-weight='"))
+
+    func headerWrapper(in node: DOM.Node) -> DOM.Element? {
+      guard let el = node as? DOM.Element else { return nil }
+      if attribute("class", in: el)?.contains("accordion-header-wrapper") == true { return el }
+      for child in el.children {
+        if let found = headerWrapper(in: child) { return found }
+      }
+      return nil
+    }
+
+    let mediumHeader = try XCTUnwrap(headerWrapper(in: medium.root))
+    let largeHeader = try XCTUnwrap(headerWrapper(in: largeNormal.root))
+    let mediumStyle = attribute("style", in: mediumHeader) ?? ""
+    let largeStyle = attribute("style", in: largeHeader) ?? ""
+    XCTAssertTrue(mediumStyle.contains("--accordion-title-font-size: \(fontSizeMedium16.value)"), mediumStyle)
+    XCTAssertTrue(mediumStyle.contains("--accordion-title-font-weight: \(fontWeightSemiBold.value)"), mediumStyle)
+    XCTAssertTrue(largeStyle.contains("--accordion-title-font-size: \(fontSizeLarge18.value)"), largeStyle)
+    XCTAssertTrue(largeStyle.contains("--accordion-title-font-weight: \(fontWeightNormal.value)"), largeStyle)
+  }
 }

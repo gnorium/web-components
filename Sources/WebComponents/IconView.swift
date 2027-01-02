@@ -107,6 +107,7 @@ public struct IconView: HTMLContent {
       // token resolves; its width follows the icon.
       height(size)
       if square { width(size) }
+      if let iconColor { customProperty("--icon-color", iconColor.value) }
     }
     .styleSheet {
       selector("&") {
@@ -115,8 +116,8 @@ public struct IconView: HTMLContent {
         justifyContent(.center)
         flexShrink(0)
       }
-      if let iconColor {
-        selector("&[data-color='\(iconColorValue)']") { color(iconColor) }
+      selector("&[data-color]:not([data-color=''])") {
+        color(`var`("--icon-color") as CSS.Color)
       }
     }
 

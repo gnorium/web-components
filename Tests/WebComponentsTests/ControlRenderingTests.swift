@@ -64,6 +64,35 @@ final class ControlRenderingTests: XCTestCase {
     XCTAssertTrue(css.contains(".menu-item[data-destructive='true']:hover:not([data-disabled='true'])"))
   }
 
+  func testMenuButtonTriggerUsesNativeButtonWithMenuAriaAndNoAriaPressed() throws {
+    let menu = MenuButtonView(
+      buttonLabel: "Actions",
+      menuItems: [
+        .init(value: "open", label: "Open"),
+        .init(value: "delete", label: "Delete", destructive: true),
+      ],
+      chevron: true
+    )
+    let all = elements(menu.build())
+    XCTAssertFalse(
+      all.contains { (attribute("class", on: $0) ?? "").contains("toggle-button-view") },
+      "MenuButtonView trigger must use ButtonView, not ToggleButtonView"
+    )
+    let trigger = try XCTUnwrap(
+      all.first { $0.tag == "button" && (attribute("class", on: $0) ?? "").contains("menu-button-trigger") }
+    )
+    let popup = try XCTUnwrap(all.first { attribute("role", on: $0) == "menu" })
+    let menuID = try XCTUnwrap(attribute("id", on: popup))
+    XCTAssertFalse(menuID.isEmpty)
+    XCTAssertEqual(attribute("aria-haspopup", on: trigger), "menu")
+    XCTAssertEqual(attribute("aria-expanded", on: trigger), "false")
+    XCTAssertEqual(attribute("aria-controls", on: trigger), menuID)
+    XCTAssertNil(attribute("aria-pressed", on: trigger))
+    XCTAssertTrue(
+      elements(trigger).contains { (attribute("class", on: $0) ?? "").contains("animated-up-down-chevron-view") }
+    )
+  }
+
   func testClosedAccordionShowsOnlyPersistentActions() throws {
     for persistent in [false, true] {
       let accordion = AccordionView(

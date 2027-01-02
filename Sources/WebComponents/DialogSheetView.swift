@@ -270,9 +270,16 @@ enum DialogSheetAnchor {
       }
     }
 
+    private static var fullscreenOrBodyContainer: DOM.Element {
+      if let fullscreen = document.fullscreenElement, !stringEquals(fullscreen.tagName, "HTML") {
+        return fullscreen
+      }
+      return document.body
+    }
+
     /// Resolves the nearest enclosing active modal container—an open native
-    /// `<dialog open>` or an open/opening `DialogSheet`'s `.dialog-sheet-content`—
-    /// falling back to `document.body`.
+    /// `<dialog open>`, an open/opening `DialogSheet`'s `.dialog-sheet-content`,
+    /// or the active `document.fullscreenElement`—falling back to `document.body`.
     static func activeModalContainer(for element: DOM.Element) -> DOM.Element {
       var current: DOM.Element? = element
       while let el = current {
@@ -287,7 +294,7 @@ enum DialogSheetAnchor {
         }
         current = el.parentElement
       }
-      return document.body
+      return fullscreenOrBodyContainer
     }
 
     private func acquireBackgroundInert() {
@@ -473,7 +480,7 @@ enum DialogSheetAnchor {
         sheet.setAttribute(data("placement"), "pane")
         sheet.style.setProperty("top", "\(Int(host.scrollTop))px")
       } else {
-        let container = opener?.closest("dialog[open]") ?? document.body
+        let container = opener?.closest("dialog[open]") ?? Self.fullscreenOrBodyContainer
         if !moving.isConnected || moving.parentElement?.id != container.id { container.appendChild(moving) }
         sheet.setAttribute(data("placement"), "viewport")
         sheet.style.setProperty("top", "0px")
@@ -504,7 +511,7 @@ enum DialogSheetAnchor {
       releaseBackgroundInert()
       if let previous = host { previous.removeAttribute(data("sheet-covered")) }
       host = nil
-      let container = opener?.closest("dialog[open]") ?? document.body
+      let container = opener?.closest("dialog[open]") ?? Self.fullscreenOrBodyContainer
       if !moving.isConnected || moving.parentElement?.id != container.id { container.appendChild(moving) }
       sheet.setAttribute(data("placement"), "popover")
       content?.setAttribute("aria-modal", "false")
@@ -668,7 +675,7 @@ enum DialogSheetAnchor {
     }
 
     /// Whether this sheet is currently the topmost keyboard owner: no newer
-    /// `DialogSheet`, non-enclosing native `<dialog open>`, or nested
+    /// `DialogSheet`, non-enclosing modal native `<dialog>`, or nested
     /// fill-window `ArtifactView` sits above it.
     private func ownsKeyboard() -> Bool {
       Self.pruneDisconnectedOpenSheets()
@@ -677,7 +684,7 @@ enum DialogSheetAnchor {
       if let topmost = Self.openStack.last, topmost.sheet.id != sheet.id {
         return false
       }
-      for dialog in document.querySelectorAll("dialog[open]") {
+      for dialog in document.querySelectorAll("dialog:modal") {
         if !dialog.contains(moving) { return false }
       }
       for viewer in document.querySelectorAll(".artifact-view[data-fills-window='true']") {

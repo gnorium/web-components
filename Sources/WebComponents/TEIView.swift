@@ -836,10 +836,11 @@ public enum TEISentenceSelection {
     /// dir="…">` boundary so inline foreign words and their adjacent
     /// punctuation share one bidi isolation scope without breaking word-level
     /// gloss controls. Exclusively vertical scripts (`Mong`, `Phag`, `Soyo`,
-    /// `Zanb`) embedded in a horizontal layer emit `data-writing-mode` so CSS
-    /// creates an orthogonal inline formatting context; dual-axis scripts
-    /// (CJK, Latin, Cyrillic, Greek, etc.) inside a vertical layer stay inline
-    /// along the enclosing vertical axis instead of breaking into sideways
+    /// `Zanb`) embedded in a horizontal layer emit `data-inline-writing-mode`
+    /// so CSS creates an orthogonal inline formatting context without wearing
+    /// container-level `data-writing-mode`; dual-axis scripts (CJK, Latin,
+    /// Cyrillic, Greek, etc.) inside a vertical layer stay inline along the
+    /// enclosing vertical axis instead of breaking into sideways
     /// `horizontal-tb` inline-blocks.
     private func languageIsolated(
       _ runs: [TEILine.Run], facsimileURL: String, tabStop: GlossTabStop?
@@ -875,7 +876,7 @@ public enum TEISentenceSelection {
           .lang(lang)
           .dir(runDir)
         if switchesAxis, let requiredMode {
-          return [element.data("writing-mode", requiredMode).build()]
+          return [element.data("inline-writing-mode", requiredMode).build()]
         }
         return [element.build()]
       }
@@ -1191,29 +1192,216 @@ public enum TEISentenceSelection {
     /// Reflow off side by side, in the document's `direction`, so the
     /// text looks like the image beside it; with Reflow on one after the
     /// other.
-    private func columnLayout(_ lines: [TEILine], facsimileURL: String, label: String, tabStop: GlossTabStop?) -> [DOM.Node] {
-      let columns = Array(Set(lines.map(\.column).filter { $0 > 0 })).sorted()
-      guard columns.count > 1 else { return laidOut(lines, facsimileURL: facsimileURL, label: label, tabStop: tabStop) }
-      // The columns stand in the element holding their `<cb/>`s (a
-      // footnote, a division): its column gap between them, its inline
-      // margins around them, as CSS sets a multi-column box; its blocks'
-      // margins are then the rest of their own.
-      let container = lines.first { $0.column > 0 }?.columnRend ?? ""
-      let style = (TEIRendition.columnGap(of: container).map { "column-gap:\($0);" } ?? "")
-        + TEIRendition.columnMargins(of: container)
-      return laidOut(lines.filter { $0.column == 0 }, facsimileURL: facsimileURL, label: label, tabStop: tabStop) + [
-        div {
-          for column in columns {
-            div {
-              laidOut(
-                lines.filter { $0.column == column }, facsimileURL: facsimileURL, label: label, tabStop: tabStop,
-                columns: container)
+    private struct ContainerEntry {
+      let line: TEILine
+      var columnPath: [TEILine.ColumnFrame]
+    }
+
+    private enum ContainerSegment {
+      case plain([ContainerEntry])
+      case box(TEILine.BoxFrame, [ContainerEntry])
+      case columns(groupID: Int, lastColumn: Int, entries: [ContainerEntry])
+    }
+
+    /// Partitions `entries` at `(boxDepth, columnDepth)` into enclosing boxes,
+    /// multi-column grids, and plain leaf runs. Any box opened on or outside a
+    /// column scope (`boxDepth < col.boxDepth`) wraps the entire column layout
+    /// rather than splitting across each `.tei-column` cell; single-column
+    /// `<cb/>` scopes collapse into the enclosing level so adjacent plain lines
+    /// stay in one unbroken layout pass while preserving deeper boxes/columns.
+    private static func containerSegments(
+      of entries: [ContainerEntry], boxDepth: Int, columnDepth: Int
+    ) -> [ContainerSegment] {
+      var working = entries
+      while true {
+        var raw: [ContainerSegment] = []
+        for entry in working {
+          let box = boxDepth < entry.line.boxFrames.count ? entry.line.boxFrames[boxDepth] : nil
+          let col = columnDepth < entry.columnPath.count ? entry.columnPath[columnDepth] : nil
+          if let box, col == nil || boxDepth < col!.boxDepth {
+            if case .box(let prevBox, var existing) = raw.last, prevBox == box {
+              existing.append(entry)
+              raw[raw.count - 1] = .box(prevBox, existing)
+            } else {
+              raw.append(.box(box, [entry]))
             }
-            .class("tei-column")
-            .data("tei-column", "\(column)")
+          } else if let col {
+            if case .columns(let prevGroupID, let prevLastCol, var existing) = raw.last,
+              prevGroupID == col.groupID, col.column >= prevLastCol
+            {
+              existing.append(entry)
+              raw[raw.count - 1] = .columns(groupID: prevGroupID, lastColumn: col.column, entries: existing)
+            } else {
+              raw.append(.columns(groupID: col.groupID, lastColumn: col.column, entries: [entry]))
+            }
+          } else {
+            if case .plain(var existing) = raw.last {
+              existing.append(entry)
+              raw[raw.count - 1] = .plain(existing)
+            } else {
+              raw.append(.plain([entry]))
+            }
           }
-        }.class("tei-columns").addingAttribute("style", style).build()
-      ]
+        }
+        var strippedAny = false
+        var nextWorking: [ContainerEntry] = []
+        nextWorking.reserveCapacity(working.count)
+        for segment in raw {
+          switch segment {
+          case .plain(let chunk), .box(_, let chunk):
+            nextWorking.append(contentsOf: chunk)
+          case .columns(_, _, let chunk):
+            let distinctColumns = Set(chunk.map { $0.columnPath[columnDepth].column })
+            if distinctColumns.count >= 2 {
+              nextWorking.append(contentsOf: chunk)
+            } else {
+              strippedAny = true
+              for var entry in chunk {
+                entry.columnPath.remove(at: columnDepth)
+                nextWorking.append(entry)
+              }
+            }
+          }
+        }
+        if !strippedAny {
+          return raw
+        }
+        working = nextWorking
+      }
+    }
+
+    private func renderColumnBody(
+      _ entries: [ContainerEntry],
+      boxDepth: Int,
+      columnDepth: Int,
+      columnGroupPrefix: String,
+      facsimileURL: String,
+      label: String,
+      tabStop: GlossTabStop?,
+      columns: String
+    ) -> [DOM.Node] {
+      var nestedGroupIndex = 0
+      return renderContainers(
+        entries,
+        boxDepth: boxDepth,
+        columnDepth: columnDepth,
+        columnGroupPrefix: columnGroupPrefix,
+        nextGroupIndex: &nestedGroupIndex,
+        facsimileURL: facsimileURL,
+        label: label,
+        tabStop: tabStop,
+        columns: columns
+      )
+    }
+
+    private func renderContainers(
+      _ entries: [ContainerEntry],
+      boxDepth: Int,
+      columnDepth: Int,
+      columnGroupPrefix: String,
+      nextGroupIndex: inout Int,
+      facsimileURL: String,
+      label: String,
+      tabStop: GlossTabStop?,
+      columns: String
+    ) -> [DOM.Node] {
+      let segments = Self.containerSegments(of: entries, boxDepth: boxDepth, columnDepth: columnDepth)
+      var output: [DOM.Node] = []
+      for segment in segments {
+        switch segment {
+        case .plain(let chunk):
+          output.append(
+            contentsOf: laidOutPlain(
+              chunk.map(\.line), facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns))
+        case .box(let box, let chunk):
+          let inner = renderContainers(
+            chunk,
+            boxDepth: boxDepth + 1,
+            columnDepth: columnDepth,
+            columnGroupPrefix: columnGroupPrefix,
+            nextGroupIndex: &nextGroupIndex,
+            facsimileURL: facsimileURL,
+            label: label,
+            tabStop: tabStop,
+            columns: columns
+          )
+          guard !box.rend.isEmpty else {
+            output.append(contentsOf: inner)
+            continue
+          }
+          // Its own box only (a printed box's rule, inset and measure, its
+          // margins): its lines carry the rest of their setting. Filled boxes
+          // also carry their WCAG luminance polarity (`data-box-surface`) so
+          // foreground text remains readable across both light and dark themes.
+          let styledRend = columns.isEmpty ? box.rend : TEIRendition.inColumns(box.rend, of: columns)
+          let boxNode = div { inner }.class("tei-box").data("rend", box.rend)
+            .addingAttribute("style", TEIRendition.css(from: styledRend, only: Self.ownBoxProperties))
+          if let surface = Self.boxSurfaceTone(of: box.rend) {
+            output.append(boxNode.data("box-surface", surface).build())
+          } else {
+            output.append(boxNode.build())
+          }
+        case .columns(_, _, let chunk):
+          let columnNumbers = Array(Set(chunk.map { $0.columnPath[columnDepth].column })).sorted()
+          // The columns stand in the element holding their `<cb/>`s (a
+          // footnote, a division): its column gap between them (emitted via
+          // `--tei-column-gap` so horizontal grids use `column-gap` and
+          // vertical grids use `row-gap`), its inline margins around them, as
+          // CSS sets a multi-column box; its blocks' margins are then the rest
+          // of their own.
+          let rawContainer = chunk.first?.columnPath[columnDepth].rend ?? ""
+          let marginSource = columns.isEmpty ? rawContainer : TEIRendition.inColumns(rawContainer, of: columns)
+          let style = (TEIRendition.columnGap(of: rawContainer).map { "--tei-column-gap:\($0);" } ?? "")
+            + TEIRendition.columnMargins(of: marginSource)
+          nextGroupIndex += 1
+          let groupPath = columnGroupPrefix.isEmpty ? "\(nextGroupIndex)" : "\(columnGroupPrefix).\(nextGroupIndex)"
+          output.append(
+            div {
+              for column in columnNumbers {
+                let columnEntries = chunk.filter { $0.columnPath[columnDepth].column == column }
+                let childPrefix = "\(groupPath).\(column)"
+                div {
+                  renderColumnBody(
+                    columnEntries,
+                    boxDepth: boxDepth,
+                    columnDepth: columnDepth + 1,
+                    columnGroupPrefix: childPrefix,
+                    facsimileURL: facsimileURL,
+                    label: label,
+                    tabStop: tabStop,
+                    columns: rawContainer
+                  )
+                }
+                .class("tei-column")
+                .data("tei-column-group", groupPath)
+                .data("tei-column", "\(column)")
+              }
+            }
+            .class("tei-columns")
+            .data("tei-column-group", groupPath)
+            .addingAttribute("style", style)
+            .build()
+          )
+        }
+      }
+      return output
+    }
+
+    private func columnLayout(
+      _ lines: [TEILine], columnGroupPrefix: String = "", facsimileURL: String, label: String, tabStop: GlossTabStop?
+    ) -> [DOM.Node] {
+      var nextGroupIndex = 0
+      return renderContainers(
+        lines.map { ContainerEntry(line: $0, columnPath: $0.columnPath) },
+        boxDepth: 0,
+        columnDepth: 0,
+        columnGroupPrefix: columnGroupPrefix,
+        nextGroupIndex: &nextGroupIndex,
+        facsimileURL: facsimileURL,
+        label: label,
+        tabStop: tabStop,
+        columns: ""
+      )
     }
 
     private func rendered(
@@ -1227,7 +1415,7 @@ public enum TEISentenceSelection {
       guard pages.count > 1 else {
         let content = labelsPages ? lines : lines.filter { if case .mark = $0.kind { false } else { true } }
         let nodes = (heading.map { [mark($0)] } ?? [])
-          + columnLayout(content, facsimileURL: facsimileURL, label: label, tabStop: tabStop)
+          + columnLayout(content, columnGroupPrefix: "", facsimileURL: facsimileURL, label: label, tabStop: tabStop)
         guard let direction else { return nodes }
         return [div { nodes }.dir(direction).build()]
       }
@@ -1243,6 +1431,7 @@ public enum TEISentenceSelection {
               labelsPages
                 ? (headed ? page : [TEILine(kind: .mark, text: text.isEmpty ? "—" : text)] + page)
                 : page.filter { if case .mark = $0.kind { false } else { true } },
+              columnGroupPrefix: "\(index + 1)",
               facsimileURL: facsimileURL, label: label, tabStop: tabStop)
           }
           .class("tei-spread-page")
@@ -1252,20 +1441,13 @@ public enum TEISentenceSelection {
       return [(direction.map { spread.dir($0) } ?? spread).build()]
     }
 
-    /// A page's lines as the reader sets them (`layout(of:)`), in sections
-    /// a paragraph's space apart: a section opens at a line that opens a
-    /// paragraph (`TEILine.opensParagraph`), as a TEI reader sets a `<p>`
-    /// (user, 2026-10-11). The markup's own layer and its translation's
+    /// A leaf run of lines as the reader sets them (`layout(of:)`), in
+    /// sections a paragraph's space apart: a section opens at a line that
+    /// opens a paragraph (`TEILine.opensParagraph`), as a TEI reader sets a
+    /// `<p>` (user, 2026-10-11). The markup's own layer and its translation's
     /// alike.
-    private func laidOut(
+    private func laidOutPlain(
       _ lines: [TEILine], facsimileURL: String, label: String, tabStop: GlossTabStop? = nil, columns: String = ""
-    ) -> [DOM.Node] {
-      renderBoxes(
-        Self.layout(of: lines), depth: 0, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
-    }
-
-    private func renderBoxes(
-      _ items: [LaidOut], depth: Int, facsimileURL: String, label: String, tabStop: GlossTabStop?, columns: String
     ) -> [DOM.Node] {
       func firstLine(_ item: LaidOut) -> TEILine {
         switch item {
@@ -1273,53 +1455,32 @@ public enum TEISentenceSelection {
         case .block(let lines), .furniture(let lines): return lines[0]
         }
       }
-      func boxAt(_ item: LaidOut, depth: Int) -> String {
-        let stack = firstLine(item).boxes
-        return depth < stack.count ? stack[depth] : ""
-      }
-      var groups: [(box: String, items: [LaidOut])] = []
-      for item in items {
-        let key = boxAt(item, depth: depth)
-        if groups.isEmpty || groups[groups.count - 1].box != key {
-          groups.append((key, [item]))
+      var sections: [[LaidOut]] = []
+      for item in Self.layout(of: lines) {
+        if sections.isEmpty || firstLine(item).opensParagraph {
+          sections.append([item])
         } else {
-          groups[groups.count - 1].items.append(item)
+          sections[sections.count - 1].append(item)
         }
       }
-      return groups.flatMap { group -> [DOM.Node] in
-        let hasDeeper = group.items.contains { firstLine($0).boxes.count > depth + 1 }
-        let inner: [DOM.Node]
-        if hasDeeper {
-          inner = renderBoxes(
-            group.items, depth: depth + 1, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
-        } else {
-          var sections: [[LaidOut]] = []
-          for item in group.items {
-            if sections.isEmpty || firstLine(item).opensParagraph {
-              sections.append([item])
-            } else {
-              sections[sections.count - 1].append(item)
-            }
-          }
-          inner = sectioned(sections, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
-        }
-        guard !group.box.isEmpty else { return inner }
-        // Its own box only (a printed box's rule, inset and measure, its
-        // margins): its lines carry the rest of their setting. Filled boxes
-        // also carry their WCAG luminance polarity (`data-box-surface`) so
-        // foreground text remains readable across both light and dark themes.
-        let boxNode = div { inner }.class("tei-box").data("rend", group.box)
-          .addingAttribute("style", TEIRendition.css(from: group.box, only: Self.ownBoxProperties))
-        if let surface = Self.boxSurfaceTone(of: group.box) {
-          return [boxNode.data("box-surface", surface).build()]
-        }
-        return [boxNode.build()]
-      }
+      return sectioned(sections, facsimileURL: facsimileURL, label: label, tabStop: tabStop, columns: columns)
     }
 
-    /// Properties kept in `data-rend` and painted through the theme-aware OKLCH
-    /// palette rules instead of emitted verbatim as raw browser CSS keywords.
-    private static let paletteProperties: Set<String> = ["border-color"]
+    /// Border-color properties kept in `data-rend` and painted through the
+    /// theme-aware OKLCH palette rules instead of emitted verbatim as raw
+    /// browser CSS keywords, ordered from shorthand to axis to side so
+    /// per-side declarations override broader ones in the cascade.
+    static let borderColorProperties: [String] = [
+      "border-color",
+      "border-inline-color",
+      "border-block-color",
+      "border-inline-start-color",
+      "border-inline-end-color",
+      "border-block-start-color",
+      "border-block-end-color",
+    ]
+
+    private static let paletteProperties: Set<String> = Set(borderColorProperties)
 
     /// What a box draws of its rend as inline CSS: its own setting
     /// (`TEIRendition.box(of:)`), excluding `border-color` which stays in
@@ -1501,7 +1662,7 @@ public enum TEISentenceSelection {
       return style
     }
 
-    /// Sections of laid-out lines, each its own block (`laidOut`); in
+    /// Sections of laid-out lines, each its own block (`laidOutPlain`); in
     /// columns, the setting of the element they stand in (`columnLayout`).
     private func sectioned(
       _ sections: [[LaidOut]], facsimileURL: String, label: String, tabStop: GlossTabStop?, columns: String = ""
@@ -1757,7 +1918,7 @@ public enum TEISentenceSelection {
                   use().href("\(graphic)#\(TEIDrawing.fragment)").width(perc(100)).height(perc(100))
                 }
                 .viewBox(0, 0, box?.width ?? 1, box?.height ?? 1)
-                .preserveAspectRatio(.none).role("img").ariaLabel(alt)
+                .preserveAspectRatio(placed.isEmpty ? "xMidYMid meet" : "none").role("img").ariaLabel(alt)
               }.class("tei-figure-drawing")
             }.class("tei-line tei-figure").data("figure-type", type.isEmpty ? "figure" : type)
               .data("placed", placed.isEmpty ? "false" : "true").data("zone", zoneData)
@@ -2249,16 +2410,17 @@ public enum TEISentenceSelection {
         }
         // Orthogonal inline language spans: exclusively vertical scripts
         // embedded in horizontal text get an independent vertical formatting
-        // context; dual-axis scripts inside vertical text stay inline.
-        selector("& .tei-lang-span[data-writing-mode]") {
+        // context without wearing container-level `data-writing-mode`;
+        // dual-axis scripts inside vertical text stay inline.
+        selector("& .tei-lang-span[data-inline-writing-mode]") {
           display(.inlineBlock)
           CSS.Property("vertical-align", "top")
           CSS.Property("unicode-bidi", "isolate")
         }
-        selector("& .tei-lang-span[data-writing-mode='vertical-lr']") {
+        selector("& .tei-lang-span[data-inline-writing-mode='vertical-lr']") {
           CSS.Property("writing-mode", "vertical-lr")
         }
-        selector("& .tei-lang-span[data-writing-mode='vertical-rl']") {
+        selector("& .tei-lang-span[data-inline-writing-mode='vertical-rl']") {
           CSS.Property("writing-mode", "vertical-rl")
         }
         selector("& .tei-page-translation[data-writing-mode='vertical-lr'] .tei-page-text") {
@@ -2960,6 +3122,15 @@ public enum TEISentenceSelection {
           CSS.Property("width", "calc(var(--tei-type-area-measure) * 1em)")
           CSS.Property("min-height", "calc(var(--tei-type-area-height) * 1em)")
         }
+        // In vertical facsimile pages, columns stack horizontally while each
+        // column runs vertically: constrain column height to the declared type
+        // area height and let columns expand horizontally from the measure.
+        selector("&[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-text-block") {
+          CSS.Property("height", "calc(var(--tei-type-area-height) * 1em)")
+          CSS.Property("min-height", "0")
+          width(.auto)
+          CSS.Property("min-width", "calc(var(--tei-type-area-measure) * 1em)")
+        }
         selector("& .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-margin") {
           display(.flex)
           flexDirection(.column)
@@ -3002,14 +3173,28 @@ public enum TEISentenceSelection {
           CSS.Property("text-indent", "0")
         }
         // A centered line wider than the unfitted type-area measure still keeps
-        // its middle on the measure's middle rather than pinning at the left
-        // edge and pushing all excess width out the right side.
+        // its middle on the measure's middle rather than pinning at the start
+        // edge and pushing all excess width out the end side, while keeping
+        // `.tei-line` a block container (inline formatting context) so
+        // inter-word space spans never collapse and mixed-script Bidi runs
+        // reorder normally.
         selector(
-          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[data-rend~='align(center)'] > .tei-line:not(.tei-figure):not(.tei-line-leadered)",
-          "& .tei-page-text:not([data-reflow='true'] *) .tei-section > .tei-line[data-rend~='align(center)']:not(.tei-figure):not(.tei-line-leadered)"
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[data-rend~='align(center)']",
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[style*='text-align:center']"
         ) {
           display(.flex)
-          justifyContent(.center)
+          flexDirection(.column)
+        }
+        selector(
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[data-rend~='align(center)'] > .tei-line:not(.tei-figure):not(.tei-line-leadered)",
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-block[style*='text-align:center'] > .tei-line:not(.tei-figure):not(.tei-line-leadered)",
+          "& .tei-page-text:not([data-reflow='true'] *) .tei-section > .tei-line[data-rend~='align(center)']:not(.tei-figure):not(.tei-line-leadered):not([style*='inline-size'])"
+        ) {
+          display(.block)
+          alignSelf(.center)
+          CSS.Property("inline-size", "max-content")
+          CSS.Property("min-inline-size", "100%")
+          textAlign(.center)
         }
         selector("& .tei-page-text:not([data-reflow='true'] *) .tei-block > :first-child") {
           CSS.Property("text-indent", "inherit")
@@ -3121,6 +3306,12 @@ public enum TEISentenceSelection {
           flexDirection(.column)
           minWidth(0)
         }
+        // Reset `--tei-column-gap` at each `.tei-column` boundary so a nested
+        // `.tei-columns` that declares no gap of its own never inherits an
+        // enclosing grid's gap.
+        selector("& .tei-column") {
+          CSS.Property("--tei-column-gap", "initial")
+        }
         // Reflow off, side by side as the image has them, in its direction
         // (the spread's `dir`): one column a page, all as wide as the widest
         // page's lines, filling the pane where they are narrower.
@@ -3128,20 +3319,26 @@ public enum TEISentenceSelection {
           display(.grid)
           CSS.Property("grid-auto-flow", "column")
           CSS.Property("grid-auto-columns", "1fr")
-          gap(spacing32)
+          CSS.Property("row-gap", spacing32.value)
+          CSS.Property("column-gap", "var(--tei-column-gap, \(spacing32.value))")
           width(.maxContent)
           minWidth(perc(100))
         }
         // In vertical writing modes, grid rows progress horizontally along the
         // block axis (right-to-left in `vertical-rl`, left-to-right in
-        // `vertical-lr`), keeping facing spread pages and column sets side by side.
+        // `vertical-lr`), keeping facing spread pages and column sets side by side
+        // with their encoded `--tei-column-gap` applied to `row-gap`.
         selector(
           "&[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-spread",
-          "&[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-columns"
+          "&[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-columns",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-spread",
+          "& .tei-page-translation[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-columns"
         ) {
           CSS.Property("grid-auto-flow", "row")
           CSS.Property("grid-auto-columns", "auto")
           CSS.Property("grid-auto-rows", "1fr")
+          CSS.Property("row-gap", "var(--tei-column-gap, \(spacing32.value))")
+          CSS.Property("column-gap", spacing32.value)
           CSS.Property("inline-size", "auto")
           CSS.Property("min-inline-size", "0")
           CSS.Property("block-size", "max-content")
@@ -3154,8 +3351,12 @@ public enum TEISentenceSelection {
           CSS.Property("grid-auto-flow", "column")
           CSS.Property("grid-auto-columns", "1fr")
           CSS.Property("grid-auto-rows", "auto")
+          CSS.Property("row-gap", spacing32.value)
+          CSS.Property("column-gap", "var(--tei-column-gap, \(spacing32.value))")
           width(.maxContent)
           minWidth(perc(100))
+          CSS.Property("block-size", "auto")
+          CSS.Property("min-block-size", "0")
         }
         descendant(".tei-section") {
           display(.flex)
@@ -3211,7 +3412,10 @@ public enum TEISentenceSelection {
           ("border-block-start-style", "border-block-start-width"),
           ("border-block-end-style", "border-block-end-width"),
         ] {
-          selector("& .tei-box[data-rend~='css:\(styleProperty)=double']") {
+          selector(
+            "& .tei-box[data-rend~='css:\(styleProperty)=double']",
+            "& .tei-rule[data-rend~='css:\(styleProperty)=double']"
+          ) {
             CSS.Property(widthProperty, "calc(3 * \(borderWidthBase.value))")
           }
         }
@@ -3277,6 +3481,7 @@ public enum TEISentenceSelection {
         selector(
           "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)']",
           "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)'] .tei-line",
+          "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)'] .tei-rule",
           "& .tei-box[style*='background-color'][data-box-surface='dark'][data-rend~='color(white)'] .tei-figure-drawing > svg",
           "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-run[data-rend~='color(white)']",
           "& .tei-box[style*='background-color'][data-box-surface='dark'] .tei-block[data-rend~='color(white)'] > .tei-line",
@@ -3285,11 +3490,17 @@ public enum TEISentenceSelection {
         ) {
           color(colorInvertedFixed)
         }
-        // Named `border-color` on a box paints its border in the theme-aware
-        // palette ink while leaving inner `.tei-line` text color untouched.
-        for (name, ink) in Self.inks {
-          selector("& .tei-box[data-rend~='css:border-color=\(name)']") {
-            borderColor(ink)
+        // Named `border-color` and logical per-side border colors on a box or
+        // printed rule paint borders in the theme-aware palette ink while
+        // leaving inner `.tei-line` text color untouched.
+        for property in Self.borderColorProperties {
+          for (name, ink) in Self.inks {
+            selector(
+              "& .tei-box[data-rend~='css:\(property)=\(name)']",
+              "& .tei-rule[data-rend~='css:\(property)=\(name)']"
+            ) {
+              CSS.Property(property, ink.value)
+            }
           }
         }
         // Type a step larger or smaller than the text's, on a run, a block,
@@ -3604,13 +3815,13 @@ public enum TEISentenceSelection {
         descendant(".tei-highlight[data-highlight='title']") {
           backgroundColor(backgroundColorMagentaSubtle)
         }
-        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight") {
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *)") {
           position(.relative)
           backgroundColor(.transparent)
           paddingInlineEnd(0)
           marginInlineEnd(0)
         }
-        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight::before") {
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *)::before") {
           CSS.Property("content", "\"\"")
           position(.absolute)
           inset(0)
@@ -3619,7 +3830,7 @@ public enum TEISentenceSelection {
           backgroundColor(backgroundColorVioletSubtle)
           pointerEvents(.none)
         }
-        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight[data-highlight='title']::before") {
+        selector("& .tei-page-text:not([data-reflow='true'] *) .tei-highlight:not(math *)[data-highlight='title']::before") {
           backgroundColor(backgroundColorMagentaSubtle)
         }
         // A word that opens its details: the printed page's own type, the
@@ -3862,14 +4073,16 @@ public enum TEISentenceSelection {
       return isNoSpaceScriptScalar(left) && isNoSpaceScriptScalar(right)
     }
 
-    /// The rules that draw a run, a block's lines, a box and a section's line in `name`'s ink.
+    /// The rules that draw a run, a block's lines, a box, a rule and a section's line in `name`'s ink.
     static func inkSelectors(_ name: String) -> [String] {
       [
         "& .tei-run[data-rend~='color(\(name))']", "& .tei-block[data-rend~='color(\(name))'] > .tei-line",
         "& .tei-block[data-rend~='color(\(name))'] > .tei-row > .tei-line",
         "& .tei-box[data-rend~='color(\(name))']",
+        "& .tei-rule[data-rend~='color(\(name))']",
         "& .tei-section > .tei-line[data-rend~='color(\(name))']",
         "& .tei-box[data-rend~='color(\(name))'] .tei-line",
+        "& .tei-box[data-rend~='color(\(name))'] .tei-rule",
         "& .tei-box[data-rend~='color(\(name))'] .tei-figure-drawing > svg",
       ]
     }

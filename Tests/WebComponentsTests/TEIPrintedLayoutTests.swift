@@ -66,6 +66,8 @@ final class TEIPrintedLayoutTests: XCTestCase {
     let nodes = elements(in: TEIView(teiXml: document).build())
     let figure = try XCTUnwrap(classed("tei-figure", in: nodes).first)
     XCTAssertEqual(attribute("data-placed", of: figure), "true")
+    let svg = try XCTUnwrap(elements(in: figure).first { $0.tag == "svg" })
+    XCTAssertEqual(attribute("preserveAspectRatio", of: svg), "none")
     XCTAssertEqual(
       attribute("style", of: figure),
       "inline-size:3.8em;block-size:6.175em;margin-inline-start:19em;margin-block-start:13.585em;")
@@ -73,7 +75,7 @@ final class TEIPrintedLayoutTests: XCTestCase {
 
   /// A figure's drawing is used from the file its graphic names, in the page's ink from the first frame
   /// (user, 2026-10-31: an image of it painted the gilt black until the client inlined it), never its paths
-  /// in the page.
+  /// in the page. Unplaced drawings preserve their natural aspect ratio (`xMidYMid meet`).
   func testAFiguresDrawingIsUsedFromItsFile() throws {
     let url = "/mission-control/calibration-figures/z1.svg?image=x"
     let nodes = view(##"<figure facs="#z1"><graphic url="\##(url)" mimeType="image/svg+xml"/></figure>"##)
@@ -81,7 +83,7 @@ final class TEIPrintedLayoutTests: XCTestCase {
     let svg = try XCTUnwrap(elements(in: holder).first { $0.tag == "svg" })
     let use = try XCTUnwrap(elements(in: svg).first { $0.tag == "use" })
     XCTAssertEqual(attribute("href", of: use), url + "#figure")
-    XCTAssertEqual(attribute("preserveAspectRatio", of: svg), "none")
+    XCTAssertEqual(attribute("preserveAspectRatio", of: svg), "xMidYMid meet")
     XCTAssertFalse(elements(in: holder).contains { $0.tag == "img" || $0.tag == "path" })
   }
 
@@ -132,7 +134,8 @@ final class TEIPrintedLayoutTests: XCTestCase {
     let box = try XCTUnwrap(classed("tei-box", in: nodes).first)
     XCTAssertEqual(attribute("style", of: box), "border-style:solid;padding:1em;")
     let columns = try XCTUnwrap(classed("tei-columns", in: nodes).first)
-    XCTAssertEqual(attribute("style", of: columns), "column-gap:2em;")
+    XCTAssertEqual(attribute("data-tei-column-group", of: columns), "1")
+    XCTAssertEqual(attribute("style", of: columns), "--tei-column-gap:2em;")
     let notes = classed("tei-line-note", in: nodes)
     XCTAssertEqual(notes.compactMap { attribute("data-rend", of: $0) }.last, "align(justify) css:column-gap=2em")
   }
@@ -466,17 +469,32 @@ final class TEIPrintedLayoutTests: XCTestCase {
       ("border-block-start-style", "border-block-start-width"),
       ("border-block-end-style", "border-block-end-width"),
     ] {
-      let expectedSelector = ".tei-box[data-rend~='css:\(styleProp)=double']"
-      let matched = try XCTUnwrap(rules.first { $0.contains(expectedSelector) }, "Missing \(expectedSelector)")
+      let expectedBoxSelector = ".tei-box[data-rend~='css:\(styleProp)=double']"
+      let expectedRuleSelector = ".tei-rule[data-rend~='css:\(styleProp)=double']"
+      let matched = try XCTUnwrap(rules.first { $0.contains(expectedBoxSelector) }, "Missing \(expectedBoxSelector)")
+      XCTAssertTrue(matched.contains(expectedRuleSelector), "Missing \(expectedRuleSelector) in \(matched)")
       XCTAssertTrue(matched.contains("\(widthProp):calc(3 * \(borderWidthBase.value))"), matched)
     }
 
     let lastInkRuleIndex = try XCTUnwrap(rules.lastIndex { $0.contains(".tei-box[data-rend~='color(black)']") })
-    for (name, ink) in TEIView.inks {
-      let expectedSelector = ".tei-box[data-rend~='css:border-color=\(name)']"
-      let idx = try XCTUnwrap(rules.firstIndex { $0.contains(expectedSelector) }, "Missing \(expectedSelector)")
-      XCTAssertGreaterThan(idx, lastInkRuleIndex, "\(expectedSelector) must appear after ink color rules")
-      XCTAssertTrue(rules[idx].contains("border-color:\(ink.value)"), rules[idx])
+    XCTAssertTrue(rules[lastInkRuleIndex].contains(".tei-rule[data-rend~='color(black)']"), rules[lastInkRuleIndex])
+    var previousPropertyMaxIndex = lastInkRuleIndex
+    for property in TEIView.borderColorProperties {
+      var currentPropertyMinIndex = Int.max
+      var currentPropertyMaxIndex = -1
+      for (name, ink) in TEIView.inks {
+        let expectedBoxSelector = ".tei-box[data-rend~='css:\(property)=\(name)']"
+        let expectedRuleSelector = ".tei-rule[data-rend~='css:\(property)=\(name)']"
+        let idx = try XCTUnwrap(rules.firstIndex { $0.contains(expectedBoxSelector) }, "Missing \(expectedBoxSelector)")
+        XCTAssertTrue(rules[idx].contains(expectedRuleSelector), "Missing \(expectedRuleSelector) in \(rules[idx])")
+        XCTAssertTrue(rules[idx].contains("\(property):\(ink.value)"), rules[idx])
+        currentPropertyMinIndex = min(currentPropertyMinIndex, idx)
+        currentPropertyMaxIndex = max(currentPropertyMaxIndex, idx)
+      }
+      XCTAssertGreaterThan(
+        currentPropertyMinIndex, previousPropertyMaxIndex,
+        "\(property) palette rules must follow earlier broader border-color rules")
+      previousPropertyMaxIndex = currentPropertyMaxIndex
     }
   }
 
@@ -577,5 +595,274 @@ final class TEIPrintedLayoutTests: XCTestCase {
     XCTAssertTrue(css.contains("container-type: normal") || css.contains("container-type:normal"), css)
     XCTAssertTrue(css.contains("--tei-reflow-height"), css)
     XCTAssertTrue(css.contains("grid-auto-flow: row") || css.contains("grid-auto-flow:row"), css)
+  }
+
+  /// Centered facsimile `.tei-line` elements stay block containers (inline
+  /// formatting contexts) rather than flex containers, so inter-word space
+  /// runs never collapse and mixed-script Bidi runs reorder normally while
+  /// lines wider than the measure still center geometrically.
+  func testCenteredFacsimileLinesPreserveInlineFormattingContext() throws {
+    let tei = #"<TEI><text><body><pb n="1"/><p rend="align(center)"><w>Hello</w> <foreign xml:lang="ara"><w>سلام</w></foreign><lb/></p></body></text></TEI>"#
+    let (_, rawCSS) = try capture { TEIView(teiXml: tei).build() }
+    let css = compactCSS(rawCSS)
+    let rules = css.components(separatedBy: "}")
+
+    let centeredLineRule = try XCTUnwrap(
+      rules.first {
+        $0.contains(".tei-block[data-rend~='align(center)'] > .tei-line:not(.tei-figure):not(.tei-line-leadered)")
+      },
+      "Missing centered facsimile .tei-line rule"
+    )
+    XCTAssertTrue(centeredLineRule.contains("display:block"), centeredLineRule)
+    XCTAssertTrue(centeredLineRule.contains("align-self:center"), centeredLineRule)
+    XCTAssertTrue(centeredLineRule.contains("inline-size:max-content"), centeredLineRule)
+    XCTAssertTrue(centeredLineRule.contains("min-inline-size:100%"), centeredLineRule)
+    XCTAssertTrue(centeredLineRule.contains("text-align:center"), centeredLineRule)
+    XCTAssertFalse(centeredLineRule.contains("display:flex"), centeredLineRule)
+    XCTAssertFalse(centeredLineRule.contains("justify-content:center"), centeredLineRule)
+
+    let centeredBlockRule = try XCTUnwrap(
+      rules.first {
+        $0.contains(".tei-page-text:not([data-reflow='true'] *) .tei-block[data-rend~='align(center)']")
+          && !$0.contains("> .tei-line")
+      },
+      "Missing centered facsimile .tei-block column flex rule"
+    )
+    XCTAssertTrue(centeredBlockRule.contains("display:flex"), centeredBlockRule)
+    XCTAssertTrue(centeredBlockRule.contains("flex-direction:column"), centeredBlockRule)
+  }
+
+  /// Multi-column layout walks lines in document order: spanning headers stay
+  /// above `.tei-columns`, catchwords/footers after columns stay below
+  /// `.tei-columns`, consecutive multi-column blocks split when column numbers
+  /// reset, and single-column runs stay in plain flow.
+  func testMultiColumnLayoutPreservesDocumentOrderAndSplitsResetColumnBlocks() throws {
+    func contentLines(_ body: String) throws -> [TEILine] {
+      let page = try XCTUnwrap(
+        TEIRenderer.pages(in: #"<TEI><text><body><pb n="1"/>\#(body)</body></text></TEI>"#).first
+      )
+      return page.lines.filter {
+        if case .mark = $0.kind { return false }
+        return true
+      }
+    }
+
+    let headerLines = try contentLines(#"<p>Running head<lb/></p>"#)
+    let firstColumns = try contentLines(#"<div style="column-gap:2em"><cb/><p>Col 1A<lb/></p><cb/><p>Col 2A<lb/></p></div>"#)
+    let secondColumns = try contentLines(#"<div style="column-gap:3em"><cb/><p>Col 1B<lb/></p><cb/><p>Col 2B<lb/></p></div>"#)
+    let footerLines = try contentLines(#"<fw type="catch">Catchword</fw>"#)
+
+    let pageWithFooter = TEIPage(
+      label: "1",
+      facsimileURL: "",
+      lines: headerLines + firstColumns + footerLines,
+      markup: ""
+    )
+    let footerRoot = TEIView(teiXml: "", parsedPages: [pageWithFooter]).build()
+    let footerLayer = try XCTUnwrap(
+      elements(in: footerRoot).first { attribute("data-layer", of: $0) == "rendering" }
+    )
+    let directChildren = footerLayer.children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(directChildren.count, 3)
+    XCTAssertTrue(text(of: directChildren[0]).contains("Running head"))
+    XCTAssertEqual(attribute("class", of: directChildren[1]), "tei-columns")
+    XCTAssertTrue(text(of: directChildren[1]).contains("Col 1A"))
+    XCTAssertTrue(text(of: directChildren[1]).contains("Col 2A"))
+    XCTAssertTrue(text(of: directChildren[2]).contains("Catchword"))
+
+    let twoBlocksPage = TEIPage(
+      label: "1",
+      facsimileURL: "",
+      lines: firstColumns + secondColumns,
+      markup: ""
+    )
+    let twoBlocksRoot = TEIView(teiXml: "", parsedPages: [twoBlocksPage]).build()
+    let columnGroups = classed("tei-columns", in: elements(in: twoBlocksRoot))
+    XCTAssertEqual(columnGroups.count, 2)
+    XCTAssertEqual(columnGroups.compactMap { attribute("data-tei-column-group", of: $0) }, ["1", "2"])
+    XCTAssertEqual(attribute("style", of: columnGroups[0]), "--tei-column-gap:2em;")
+    XCTAssertEqual(attribute("style", of: columnGroups[1]), "--tei-column-gap:3em;")
+    XCTAssertTrue(text(of: columnGroups[0]).contains("Col 1A") && text(of: columnGroups[0]).contains("Col 2A"))
+    XCTAssertTrue(text(of: columnGroups[1]).contains("Col 1B") && text(of: columnGroups[1]).contains("Col 2B"))
+
+    let singleColumnLines = try contentLines(#"<cb/><p>Only one column<lb/></p>"#)
+    let singleColPage = TEIPage(
+      label: "1",
+      facsimileURL: "",
+      lines: headerLines + singleColumnLines + footerLines,
+      markup: ""
+    )
+    let singleColRoot = TEIView(teiXml: "", parsedPages: [singleColPage]).build()
+    XCTAssertTrue(classed("tei-columns", in: elements(in: singleColRoot)).isEmpty)
+    let singleLayer = try XCTUnwrap(
+      elements(in: singleColRoot).first { attribute("data-layer", of: $0) == "rendering" }
+    )
+    XCTAssertEqual(text(of: singleLayer), "Running headOnly one columnCatchword")
+  }
+
+  /// Nested multi-column containers render as nested `.tei-columns` inside
+  /// their enclosing `.tei-column` cell and resume the outer column cleanly
+  /// after closing, stamping hierarchical `data-tei-column-group` paths on
+  /// both `.tei-columns` and each direct `.tei-column`.
+  func testNestedColumnsKeepTrailingOuterTextInOuterColumn() throws {
+    let body = #"""
+      <div style="column-gap:2.5em">
+        <cb/><p>Outer 1</p>
+        <cb/><p>Outer 2A</p>
+        <note place="foot" style="column-gap:1.5em"><cb/>Inner 1<lb/><cb/>Inner 2<lb/></note>
+        <p>Outer 2B</p>
+      </div>
+      <p>Plain</p>
+      """#
+    let nodes = view(body)
+    let rendering = try XCTUnwrap(nodes.first { attribute("data-layer", of: $0) == "rendering" })
+    let topChildren = rendering.children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(topChildren.count, 2)
+    XCTAssertEqual(attribute("class", of: topChildren[0]), "tei-columns")
+    XCTAssertEqual(attribute("data-tei-column-group", of: topChildren[0]), "1")
+    XCTAssertEqual(attribute("style", of: topChildren[0]), "--tei-column-gap:2.5em;")
+    XCTAssertEqual(text(of: topChildren[1]).trimmingCharacters(in: .whitespacesAndNewlines), "Plain")
+
+    let outerColumns = topChildren[0].children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(outerColumns.count, 2)
+    XCTAssertEqual(outerColumns.compactMap { attribute("data-tei-column-group", of: $0) }, ["1", "1"])
+    XCTAssertEqual(outerColumns.compactMap { attribute("data-tei-column", of: $0) }, ["1", "2"])
+    XCTAssertEqual(text(of: outerColumns[0]).trimmingCharacters(in: .whitespacesAndNewlines), "Outer 1")
+
+    // Outer column 2 holds `Outer 2A`, then the nested `.tei-columns`, then `Outer 2B`.
+    let outerCol2Children = outerColumns[1].children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(outerCol2Children.count, 3)
+    XCTAssertEqual(text(of: outerCol2Children[0]).trimmingCharacters(in: .whitespacesAndNewlines), "Outer 2A")
+    XCTAssertEqual(attribute("class", of: outerCol2Children[1]), "tei-columns")
+    XCTAssertEqual(attribute("data-tei-column-group", of: outerCol2Children[1]), "1.2.1")
+    XCTAssertEqual(attribute("style", of: outerCol2Children[1]), "--tei-column-gap:1.5em;")
+    XCTAssertEqual(text(of: outerCol2Children[2]).trimmingCharacters(in: .whitespacesAndNewlines), "Outer 2B")
+
+    let innerColumns = outerCol2Children[1].children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(innerColumns.count, 2)
+    XCTAssertEqual(innerColumns.compactMap { attribute("data-tei-column-group", of: $0) }, ["1.2.1", "1.2.1"])
+    XCTAssertEqual(innerColumns.compactMap { attribute("data-tei-column", of: $0) }, ["1", "2"])
+    XCTAssertEqual(text(of: innerColumns[0]).trimmingCharacters(in: .whitespacesAndNewlines), "Inner 1")
+    XCTAssertEqual(text(of: innerColumns[1]).trimmingCharacters(in: .whitespacesAndNewlines), "Inner 2")
+    XCTAssertFalse(text(of: outerCol2Children[1]).contains("Outer 2B"))
+  }
+
+  /// A double-ruled multi-column pothi frame reconstructs ONE outer `.tei-box`
+  /// around the frame's header, `.tei-columns`, and footer with zero false
+  /// gutter borders inside `.tei-column` cells, while column-local boxes and
+  /// adjacent identically-styled boxes stay distinct `.tei-box` elements.
+  func testBorderedMultiColumnFrameWrapsColumnsWithoutGutterBorders() throws {
+    let pothiXML = ##"""
+      <TEI xmlns="http://www.tei-c.org/ns/1.0">
+        <teiHeader><encodingDesc><tagsDecl>
+          <rendition xml:id="pothi-frame" scheme="css">border-inline-start-style:double;border-inline-end-style:double;border-color:red;padding-inline:0.4em</rendition>
+          <rendition xml:id="fill-1" scheme="css">background-color:#d7e4f3;padding:0.5em</rendition>
+        </tagsDecl></encodingDesc></teiHeader>
+        <text><body>
+          <pb n="1"/>
+          <div rendition="#pothi-frame">
+            <head>Sutra Header</head>
+            <div style="column-gap:2em">
+              <cb/><p>Col 1 plain</p>
+              <ab rendition="#fill-1"><lb/>Col 1 shaded</ab>
+              <cb/><p>Col 2 plain</p>
+            </div>
+            <fw type="catch">Frame Footer</fw>
+          </div>
+        </body></text>
+      </TEI>
+      """##
+    let nodes = elements(in: TEIView(teiXml: pothiXML).build())
+    let allBoxes = classed("tei-box", in: nodes)
+    let frameBoxes = allBoxes.filter {
+      (attribute("data-rend", of: $0) ?? "").contains("css:border-inline-start-style=double")
+    }
+    XCTAssertEqual(frameBoxes.count, 1, "Enclosing pothi frame must emit one outer .tei-box with zero gutter borders")
+    let frameChildren = frameBoxes[0].children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(frameChildren.count, 3)
+    XCTAssertTrue(text(of: frameChildren[0]).contains("Sutra Header"))
+    XCTAssertEqual(attribute("class", of: frameChildren[1]), "tei-columns")
+    XCTAssertEqual(attribute("data-tei-column-group", of: frameChildren[1]), "1")
+    XCTAssertTrue(text(of: frameChildren[2]).contains("Frame Footer"))
+
+    let columns = classed("tei-column", in: elements(in: frameChildren[1]))
+    XCTAssertEqual(columns.count, 2)
+    for col in columns {
+      let gutterFrames = classed("tei-box", in: elements(in: col)).filter {
+        (attribute("data-rend", of: $0) ?? "").contains("css:border-inline-start-style=double")
+      }
+      XCTAssertTrue(gutterFrames.isEmpty, "Columns must not repeat the enclosing pothi frame border")
+    }
+    let col1Shaded = classed("tei-box", in: elements(in: columns[0])).filter {
+      (attribute("data-rend", of: $0) ?? "").contains("css:background-color=#d7e4f3")
+    }
+    XCTAssertEqual(col1Shaded.count, 1, "Column-local shaded box must remain inside column 1")
+    XCTAssertTrue(classed("tei-box", in: elements(in: columns[1])).isEmpty)
+
+    // Single element declaring both pothi frame border and column-gap also yields one outer box.
+    let combinedXML = ##"""
+      <TEI xmlns="http://www.tei-c.org/ns/1.0">
+        <teiHeader><encodingDesc><tagsDecl>
+          <rendition xml:id="pothi-frame" scheme="css">border-inline-start-style:double;border-inline-end-style:double;border-color:red;padding-inline:0.4em</rendition>
+        </tagsDecl></encodingDesc></teiHeader>
+        <text><body>
+          <pb n="1"/>
+          <div rendition="#pothi-frame" style="column-gap:2em">
+            <cb/><p>Left</p>
+            <cb/><p>Right</p>
+          </div>
+        </body></text>
+      </TEI>
+      """##
+    let combinedNodes = elements(in: TEIView(teiXml: combinedXML).build())
+    let combinedBoxes = classed("tei-box", in: combinedNodes)
+    XCTAssertEqual(combinedBoxes.count, 1)
+    let combinedColumns = classed("tei-columns", in: elements(in: combinedBoxes[0]))
+    XCTAssertEqual(combinedColumns.count, 1)
+    XCTAssertEqual(attribute("data-tei-column-group", of: combinedColumns[0]), "1")
+    XCTAssertEqual(attribute("style", of: combinedColumns[0]), "--tei-column-gap:2em;")
+
+    // Column-local identically-styled boxes stay inside their respective `.tei-column` cells.
+    let localBoxNodes = view(#"""
+      <div style="column-gap:2em">
+        <cb/><ab style="border-style:solid"><lb/>Box 1</ab>
+        <cb/><ab style="border-style:solid"><lb/>Box 2</ab>
+      </div>
+      """#)
+    let localRendering = try XCTUnwrap(localBoxNodes.first { attribute("data-layer", of: $0) == "rendering" })
+    let localTop = localRendering.children.compactMap { $0 as? DOM.Element }
+    XCTAssertEqual(localTop.count, 1)
+    XCTAssertEqual(attribute("class", of: localTop[0]), "tei-columns")
+    let localCols = classed("tei-column", in: elements(in: localTop[0]))
+    XCTAssertEqual(localCols.count, 2)
+    XCTAssertEqual(classed("tei-box", in: elements(in: localCols[0])).count, 1)
+    XCTAssertEqual(classed("tei-box", in: elements(in: localCols[1])).count, 1)
+
+    // Adjacent identically-styled boxes in plain flow never merge into one `.tei-box`.
+    let adjacentNodes = view(#"""
+      <ab style="border-style:solid;padding:1em"><lb/>Box A</ab>
+      <ab style="border-style:solid;padding:1em"><lb/>Box B</ab>
+      """#)
+    let adjacentBoxes = classed("tei-box", in: adjacentNodes)
+    XCTAssertEqual(adjacentBoxes.count, 2)
+    XCTAssertEqual(adjacentBoxes.map { text(of: $0).trimmingCharacters(in: .whitespacesAndNewlines) }, ["Box A", "Box B"])
+  }
+
+  /// Sibling boxed multi-column sections and consecutive multi-column sections
+  /// on a single page receive distinct `data-tei-column-group` values mirrored
+  /// onto every direct `.tei-column`.
+  func testSiblingBoxedAndConsecutiveColumnGroupsNeverCollide() throws {
+    let nodes = view(#"""
+      <div style="border-style:solid;column-gap:2em"><cb/><p>A1</p><cb/><p>A2</p></div>
+      <div style="border-style:solid;column-gap:2.5em"><cb/><p>B1</p><cb/><p>B2</p></div>
+      <div style="column-gap:3em"><cb/><p>C1</p><cb/><p>C2</p></div>
+      """#)
+    let groups = classed("tei-columns", in: nodes)
+    XCTAssertEqual(groups.compactMap { attribute("data-tei-column-group", of: $0) }, ["1", "2", "3"])
+    let cols = classed("tei-column", in: nodes)
+    XCTAssertEqual(
+      cols.map { "\(attribute("data-tei-column-group", of: $0) ?? ""):\(attribute("data-tei-column", of: $0) ?? "")" },
+      ["1:1", "1:2", "2:1", "2:2", "3:1", "3:2"]
+    )
   }
 }

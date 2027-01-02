@@ -198,10 +198,10 @@ public struct NumberRangeInputView: HTMLContent {
         color(colorRed)
         margin(0)
       }
-      descendant(
-        ".number-range-input-field .text-input-input[aria-invalid='true']",
-        ".number-range-input-start .text-input-input[aria-invalid='true']",
-        ".number-range-input-end .text-input-input[aria-invalid='true']"
+      selector(
+        "& .number-range-input-field .text-input-input[aria-invalid='true']",
+        "& .number-range-input-start .text-input-input[aria-invalid='true']",
+        "& .number-range-input-end .text-input-input[aria-invalid='true']"
       ) {
         borderColor(borderColorRed).important()
         outline(borderWidthBase, .solid, borderColorRed).important()

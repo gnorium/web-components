@@ -329,5 +329,90 @@ final class TEIVerticalLayoutTests: XCTestCase {
     XCTAssertEqual(textBlockRule.declarations["min-height"], "calc(var(--tei-type-area-height) * 1em)")
     XCTAssertNil(textBlockRule.declarations["inline-size"])
     XCTAssertNil(textBlockRule.declarations["min-block-size"])
+
+    // Vertical Reflow-OFF `.tei-text-block` constrains column height and expands horizontally freely.
+    let verticalTextBlockRule = try XCTUnwrap(
+      rules.first {
+        $0.selectors == [
+          ".tei-view[data-writing-mode^='vertical'] .tei-page-text[data-type-area='true']:not([data-reflow='true'] *) > .tei-text-block"
+        ]
+      },
+      "Missing vertical facsimile .tei-text-block dimension override"
+    )
+    XCTAssertEqual(verticalTextBlockRule.declarations["height"], "calc(var(--tei-type-area-height) * 1em)")
+    XCTAssertEqual(verticalTextBlockRule.declarations["min-height"], "0")
+    XCTAssertEqual(verticalTextBlockRule.declarations["width"], "auto")
+    XCTAssertEqual(verticalTextBlockRule.declarations["min-width"], "calc(var(--tei-type-area-measure) * 1em)")
+    XCTAssertGreaterThan(verticalTextBlockRule.index, textBlockRule.index)
+  }
+
+  // MARK: - Group 5: Vertical Multi-Column Gutter Custom Property
+
+  func testVerticalMultiColumnAppliesEncodedGapToRowGapAndPreservesReflow() throws {
+    let tei = #"""
+      <TEI><text xml:lang="lzh"><body>
+        <pb n="1" facs="https://web-tests.invalid/iiif/1"/>
+        <div style="column-gap:2.5em">
+          <cb/><p>天地<lb/></p>
+          <cb/><p>玄黃<lb/></p>
+        </div>
+      </body></text></TEI>
+      """#
+    for mode in ["vertical-rl", "vertical-lr"] {
+      let (root, rawCSS) = try capture { TEIView(teiXml: tei, writingMode: mode).build() }
+      let all = elements(in: root)
+      let columnsEl = try XCTUnwrap(
+        all.first { (attribute("class", of: $0) ?? "").split(separator: " ").contains("tei-columns") }
+      )
+      XCTAssertEqual(attribute("data-tei-column-group", of: columnsEl), "1")
+      XCTAssertEqual(attribute("style", of: columnsEl), "--tei-column-gap:2.5em;")
+
+      let rules = cssRules(in: rawCSS)
+
+      // Reflow base `.tei-columns` keeps its own flex gap independent of `--tei-column-gap`.
+      let reflowBaseRule = try XCTUnwrap(rule(matchingSelector: ".tei-view .tei-columns", in: rules))
+      XCTAssertEqual(reflowBaseRule.declarations["display"], "flex")
+      XCTAssertEqual(reflowBaseRule.declarations["gap"], "var(--spacing-16)")
+      XCTAssertNil(reflowBaseRule.declarations["row-gap"])
+      XCTAssertNil(reflowBaseRule.declarations["column-gap"])
+
+      // `.tei-column` resets `--tei-column-gap` so nested grids never inherit an outer gap.
+      let columnResetRule = try XCTUnwrap(rule(matchingSelector: ".tei-view .tei-column", in: rules))
+      XCTAssertEqual(columnResetRule.declarations["--tei-column-gap"], "initial")
+
+      // Horizontal Reflow-OFF grid applies `--tei-column-gap` to `column-gap`.
+      let horizontalGridRule = try XCTUnwrap(
+        rule(matchingSelector: ".tei-view .tei-page-text:not([data-reflow='true'] *) .tei-columns", in: rules)
+      )
+      XCTAssertEqual(horizontalGridRule.declarations["grid-auto-flow"], "column")
+      XCTAssertEqual(horizontalGridRule.declarations["column-gap"], "var(--tei-column-gap,var(--spacing-32))")
+      XCTAssertEqual(horizontalGridRule.declarations["row-gap"], "var(--spacing-32)")
+
+      // Vertical Reflow-OFF grid switches to `grid-auto-flow: row` and routes `--tei-column-gap` to `row-gap`.
+      let verticalGridRule = try XCTUnwrap(
+        rule(
+          matchingSelector:
+            ".tei-view[data-writing-mode^='vertical'] .tei-page-text:not([data-reflow='true'] *) .tei-columns",
+          in: rules
+        )
+      )
+      XCTAssertEqual(verticalGridRule.declarations["grid-auto-flow"], "row")
+      XCTAssertEqual(verticalGridRule.declarations["row-gap"], "var(--tei-column-gap,var(--spacing-32))")
+      XCTAssertEqual(verticalGridRule.declarations["column-gap"], "var(--spacing-32)")
+      XCTAssertGreaterThan(verticalGridRule.index, horizontalGridRule.index)
+
+      // Horizontal translation inside vertical view restores `column-gap` for `--tei-column-gap`.
+      let translationRestoreRule = try XCTUnwrap(
+        rule(
+          matchingSelector:
+            ".tei-view[data-writing-mode^='vertical'] .tei-page-translation:not([data-writing-mode^='vertical']) .tei-page-text:not([data-reflow='true'] *) .tei-columns",
+          in: rules
+        )
+      )
+      XCTAssertEqual(translationRestoreRule.declarations["grid-auto-flow"], "column")
+      XCTAssertEqual(translationRestoreRule.declarations["column-gap"], "var(--tei-column-gap,var(--spacing-32))")
+      XCTAssertEqual(translationRestoreRule.declarations["row-gap"], "var(--spacing-32)")
+      XCTAssertGreaterThan(translationRestoreRule.index, verticalGridRule.index)
+    }
   }
 }

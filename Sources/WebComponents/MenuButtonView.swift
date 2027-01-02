@@ -7,7 +7,7 @@
   import HTMLBuilder
   import WebTypes
 
-  /// A ToggleButton that displays a Menu with actions when toggled on.
+  /// A button that displays a menu with actions when opened.
   public struct MenuButtonView: HTMLContent {
     public struct MenuItem {
       public let value: String
@@ -82,27 +82,45 @@
     }
 
     public func build() -> DOM.Node {
+      let token = String(UUID().uuidString.prefix(8))
+      let menuID = "menu-button-menu-\(token)"
+      let isIconOnly = iconOnly || (buttonIcon != nil && buttonLabel.isEmpty)
+
       return div {
-        // Toggle Button
-        ToggleButtonView(
-          label: buttonLabel,
-          icon: buttonIcon,
-          modelValue: false,
-          weight: buttonWeight,
+        // Menu trigger button
+        ButtonView(
+          label: "",
           buttonColor: buttonColor,
-          disabled: disabled,
-          iconOnly: iconOnly,
-          ariaLabel: ariaLabel,
-          ariaExpanded: false,
-          indicateSelection: indicateSelection,
+          weight: buttonWeight,
           size: size,
+          disabled: disabled,
+          iconOnly: isIconOnly,
+          ariaLabel: ariaLabel ?? (isIconOnly ? buttonLabel : nil),
           class: "menu-button-trigger",
-          labelFontWeight: labelFontWeight,
-          trailingIcon: chevron
-            ? AnimatedUpDownChevronView(
-              id: "menu-button-\(UUID().uuidString.prefix(8))", size: size.labelIconSize
-            ).build() : nil
-        )
+          labelFontWeight: labelFontWeight
+        ) {
+          if let buttonIcon {
+            span { buttonIcon }
+              .class("button-icon")
+              .ariaHidden(true)
+          }
+          if !buttonLabel.isEmpty && !isIconOnly {
+            span { buttonLabel }
+              .class("button-label")
+          }
+          if chevron {
+            span {
+              AnimatedUpDownChevronView(
+                id: "menu-button-\(token)", size: size.labelIconSize
+              )
+            }
+            .class("menu-button-trailing-icon")
+            .ariaHidden(true)
+          }
+        }
+        .ariaHaspopup("menu")
+        .ariaExpanded(false)
+        .ariaControls(menuID)
 
         // Menu
         div {
@@ -135,6 +153,7 @@
             }
           }
         }
+        .id(menuID)
         .class("menu-button-menu")
         .data("menu-button-menu", true)
         .data("open", false)
@@ -206,6 +225,17 @@
         selector("&") {
           position(.relative)
           display(.inlineBlock)
+        }
+        descendant(".menu-button-trigger .button-icon") {
+          display(.flex)
+          alignItems(.center)
+          justifyContent(.center)
+          height(lineHeightSmall22)
+        }
+        descendant(".menu-button-trailing-icon") {
+          display(.flex)
+          alignItems(.center)
+          justifyContent(.center)
         }
       }
     }
@@ -296,7 +326,12 @@
     init(menuButton: DOM.Element) {
       self.menuButton = menuButton
 
-      trigger = menuButton.querySelector(".menu-button-trigger")
+      let triggerEl = menuButton.querySelector(".menu-button-trigger")
+      if let triggerEl, stringEquals(triggerEl.tagName, "BUTTON") {
+        trigger = triggerEl
+      } else {
+        trigger = triggerEl?.querySelector("button") ?? triggerEl
+      }
       menu = menuButton.querySelector("[data-menu-button-menu=\"true\"]")
 
       if let menu = menu {
@@ -403,7 +438,8 @@
       }
     }
 
-    private func openMenu() {
+    private func openMenu(focusLast: Bool = false) {
+      guard trigger?.hasAttribute("disabled") != true else { return }
       pointerDownInside = false
       if focusOutTimer != 0 {
         clearTimeout(focusOutTimer)
@@ -415,8 +451,12 @@
       isOpen = true
       if !Self.opened.contains(where: { $0.number == number }) { Self.opened.append(self) }
 
-      // Focus first enabled menu item
-      focusFirstItem()
+      // Focus first or last enabled menu item
+      if focusLast {
+        focusLastItem()
+      } else {
+        focusFirstItem()
+      }
     }
 
     private func isItemDisabled(_ item: DOM.Element) -> Bool {
@@ -476,12 +516,16 @@
       if stringEquals(key, "ArrowDown") {
         event.preventDefault()
         if !isOpen {
-          openMenu()
+          openMenu(focusLast: false)
+        } else {
+          focusFirstItem()
         }
       } else if stringEquals(key, "ArrowUp") {
         event.preventDefault()
         if !isOpen {
-          openMenu()
+          openMenu(focusLast: true)
+        } else {
+          focusLastItem()
         }
       } else if stringEquals(key, "Escape") {
         if isOpen {

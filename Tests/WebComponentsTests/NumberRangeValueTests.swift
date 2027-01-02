@@ -1,3 +1,4 @@
+import HTMLBuilder
 import XCTest
 @testable import WebComponents
 
@@ -93,5 +94,22 @@ final class NumberRangeValueTests: XCTestCase {
     XCTAssertTrue(html.contains("value=\"1000..\""))
     XCTAssertTrue(html.contains("value=\"1000\""))
     XCTAssertTrue(html.contains("step=\"any\""))
+  }
+
+  func testInvalidInputErrorRuleEmitsSelectorListNotDescendantChain() throws {
+    let css = HTMLGlobalStyle.collecting {
+      _ = NumberRangeInputView(id: "tokens", name: "tokens", label: "Tokens").build()
+    }.currentStyleSheets().map(\.css).joined(separator: "\n")
+
+    let expectedField = ".number-range-input-view .number-range-input-field .text-input-input[aria-invalid='true']"
+    let expectedStart = ".number-range-input-view .number-range-input-start .text-input-input[aria-invalid='true']"
+    let expectedEnd = ".number-range-input-view .number-range-input-end .text-input-input[aria-invalid='true']"
+    XCTAssertTrue(css.contains(expectedField), css)
+    XCTAssertTrue(css.contains(expectedStart), css)
+    XCTAssertTrue(css.contains(expectedEnd), css)
+    XCTAssertFalse(
+      css.contains(".number-range-input-field .text-input-input[aria-invalid='true'] .number-range-input-start"),
+      "Invalid error selector must be a comma-separated list, not a chained descendant selector: \(css)"
+    )
   }
 }

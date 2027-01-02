@@ -82,4 +82,39 @@ final class SpreadLayoutTests: XCTestCase {
       [["1", "a"], ["2", "b"], ["3"]])
     XCTAssertEqual(TEIView.spreadPages(of: [line("a")]).map { $0.map(\.text) }, [["a"]])
   }
+
+  /// Multi-column sections across facing spread pages (including nested column
+  /// groups) carry distinct hierarchical `data-tei-column-group` values so
+  /// spread sides never collide on `(data-tei-column-group, data-tei-column)`.
+  func testFacingSpreadPagesEmitDistinctColumnGroupPaths() throws {
+    let body = #"""
+      <div style="column-gap:2em">
+        <cb/><p>Left Col 1</p>
+        <cb/><p>Left Col 2A</p>
+        <note place="foot" style="column-gap:1em"><cb/>Left Note 1<lb/><cb/>Left Note 2<lb/></note>
+        <p>Left Col 2B</p>
+      </div>
+      <pb n="A2 recto"/>
+      <div style="column-gap:2em">
+        <cb/><p>Right Col 1</p>
+        <cb/><p>Right Col 2</p>
+      </div>
+      """#
+    let nodes = view(body, direction: "ltr")
+    let rendering = try XCTUnwrap(nodes.first { attribute("data-layer", of: $0) == "rendering" })
+    let spreadPages = classed("tei-spread-page", in: elements(in: rendering))
+    XCTAssertEqual(spreadPages.count, 2)
+
+    let leftGroups = classed("tei-columns", in: elements(in: spreadPages[0]))
+    XCTAssertEqual(leftGroups.compactMap { attribute("data-tei-column-group", of: $0) }, ["1.1", "1.1.2.1"])
+    let rightGroups = classed("tei-columns", in: elements(in: spreadPages[1]))
+    XCTAssertEqual(rightGroups.compactMap { attribute("data-tei-column-group", of: $0) }, ["2.1"])
+
+    let allColumns = classed("tei-column", in: elements(in: rendering))
+    let columnKeys = allColumns.map {
+      "\(attribute("data-tei-column-group", of: $0) ?? ""):\(attribute("data-tei-column", of: $0) ?? "")"
+    }
+    XCTAssertEqual(columnKeys, ["1.1:1", "1.1:2", "1.1.2.1:1", "1.1.2.1:2", "2.1:1", "2.1:2"])
+    XCTAssertEqual(Set(columnKeys).count, columnKeys.count)
+  }
 }
