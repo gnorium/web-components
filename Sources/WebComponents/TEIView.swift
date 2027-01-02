@@ -2615,6 +2615,13 @@ public enum TEISentenceSelection {
         selector("& .tei-run[data-rend~='ligature']") {
           CSS.Property("font-variant-ligatures", "common-ligatures discretionary-ligatures")
         }
+        // Language-isolated inline spans (`<bdi class="tei-lang-span" lang="…">`)
+        // carry `[lang]` so script-specific `--typography-font-*` tokens resolve
+        // for their script, while overriding `:where([lang])`'s UI sans-serif
+        // default so body/citation text stays in serif (or its enclosing face).
+        selector("& .tei-lang-span") {
+          fontFamily(typographyFontSerif)
+        }
         // Typeface classes (user, 2026-10-11), in Noto where Noto has the
         // face: roman the serif, italic the serif's italic, sans-serif the
         // sans, typewriter the mono. Noto has no Latin blackletter or
@@ -2623,7 +2630,10 @@ public enum TEISentenceSelection {
           "& .tei-run[data-rend~='italic']", "& .tei-run[data-rend~='ital']",
           "& .tei-block[data-rend~='italic'] > .tei-line",
           "& .tei-block[data-rend~='italic'] > .tei-row > .tei-line", "& .tei-section > .tei-line[data-rend~='italic']",
-          "& .tei-box[data-rend~='italic'] .tei-line"
+          "& .tei-box[data-rend~='italic'] .tei-line",
+          "& .tei-block[data-rend~='italic'] .tei-lang-span",
+          "& .tei-line[data-rend~='italic'] .tei-lang-span",
+          "& .tei-box[data-rend~='italic'] .tei-lang-span"
         ) {
           fontFamily(typographyFontSerifItalic)
           fontStyle(.italic)
@@ -2631,7 +2641,10 @@ public enum TEISentenceSelection {
         selector(
           "& .tei-run[data-rend~='roman']", "& .tei-block[data-rend~='roman'] > .tei-line",
           "& .tei-block[data-rend~='roman'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='roman']", "& .tei-box[data-rend~='roman'] .tei-line"
+          "& .tei-section > .tei-line[data-rend~='roman']", "& .tei-box[data-rend~='roman'] .tei-line",
+          "& .tei-block[data-rend~='roman'] .tei-lang-span",
+          "& .tei-line[data-rend~='roman'] .tei-lang-span",
+          "& .tei-box[data-rend~='roman'] .tei-lang-span"
         ) {
           fontFamily(typographyFontSerif)
           fontStyle(.normal)
@@ -2639,14 +2652,20 @@ public enum TEISentenceSelection {
         selector(
           "& .tei-run[data-rend~='sans-serif']", "& .tei-block[data-rend~='sans-serif'] > .tei-line",
           "& .tei-block[data-rend~='sans-serif'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='sans-serif']", "& .tei-box[data-rend~='sans-serif'] .tei-line"
+          "& .tei-section > .tei-line[data-rend~='sans-serif']", "& .tei-box[data-rend~='sans-serif'] .tei-line",
+          "& .tei-block[data-rend~='sans-serif'] .tei-lang-span",
+          "& .tei-line[data-rend~='sans-serif'] .tei-lang-span",
+          "& .tei-box[data-rend~='sans-serif'] .tei-lang-span"
         ) {
           fontFamily(typographyFontSans)
         }
         selector(
           "& .tei-run[data-rend~='typewriter']", "& .tei-block[data-rend~='typewriter'] > .tei-line",
           "& .tei-block[data-rend~='typewriter'] > .tei-row > .tei-line",
-          "& .tei-section > .tei-line[data-rend~='typewriter']", "& .tei-box[data-rend~='typewriter'] .tei-line"
+          "& .tei-section > .tei-line[data-rend~='typewriter']", "& .tei-box[data-rend~='typewriter'] .tei-line",
+          "& .tei-block[data-rend~='typewriter'] .tei-lang-span",
+          "& .tei-line[data-rend~='typewriter'] .tei-lang-span",
+          "& .tei-box[data-rend~='typewriter'] .tei-lang-span"
         ) {
           fontFamily(typographyFontMono)
         }
